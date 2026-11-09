@@ -38,7 +38,7 @@
 </script>
 
 <div class="composer" class:small>
-  <Avatar name={session.user?.name} size={small ? 24 : 40} />
+  <Avatar name={session.user?.name} accountId={session.user?.id} size={small ? 24 : 40} />
   <div class="main">
     <textarea bind:this={el} bind:value={text} {placeholder} rows="1" maxlength="5000"
       onfocus={() => (active = true)} onkeydown={onkey}></textarea>

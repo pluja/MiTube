@@ -6,7 +6,7 @@
   import Avatar from './Avatar.svelte';
   import Button from './Button.svelte';
   import Logo from './Logo.svelte';
-  import { route, filterUrl, playlistUrl } from '../lib/router.svelte.js';
+  import { route, filterUrl, playlistUrl, personUrl } from '../lib/router.svelte.js';
   import { offlineSupported } from '../lib/offline.svelte.js';
   import { store, rescan } from '../lib/store.svelte.js';
   import { showToast } from '../lib/toast.svelte.js';
@@ -45,11 +45,12 @@
   {#if variant === 'rail'}
     {@render item('/styleguide', 'Design', 'palette')}
   {:else}
-    {#if store.facets.people.length}
+    {#if store.people.length}
       <hr /><h4>People</h4>
-      {#each store.facets.people as p (p.value)}
-        {@render item(filterUrl('person', p.value), p.value, '', true)}
+      {#each store.people.slice(0, 5) as p (p.name)}
+        {@render item(personUrl(p.name), p.name, '', true)}
       {/each}
+      {@render item('/people', store.people.length > 5 ? `Show all ${store.people.length}` : 'All people', 'group')}
     {/if}
     {#if store.playlists.length}
       <hr /><h4>Playlists</h4>

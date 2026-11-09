@@ -10,9 +10,10 @@
   import PlaylistQueue from '../parts/PlaylistQueue.svelte';
   import ConversionNotice from '../parts/ConversionNotice.svelte';
   import { api, pollVideo } from '../lib/api.js';
-  import { filterUrl, query, route, setTitle } from '../lib/router.svelte.js';
+  import { filterUrl, personUrl, query, route, setTitle } from '../lib/router.svelte.js';
+  import { withAge } from '../lib/people.js';
   import { attachPlayer, detachPlayer, player, seekTo } from '../lib/player.svelte.js';
-  import { ago, fullDate, people, bytes, views, likedBy } from '../lib/format.js';
+  import { ago, fullDate, bytes, views, likedBy } from '../lib/format.js';
   import { saved } from '../lib/offline.svelte.js';
 
   let { id } = $props();
@@ -80,7 +81,9 @@
                 {#each (v.people?.length ? v.people : ['']).slice(0, 3) as p}<Avatar name={p} size={40} />{/each}
               </div>
               <div>
-                <div class="names">{people(v)}</div>
+                <div class="names">
+                  {#each v.people ?? [] as p, i}{i ? ', ' : ''}<a href={personUrl(p)}>{withAge(p, v.date)}</a>{:else}Family{/each}
+                </div>
                 <div class="sub">{fullDate(v.date)}</div>
               </div>
             </div>
@@ -137,6 +140,7 @@
   .avatars { display: flex; }
   .avatars :global(.avatar + .avatar) { margin-left: -12px; box-shadow: 0 0 0 2px var(--bg); }
   .names { font-size: var(--fs-md); font-weight: var(--fw-bold); }
+  .names a:hover { text-decoration: underline; }
   .sub { color: var(--text-2); font-size: var(--fs-xs); }
 
   .desc-head { font-weight: var(--fw-bold); margin-bottom: var(--sp-1); }

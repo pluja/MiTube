@@ -192,18 +192,8 @@ func (l *Library) ThumbFromImage(id string, r io.Reader) (Video, error) {
 	if !ok {
 		return Video{}, ErrNotFound
 	}
-	tmp, err := os.CreateTemp(v.dir, ".upload-*")
-	if err != nil {
+	if err := SaveImage(r, v.ThumbFile(), Wide); err != nil {
 		return Video{}, err
-	}
-	defer os.Remove(tmp.Name())
-	_, err = io.Copy(tmp, r)
-	tmp.Close()
-	if err != nil {
-		return Video{}, err
-	}
-	if err := imageToThumb(tmp.Name(), v.ThumbFile()); err != nil {
-		return Video{}, usererr.Error("That file doesn't look like a picture.")
 	}
 	return l.refreshed(id)
 }

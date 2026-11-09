@@ -8,6 +8,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,6 +16,7 @@ import (
 
 	"mitube/internal/auth"
 	"mitube/internal/library"
+	"mitube/internal/people"
 	"mitube/internal/playlists"
 	"mitube/internal/progress"
 )
@@ -68,7 +70,8 @@ func setupServer(t *testing.T) (*httptest.Server, *auth.Store) {
 	prog, _ := progress.Open(data)
 	web := fstest.MapFS{"index.html": {Data: []byte("<html>")}}
 	pls, _ := playlists.Open(root)
-	srv := httptest.NewServer(New(Deps{Library: lib, Auth: st, Progress: prog, Playlists: pls, Web: web}, Options{}))
+	ppl, _ := people.Open(root)
+	srv := httptest.NewServer(New(Deps{Library: lib, Auth: st, Progress: prog, Playlists: pls, People: ppl, Web: web}, Options{}))
 	t.Cleanup(srv.Close)
 	return srv, st
 }
@@ -414,4 +417,107 @@ func TestGuestPlaylistLink(t *testing.T) {
 	if code, _ := admin.do("POST", "/api/admin/guest-links", map[string]any{"playlistId": priv["id"], "days": 1}); code != 404 {
 		t.Fatalf("admin shared a private playlist: %d", code)
 	}
+}
+
+func TestPeopleProfiles(t *testing.T) {
+	srv, st := setupServer(t)
+	admin, leo := adminAndFamilyOn(t, srv, st)
+	maya := joinAs(t, srv, admin, "Maya Account")
+
+	// The tagged person appears in the list with their video count.
+	code, _ := leo.do("GET", "/api/people/Maya", nil)
+	if code != 200 {
+		t.Fatalf("get person: %d", code)
+	}
+
+	// Family members can't edit someone else's profile; admins can.
+	profile := map[string]any{"bio": "Loves dinosaurs", "birthday": "2021-05-05"}
+	if code, _ := leo.do("PUT", "/api/people/Maya", profile); code != 403 {
+		t.Errorf("leo edits Maya: %d", code)
+	}
+	if code, res := admin.do("PUT", "/api/people/Maya", profile); code != 200 || res["bio"] != "Loves dinosaurs" {
+		t.Errorf("admin edits Maya: %d %v", code, res)
+	}
+	if code, _ := admin.do("PUT", "/api/people/Maya", map[string]any{"birthday": "2999-01-01"}); code != 400 {
+		t.Errorf("future birthday accepted: %d", code)
+	}
+
+	// Only admins link accounts; once linked, Maya edits her own profile.
+	mayaID := accountID(t, admin, "Maya Account")
+	if code, _ := leo.do("PUT", "/api/admin/people/Maya/account", map[string]any{"accountId": mayaID}); code != 403 {
+		t.Errorf("leo links accounts: %d", code)
+	}
+	if code, res := admin.do("PUT", "/api/admin/people/Maya/account", map[string]any{"accountId": mayaID}); code != 200 || res["accountName"] != "Maya Account" {
+		t.Fatalf("link: %d %v", code, res)
+	}
+	if code, _ := maya.do("PUT", "/api/people/Maya", map[string]any{"bio": "Hi, it's me"}); code != 200 {
+		t.Errorf("maya edits her own profile: %d", code)
+	}
+
+	// Her comments show up on her profile.
+	maya.do("POST", "/api/videos/2026-01-01_shared/comments", map[string]any{"text": "Me at the beach!"})
+	req, _ := http.NewRequest("GET", srv.URL+"/api/people/Maya/comments", nil)
+	res, err := leo.c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var comments []map[string]any
+	json.NewDecoder(res.Body).Decode(&comments)
+	res.Body.Close()
+	if len(comments) != 1 || comments[0]["videoId"] != "2026-01-01_shared" {
+		t.Errorf("person comments: %v", comments)
+	}
+}
+
+func TestPersonPhoto(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	srv, st := setupServer(t)
+	admin, _ := adminAndFamilyOn(t, srv, st)
+	png := filepath.Join(t.TempDir(), "maya.png")
+	if out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=800x600", "-frames:v", "1", png).CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg: %v %s", err, out)
+	}
+	img, _ := os.ReadFile(png)
+	req, _ := http.NewRequest("PUT", srv.URL+"/api/people/Maya/photo", bytes.NewReader(img))
+	res, err := admin.c.Do(req)
+	if err != nil || res.StatusCode != 200 {
+		t.Fatalf("upload photo: %v %v", err, res.StatusCode)
+	}
+	var p map[string]any
+	json.NewDecoder(res.Body).Decode(&p)
+	res.Body.Close()
+	photo := p["photo"].(string)
+	if code, _ := admin.do("GET", photo, nil); code != 200 {
+		t.Errorf("family sees photo: %d", code)
+	}
+	if code, _ := newClient(t, srv.URL).do("GET", photo, nil); code != 404 {
+		t.Errorf("anonymous sees photo: %d", code)
+	}
+	// Not a picture.
+	req, _ = http.NewRequest("PUT", srv.URL+"/api/people/Maya/photo", strings.NewReader("not an image"))
+	if res, _ := admin.c.Do(req); res.StatusCode == 200 {
+		t.Error("accepted a non-image as photo")
+	}
+}
+
+// accountID looks up a family account's ID by name (admin client).
+func accountID(t *testing.T, admin *client, name string) string {
+	t.Helper()
+	req, _ := http.NewRequest("GET", admin.base+"/api/admin/users", nil)
+	res, err := admin.c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var users []map[string]any
+	json.NewDecoder(res.Body).Decode(&users)
+	for _, u := range users {
+		if u["name"] == name {
+			return u["id"].(string)
+		}
+	}
+	t.Fatalf("no account %q", name)
+	return ""
 }

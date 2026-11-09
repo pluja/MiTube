@@ -3,10 +3,14 @@ package library
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"time"
+
+	"mitube/internal/usererr"
 )
 
 type probeResult struct {
@@ -85,15 +89,31 @@ func frameAt(video, thumb string, at float64, hdr bool) error {
 	return os.Rename(tmp, thumb)
 }
 
-// imageToThumb converts any image ffmpeg can read into thumb.jpg. Going
-// through ffmpeg also guarantees the result really is a JPEG.
-func imageToThumb(src, thumb string) error {
-	tmp := thumb + ".tmp.jpg"
-	cmd := exec.Command("ffmpeg", "-v", "error", "-y", "-i", src,
-		"-frames:v", "1", "-vf", "scale='min(1280,iw)':-2", "-q:v", "3", tmp)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		os.Remove(tmp)
-		return fmt.Errorf("not an image ffmpeg can read: %s", out)
+// Image shapes for SaveImage.
+const (
+	Wide   = "scale='min(1280,iw)':-2"                                          // thumbnails
+	Square = "crop='min(iw,ih)':'min(iw,ih)',scale='min(512,iw)':'min(512,ih)'" // profile photos
+)
+
+// SaveImage converts an uploaded picture (any format ffmpeg reads) into a
+// JPEG at dest, shaped by vf (Wide or Square). Going through ffmpeg also
+// guarantees the result really is an image.
+func SaveImage(r io.Reader, dest, vf string) error {
+	src, err := os.CreateTemp(filepath.Dir(dest), ".upload-*")
+	if err != nil {
+		return err
 	}
-	return os.Rename(tmp, thumb)
+	defer os.Remove(src.Name())
+	_, err = io.Copy(src, r)
+	src.Close()
+	if err != nil {
+		return err
+	}
+	tmp := dest + ".tmp.jpg"
+	cmd := exec.Command("ffmpeg", "-v", "error", "-y", "-i", src.Name(), "-frames:v", "1", "-vf", vf, "-q:v", "3", tmp)
+	if cmd.Run() != nil {
+		os.Remove(tmp)
+		return usererr.Error("That file doesn't look like a picture.")
+	}
+	return os.Rename(tmp, dest)
 }

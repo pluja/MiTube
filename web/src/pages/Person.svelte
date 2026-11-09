@@ -1,0 +1,72 @@
+<script>
+  import Avatar from '../ui/Avatar.svelte';
+  import Button from '../ui/Button.svelte';
+  import VideoGrid from '../parts/VideoGrid.svelte';
+  import PersonDialog from '../parts/PersonDialog.svelte';
+  import { api } from '../lib/api.js';
+  import { setTitle, watchUrl } from '../lib/router.svelte.js';
+  import { store } from '../lib/store.svelte.js';
+  import { ageAt } from '../lib/people.js';
+  import { fullDate, isoDate, relTime } from '../lib/format.js';
+
+  let { name } = $props();
+  let person = $state(null);
+  let comments = $state([]);
+  let editing = $state(false);
+
+  $effect(() => {
+    store.version;
+    api.person(name).then((p) => (person = p)).catch(() => {});
+    api.personComments(name).then((c) => (comments = c)).catch(() => {});
+  });
+  $effect(() => setTitle(name));
+
+  const age = $derived(ageAt(person?.birthday, isoDate()));
+</script>
+
+<div class="person">
+  <header>
+    <Avatar {name} photo={person?.photo} size={120} />
+    <div class="info">
+      <h1>{name}</h1>
+      <p class="meta">
+        {person?.videos ?? 0} {person?.videos === 1 ? 'video' : 'videos'}
+        {#if age != null} · {age} years old (born {fullDate(person.birthday)}){/if}
+        {#if person?.accountName} · signs in as {person.accountName}{/if}
+      </p>
+      {#if person?.bio}<p class="bio">{person.bio}</p>{/if}
+      {#if person?.canEdit}<Button size="sm" icon="edit" onclick={() => (editing = true)}>Edit profile</Button>{/if}
+    </div>
+  </header>
+
+  {#if comments.length}
+    <section class="comments">
+      <h2>Recent comments</h2>
+      <ul>
+        {#each comments.slice(0, 5) as c (c.id)}
+          <li><a href={watchUrl(c.videoId)}><b>{c.videoTitle}</b></a> · <span>{relTime(c.created)}</span><p>{c.text}</p></li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+
+  <h2>Videos with {name}</h2>
+  <VideoGrid filters={{ person: name }} />
+</div>
+
+{#if person}<PersonDialog bind:open={editing} {person} onsaved={(p) => (person = p)} />{/if}
+
+<style>
+  .person { padding: var(--sp-5) var(--gutter) var(--sp-6); max-width: 1800px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: var(--sp-5); margin-bottom: var(--sp-6); }
+  .info { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); min-width: 0; }
+  h1 { font-size: var(--fs-2xl); }
+  .meta { color: var(--text-2); }
+  .bio { white-space: pre-wrap; max-width: 680px; }
+  h2 { font-size: var(--fs-lg); margin-bottom: var(--sp-4); }
+  .comments { margin-bottom: var(--sp-6); padding-bottom: var(--sp-5); border-bottom: 1px solid var(--border); }
+  .comments ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); max-width: 760px; }
+  .comments span { color: var(--text-2); font-size: var(--fs-xs); }
+  .comments p { margin-top: 2px; }
+  @media (max-width: 655px) { header { flex-direction: column; text-align: center; } .info { align-items: center; } }
+</style>

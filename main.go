@@ -25,6 +25,7 @@ import (
 
 	"mitube/internal/auth"
 	"mitube/internal/library"
+	"mitube/internal/people"
 	"mitube/internal/playlists"
 	"mitube/internal/progress"
 	"mitube/internal/server"
@@ -66,10 +67,11 @@ func serve() {
 	st := must(auth.Open(*dataDir))
 	prog := must(progress.Open(*dataDir))
 	pls := must(playlists.Open(lib.Root))
+	ppl := must(people.Open(lib.Root))
 	if tok := st.SetupToken(); tok != "" {
 		log.Printf("FIRST RUN: create the admin account at %s/setup/%s", baseURL(), tok)
 	}
-	deps := server.Deps{Library: lib, Auth: st, Progress: prog, Playlists: pls, Web: web.Dist()}
+	deps := server.Deps{Library: lib, Auth: st, Progress: prog, Playlists: pls, People: ppl, Web: web.Dist()}
 	srv := &http.Server{
 		Addr:              *addr,
 		Handler:           server.New(deps, server.Options{TrustProxy: os.Getenv("MITUBE_TRUST_PROXY") == "1"}),

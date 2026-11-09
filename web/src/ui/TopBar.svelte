@@ -31,9 +31,9 @@
         label={theme.value === 'dark' ? 'Light theme' : 'Dark theme'} onclick={toggleTheme} />
       <Menu>
         {#snippet trigger({ toggle })}
-          <button class="me" type="button" onclick={toggle} aria-label="Account menu"><Avatar name={session.user?.name} size={32} /></button>
+          <button class="me" type="button" onclick={toggle} aria-label="Account menu"><Avatar name={session.user?.name} accountId={session.user?.id} size={32} /></button>
         {/snippet}
-        <div class="who"><Avatar name={session.user?.name} size={40} /><div><b>{session.user?.name}</b><span>{isAdmin() ? 'Admin' : 'Family'}</span></div></div>
+        <div class="who"><Avatar name={session.user?.name} accountId={session.user?.id} size={40} /><div><b>{session.user?.name}</b><span>{isAdmin() ? 'Admin' : 'Family'}</span></div></div>
         {#if isAdmin()}<MenuItem icon="group" href="/admin">Family &amp; sharing</MenuItem>{/if}
         <MenuItem icon="logout" onclick={logout}>Sign out</MenuItem>
       </Menu>

@@ -26,17 +26,20 @@ func writeErr(w http.ResponseWriter, code int, msg string) {
 	respond(w, code, map[string]string{"error": msg})
 }
 
-// fail reports err. Messages written for people (usererr) are shown, with
-// the given status or 404 for missing things; anything else is logged and
-// hidden behind a generic 500.
+// fail reports err. Messages written for people (usererr) are shown: with
+// the given status, or 404 / 403 for missing things / missing permission.
+// Anything else is logged and hidden behind a generic 500.
 func fail(w http.ResponseWriter, code int, err error) {
 	var ue usererr.Error
 	var nf usererr.NotFound
+	var fb usererr.Forbidden
 	switch {
 	case errors.As(err, &ue):
 		writeErr(w, code, ue.Error())
 	case errors.As(err, &nf):
 		writeErr(w, http.StatusNotFound, nf.Error())
+	case errors.As(err, &fb):
+		writeErr(w, http.StatusForbidden, fb.Error())
 	default:
 		log.Printf("server: %v", err)
 		writeErr(w, http.StatusInternalServerError, "Something went wrong.")

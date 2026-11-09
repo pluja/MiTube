@@ -12,6 +12,8 @@
   import { session, isAdmin } from '../lib/session.svelte.js';
   import { seekTo } from '../lib/player.svelte.js';
   import { relTime } from '../lib/format.js';
+  import { personOf } from '../lib/people.js';
+  import { personUrl } from '../lib/router.svelte.js';
   import { showToast } from '../lib/toast.svelte.js';
 
   let { videoId, onchange } = $props();
@@ -59,13 +61,14 @@
 
 {#snippet comment(c, reply)}
   <div class="comment" class:reply>
-    <Avatar name={c.author} size={reply ? 24 : 40} />
+    <Avatar name={c.author} accountId={c.authorId} size={reply ? 24 : 40} />
     <div class="body">
       {#if editing === c.id}
         <CommentComposer initial={c.text} submitLabel="Save" small autofocus
           onsubmit={(t) => edit(c, t)} oncancel={() => (editing = null)} />
       {:else}
-        <p class="head"><b>{c.author}</b> <span>{relTime(c.created)}{c.edited ? ' (edited)' : ''}</span></p>
+        {@const who = personOf(c.author, c.authorId)}
+        <p class="head">{#if who}<a href={personUrl(who.name)}><b>{c.author}</b></a>{:else}<b>{c.author}</b>{/if} <span>{relTime(c.created)}{c.edited ? ' (edited)' : ''}</span></p>
         <p class="text"><TimeText text={c.text} onseek={seekTo} /></p>
         <div class="actions">
           <Button variant="ghost" size="sm" onclick={() => (replyTo = reply ? c.parent : c.id)}>Reply</Button>

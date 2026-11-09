@@ -11,3 +11,8 @@ func (e Error) Error() string { return string(e) }
 type NotFound string
 
 func (e NotFound) Error() string { return string(e) }
+
+// Forbidden is something this person may not do ("Only the owner can…").
+type Forbidden string
+
+func (e Forbidden) Error() string { return string(e) }

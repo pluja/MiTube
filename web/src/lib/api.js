@@ -44,6 +44,12 @@ export const api = {
   continueWatching: () => req('GET', '/api/continue'),
   memories: (date) => req('GET', `/api/memories?date=${date}`),
   playlists: () => req('GET', '/api/playlists'),
+  people: () => req('GET', '/api/people'),
+  person: (name) => req('GET', `/api/people/${enc(name)}`),
+  personComments: (name) => req('GET', `/api/people/${enc(name)}/comments`),
+  setProfile: (name, profile) => req('PUT', `/api/people/${enc(name)}`, profile),
+  setPhoto: (name, file) => send('PUT', `/api/people/${enc(name)}/photo`, file),
+  linkPerson: (name, accountId) => req('PUT', `/api/admin/people/${enc(name)}/account`, { accountId }),
   playlist: (id) => req('GET', `/api/playlists/${enc(id)}`),
   createPlaylist: (edit) => req('POST', '/api/playlists', edit),
   /** Replaces title, description, visibility and the whole video order. */

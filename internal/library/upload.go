@@ -153,7 +153,7 @@ func (l *Library) FinishUpload(id string, d Details, dateAuto bool) (Video, erro
 		d.Title = strings.TrimSuffix(u.Name, filepath.Ext(u.Name))
 	}
 
-	base := d.Date + "_" + slug(d.Title)
+	base := d.Date + "_" + Slug(d.Title)
 	dir := filepath.Join(l.Root, d.Date[:4], base)
 	for i := 2; ; i++ {
 		if _, exists := l.Get(filepath.Base(dir)); !exists {
@@ -191,9 +191,9 @@ func (l *Library) CleanUploads() {
 	}
 }
 
-// slug makes a folder-name-safe version of a title: "Maya's 5th birthday!"
+// Slug makes a file-name-safe version of a title: "Maya's 5th birthday!"
 // becomes "maya-s-5th-birthday". Non-Latin letters are kept.
-func slug(s string) string {
+func Slug(s string) string {
 	var b strings.Builder
 	dash := false
 	for _, r := range strings.ToLower(s) {

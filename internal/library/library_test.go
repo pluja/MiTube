@@ -198,8 +198,8 @@ func TestSlug(t *testing.T) {
 		"!!!":                  "video",
 		"Χριστούγεννα 2025":    "χριστούγεννα-2025",
 	} {
-		if got := slug(in); got != want {
-			t.Errorf("slug(%q) = %q, want %q", in, got, want)
+		if got := Slug(in); got != want {
+			t.Errorf("Slug(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

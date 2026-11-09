@@ -16,6 +16,8 @@
   import UploadTray from './parts/UploadTray.svelte';
   import Playlist from './pages/Playlist.svelte';
   import Offline from './pages/Offline.svelte';
+  import People from './pages/People.svelte';
+  import Person from './pages/Person.svelte';
   import { session, loadSession } from './lib/session.svelte.js';
   import { route } from './lib/router.svelte.js';
   import { setDock } from './lib/player.svelte.js';
@@ -36,6 +38,9 @@
     if (p === '/admin') return { C: Admin };
     if (p === '/upload') return { C: Upload };
     if (p === '/offline') return { C: Offline };
+    if (p === '/people') return { C: People };
+    const pe = p.match(/^\/person\/([^/]+)$/);
+    if (pe) return { C: Person, props: { name: decodeURIComponent(pe[1]) } };
     const pl = p.match(/^\/playlist\/([^/]+)$/);
     if (pl) return { C: Playlist, props: { id: decodeURIComponent(pl[1]) } };
     const e = p.match(/^\/edit\/([^/]+)$/);

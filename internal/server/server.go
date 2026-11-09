@@ -13,6 +13,7 @@ import (
 
 	"mitube/internal/auth"
 	"mitube/internal/library"
+	"mitube/internal/people"
 	"mitube/internal/playlists"
 	"mitube/internal/progress"
 	"mitube/internal/social"
@@ -35,6 +36,7 @@ type Deps struct {
 	Auth      *auth.Store
 	Progress  *progress.Store
 	Playlists *playlists.Store
+	People    *people.Store
 	Web       fs.FS // the built frontend
 }
 
@@ -44,6 +46,7 @@ type Server struct {
 	social    *social.Store
 	progress  *progress.Store
 	playlists *playlists.Store
+	people    *people.Store
 	web       fs.FS
 	mux       *http.ServeMux
 	opt       Options
@@ -57,7 +60,7 @@ type Server struct {
 
 func New(d Deps, opt Options) *Server {
 	s := &Server{
-		lib: d.Library, auth: d.Auth, social: social.NewStore(), progress: d.Progress, playlists: d.Playlists,
+		lib: d.Library, auth: d.Auth, social: social.NewStore(), progress: d.Progress, playlists: d.Playlists, people: d.People,
 		web: d.Web, mux: http.NewServeMux(), opt: opt,
 		loginLimit: auth.NewLimiter(10, 15*time.Minute),
 		tokenLimit: auth.NewLimiter(20, 15*time.Minute),
@@ -86,6 +89,12 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("GET /api/memories", s.user(s.memories))
 	m.HandleFunc("GET /api/playlists", s.user(s.listPlaylists))
 	m.HandleFunc("GET /api/playlists/{id}", s.user(s.getPlaylist))
+	m.HandleFunc("GET /api/people", s.user(s.listPeople))
+	m.HandleFunc("GET /api/people/{name}", s.user(s.getPerson))
+	m.HandleFunc("GET /api/people/{name}/comments", s.user(s.personComments))
+	m.HandleFunc("PUT /api/people/{name}", s.user(s.setPersonProfile))
+	m.HandleFunc("PUT /api/people/{name}/photo", s.user(s.setPersonPhoto))
+	m.HandleFunc("PUT /api/admin/people/{name}/account", s.admin(s.linkPerson))
 	m.HandleFunc("POST /api/playlists", s.user(s.createPlaylist))
 	m.HandleFunc("PUT /api/playlists/{id}", s.user(s.updatePlaylist))
 	m.HandleFunc("DELETE /api/playlists/{id}", s.user(s.deletePlaylist))
@@ -125,6 +134,7 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("GET /media/{id}/video", s.videoFile)
 	m.HandleFunc("GET /media/{id}/original", s.originalFile)
 	m.HandleFunc("GET /media/{id}/thumb", s.thumbFile)
+	m.HandleFunc("GET /media/person/{name}/photo", s.personPhoto)
 
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { writeErr(w, http.StatusNotFound, "Not found.") })
 	m.HandleFunc("/", s.app)

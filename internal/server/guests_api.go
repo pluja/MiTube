@@ -122,7 +122,7 @@ func (s *Server) createGuestLink(w http.ResponseWriter, r *http.Request, u *auth
 			writeErr(w, http.StatusNotFound, "Video not found.")
 			return
 		}
-	} else if _, err := s.playlists.GetFor(body.PlaylistID, viewer(u)); err != nil {
+	} else if _, err := s.playlists.GetFor(body.PlaylistID, u); err != nil {
 		fail(w, http.StatusNotFound, err) // can only share playlists you can see
 		return
 	}

@@ -8,8 +8,6 @@ import (
 	"mitube/internal/playlists"
 )
 
-func viewer(u *auth.User) playlists.Viewer { return playlists.Viewer{ID: u.ID, Admin: u.IsAdmin()} }
-
 // playlistSummary is a playlist as shown in lists, menus and the sidebar.
 type playlistSummary struct {
 	ID          string    `json:"id"`
@@ -39,7 +37,7 @@ func (s *Server) items(p playlists.Playlist) []card {
 func (s *Server) summary(p playlists.Playlist, u *auth.User) playlistSummary {
 	items := s.items(p)
 	sum := playlistSummary{ID: p.ID, Title: p.Title, Description: p.Description, Visibility: p.Visibility,
-		Owner: p.CreatedBy, Mine: p.OwnerID == u.ID, CanEdit: p.EditableBy(viewer(u)),
+		Owner: p.CreatedBy, Mine: p.OwnerID == u.ID, CanEdit: p.EditableBy(u),
 		Count: len(items), Videos: make([]string, len(items)), Updated: p.Updated}
 	for i, v := range items {
 		sum.Videos[i] = v.ID
@@ -52,14 +50,14 @@ func (s *Server) summary(p playlists.Playlist, u *auth.User) playlistSummary {
 
 func (s *Server) listPlaylists(w http.ResponseWriter, r *http.Request, u *auth.User) {
 	out := []playlistSummary{}
-	for _, p := range s.playlists.Visible(viewer(u)) {
+	for _, p := range s.playlists.Visible(u) {
 		out = append(out, s.summary(p, u))
 	}
 	writeJSON(w, out)
 }
 
 func (s *Server) getPlaylist(w http.ResponseWriter, r *http.Request, u *auth.User) {
-	p, err := s.playlists.GetFor(r.PathValue("id"), viewer(u))
+	p, err := s.playlists.GetFor(r.PathValue("id"), u)
 	if err != nil {
 		fail(w, http.StatusNotFound, err)
 		return
@@ -86,17 +84,17 @@ func (s *Server) updatePlaylist(w http.ResponseWriter, r *http.Request, u *auth.
 	if !readJSON(w, r, &e) {
 		return
 	}
-	p, err := s.playlists.Update(r.PathValue("id"), e, viewer(u))
+	p, err := s.playlists.Update(r.PathValue("id"), e, u)
 	if err != nil {
-		fail(w, http.StatusForbidden, err)
+		fail(w, http.StatusBadRequest, err)
 		return
 	}
 	writeJSON(w, s.summary(p, u))
 }
 
 func (s *Server) deletePlaylist(w http.ResponseWriter, r *http.Request, u *auth.User) {
-	if err := s.playlists.Delete(r.PathValue("id"), viewer(u)); err != nil {
-		fail(w, http.StatusForbidden, err)
+	if err := s.playlists.Delete(r.PathValue("id"), u); err != nil {
+		fail(w, http.StatusBadRequest, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

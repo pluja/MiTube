@@ -39,6 +39,8 @@ library/
       comments.json  comments, likes, view count
       web.mp4        only if the original doesn't play in every browser (see below)
   playlists.json     playlists (title, owner, private/family, videos by folder name)
+  people.json        profiles of the people in the videos (bio, birthday, linked account)
+  people/maya.jpg    their photos
   .trash/            videos you removed in the app (MiTube never deletes anything)
 ```
 
@@ -119,6 +121,11 @@ Browsers stream `web.mp4`; *Download* always gives the original. `web.mp4` can b
   signed in sees it). New playlists are Private for family members and Family for admins. Owners
   reorder, rename and delete their own; admins can also tidy Family playlists (but not make them
   private). *Play all* plays on to the next video automatically.
+- **People:** everyone tagged in a video gets a page with their videos. The sidebar shows the five
+  people in the most videos; *Show all* opens the People page. A profile has a photo, a bio and an
+  optional birthday, which shows their age in each video ("Maya (5)"). Admins can link a profile to a
+  family account: that person's photo then appears next to their comments, their profile lists their
+  recent comments, and they can edit their own profile. Admins edit any profile.
 - **On this day:** the home page shows videos filmed on today's date in earlier years, or within a
   week either side if there are none on the exact day.
 - **Downloads are off by default.** Admins can always download; family members see *Download* and
@@ -174,6 +181,7 @@ internal/auth/              accounts, sessions, invites, guest links, rate limit
 internal/social/            comments.json (comments, likes, views) per video folder
 internal/progress/          per-person "continue watching"
 internal/playlists/         playlists.json
+internal/people/            people.json and profile photos
 internal/usererr/           errors whose message is meant for people
 internal/atomicfile/        crash-safe file writes
 internal/server/            JSON API, range-request video streaming, embedded UI
@@ -193,16 +201,18 @@ Keep it small and boring. Before adding something, check whether a helper alread
 - **Go:** no third-party dependencies; the standard library plus ffmpeg is enough.
   - One package per concern (`library`, `auth`, `social`, `progress`), and one file per topic inside it.
   - Files on disk are written with `atomicfile`, never by hand.
-  - Errors meant for people are `usererr.Error` / `usererr.NotFound`; handlers report errors with
+  - Errors meant for people are `usererr.Error` / `NotFound` / `Forbidden`; handlers report errors with
     `fail()` and answer with `writeJSON()` / `writeErr()` (`server/respond.go`).
-  - The server gets its stores through `server.Deps`.
+  - The server gets its stores through `server.Deps`. Permission checks take the `*auth.User` and
+    live next to the data (`Playlist.EditableBy`, `Person.EditableBy`).
   - Rate-limited endpoints start with `throttled()`.
 - **Frontend:**
   - `ui/` holds the generic components, styled only with `tokens.css` variables.
   - `parts/` holds feature pieces built from `ui/`; `pages/` only compose the two.
   - Shared logic lives in `lib/`: `router` (`watchUrl`, `editUrl`, `playlistUrl`, `filterUrl`, `setTitle`),
     `api` (including `pollVideo`), `store` (`libraryChanged`), `format` (dates, `timeParts`,
-    `chapters`), `storage` (per-device settings), `uploads`, `player`, `playlists`, `offline`.
+    `chapters`), `storage` (per-device settings), `people` (`personOf`, `withAge`), `uploads`, `player`,
+    `playlists`, `offline`. `parts/VideoGrid` is the one video grid (home, person pages).
   - New pages use `<Page>` for their frame and title. New components get a section on `/styleguide`.
 - **Tests:** security-relevant behaviour (access rules, tokens, PINs) gets a test in
   `server/api_test.go`; file handling and conversions go in `library/library_test.go`.
@@ -223,6 +233,9 @@ accepts a guest session, but only for that guest's one video.
 | GET | `/api/continue` · GET `/api/progress` · PUT `/api/progress/{id}` | continue watching |
 | GET | `/api/facets` | years, tags, people with counts |
 | GET | `/api/memories?date=YYYY-MM-DD` | on this day in earlier years |
+| GET | `/api/people[/{name}[/comments]]` | people with video counts; one profile; their comments |
+| PUT | `/api/people/{name}` · `/api/people/{name}/photo` | profile (bio, birthday) · photo. Admin or the linked person |
+| PUT | `/api/admin/people/{name}/account` | link a profile to a family account (admin) |
 | GET | `/api/playlists[/{id}]` | playlists you can see; one with its videos |
 | POST/PUT/DELETE | `/api/playlists[/{id}]` | create; update (title, description, visibility, order); delete. Owner, or admin for family playlists |
 | — | `/api/admin/users`, `/invites`, `/guest-links` | admin |
@@ -231,3 +244,4 @@ accepts a guest session, but only for that guest's one video.
 | PATCH/DELETE | `/api/admin/videos/{id}` | edit details, move to trash (admin) |
 | POST/PUT | `/api/admin/videos/{id}/thumbnail` | thumbnail from a frame / from an image (admin) |
 | GET | `/media/{id}/video` · `/original` · `/thumb` | stream (web copy if any), original download, thumbnail |
+| GET | `/media/person/{name}/photo` | profile photo (family only) |
