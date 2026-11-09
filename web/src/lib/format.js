@@ -1,0 +1,48 @@
+export function duration(sec) {
+  if (!sec) return '';
+  const s = Math.round(sec);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  const mm = h ? String(m).padStart(2, '0') : m;
+  return `${h ? h + ':' : ''}${mm}:${String(r).padStart(2, '0')}`;
+}
+
+const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+const units = [['year', 365], ['month', 30], ['week', 7], ['day', 1]];
+
+export function ago(date) {
+  const days = Math.round((new Date(date) - new Date()) / 864e5);
+  for (const [unit, n] of units) {
+    if (Math.abs(days) >= n || unit === 'day') return rtf.format(Math.round(days / n), unit);
+  }
+}
+
+const full = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+export const fullDate = (date) => full.format(new Date(date + 'T12:00:00'));
+
+export function bytes(n) {
+  const u = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return `${n.toFixed(i ? 1 : 0)} ${u[i]}`;
+}
+
+export const people = (v) => (v.people?.length ? v.people.join(', ') : 'Family');
+
+// Stable color per name/id, so the same person always gets the same avatar.
+export function hue(str = '') {
+  let h = 0;
+  for (const c of str) h = (h * 31 + c.codePointAt(0)) >>> 0;
+  return h % 360;
+}
+
+// Fine-grained relative time for timestamps ("5 minutes ago", "in 6 days").
+const steps = [['year', 31536e6], ['month', 2592e6], ['week', 6048e5], ['day', 864e5], ['hour', 36e5], ['minute', 6e4]];
+export function relTime(iso) {
+  const ms = new Date(iso) - new Date();
+  for (const [unit, n] of steps) {
+    if (Math.abs(ms) >= n) return rtf.format(Math.round(ms / n), unit);
+  }
+  return 'just now';
+}
+
+export const views = (n) => (n ? `${n} ${n === 1 ? 'view' : 'views'}` : 'No views yet');

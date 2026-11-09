@@ -1,0 +1,103 @@
+<script>
+  import TopBar from './ui/TopBar.svelte';
+  import Sidebar from './ui/Sidebar.svelte';
+  import Toast from './ui/Toast.svelte';
+  import Home from './pages/Home.svelte';
+  import Watch from './pages/Watch.svelte';
+  import Results from './pages/Results.svelte';
+  import Styleguide from './pages/Styleguide.svelte';
+  import NotFound from './pages/NotFound.svelte';
+  import Admin from './pages/Admin.svelte';
+  import Login from './pages/Login.svelte';
+  import Join from './pages/Join.svelte';
+  import Guest from './pages/Guest.svelte';
+  import { session, loadSession } from './lib/session.svelte.js';
+  import { route } from './lib/router.svelte.js';
+  import { setDock } from './lib/player.svelte.js';
+  import { loadFacets } from './lib/store.svelte.js';
+
+  // Pages that work without an account (they render without the app chrome).
+  const publicPage = $derived.by(() => {
+    const p = route.path;
+    let m;
+    if ((m = p.match(/^\/g\/([\w-]+)$/))) return { C: Guest, props: { token: m[1] } };
+    if ((m = p.match(/^\/join\/([\w-]+)$/))) return { C: Join, props: { token: m[1] } };
+    if ((m = p.match(/^\/setup\/([\w-]+)$/))) return { C: Join, props: { token: m[1], mode: 'setup' } };
+    return null;
+  });
+
+  const page = $derived.by(() => {
+    const p = route.path;
+    if (p === '/admin') return { C: Admin };
+    if (p === '/') return { C: Home };
+    if (p === '/results') return { C: Results };
+    if (p === '/styleguide') return { C: Styleguide };
+    const m = p.match(/^\/watch\/([^/]+)$/);
+    if (m) return { C: Watch, props: { id: decodeURIComponent(m[1]) } };
+    return { C: NotFound };
+  });
+
+  // Sidebar: docked (full or rail) on wide screens, a drawer otherwise.
+  let width = $state(innerWidth);
+  let expanded = $state(true);
+  let drawer = $state(false);
+  const isWatch = $derived(route.path.startsWith('/watch/'));
+  const docked = $derived(!isWatch && width >= 792);
+  const sidebar = $derived(!docked ? null : width >= 1313 && expanded ? 'full' : 'rail');
+
+  function menu() {
+    if (docked && width >= 1313) expanded = !expanded;
+    else drawer = !drawer;
+  }
+
+  $effect(() => { route.path; route.search; drawer = false; });
+
+  let dock = $state();
+  $effect(() => setDock(dock));
+  loadSession();
+  $effect(() => { if (session.user) loadFacets(); });
+</script>
+
+<svelte:window bind:innerWidth={width} onkeydown={(e) => e.key === 'Escape' && (drawer = false)} />
+
+{#if publicPage}
+  {#key route.path}<publicPage.C {...publicPage.props} />{/key}
+{:else if !session.loaded}
+  <!-- checking the session; keep the screen calm -->
+{:else if !session.user}
+  {#if session.needsSetup}
+    <div class="setup-hint">
+      <h1>Almost there</h1>
+      <p>Open the setup link printed in the MiTube server log to create the admin account.</p>
+    </div>
+  {:else}
+    <Login />
+  {/if}
+{:else}
+  <TopBar onmenu={menu} />
+  <div class="shell">
+    {#if sidebar}<Sidebar variant={sidebar} />{/if}
+    <main><page.C {...page.props} /></main>
+  </div>
+
+  {#if drawer}
+    <button class="scrim" type="button" aria-label="Close menu" onclick={() => (drawer = false)}></button>
+    <Sidebar variant="drawer" onclose={() => (drawer = false)} />
+  {/if}
+{/if}
+
+<div class="mini-dock" bind:this={dock}></div>
+<Toast />
+
+<style>
+  .setup-hint { max-width: 480px; margin: 20vh auto; padding: 0 var(--sp-4); text-align: center; }
+  .setup-hint h1 { font-size: var(--fs-xl); margin-bottom: var(--sp-3); }
+  .setup-hint p { color: var(--text-2); }
+  .shell { display: flex; align-items: flex-start; }
+  main { flex: 1; min-width: 0; }
+  .scrim { position: fixed; inset: 0; z-index: 150; border: 0; background: var(--scrim); animation: fade 200ms; }
+  @keyframes fade { from { opacity: 0; } }
+  .mini-dock { position: fixed; right: var(--sp-4); bottom: var(--sp-4); z-index: 100; width: 400px; }
+  .mini-dock:empty { display: none; }
+  @media (max-width: 655px) { .mini-dock { left: 0; right: 0; bottom: 0; width: auto; } }
+</style>

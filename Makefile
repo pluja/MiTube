@@ -1,0 +1,29 @@
+LIBRARY ?= dev-library
+
+.PHONY: build web run test dev sample image clean
+
+build: web          ## Build the single binary (bin/mitube) with the UI embedded
+	CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/mitube .
+
+web:
+	cd web && npm ci --silent && npm run build
+	touch web/dist/.gitkeep
+
+run: build          ## Build and serve $(LIBRARY) on :8080
+	bin/mitube -library $(LIBRARY)
+
+test:               ## Go tests (incl. guest-link security tests)
+	go test ./...
+
+dev:                ## Go API on :8080 + Vite hot reload on :5173
+	@test -f web/dist/index.html || $(MAKE) web
+	go run . -library $(LIBRARY) & cd web && npm run dev
+
+sample:             ## Generate a fake library of test clips
+	scripts/make-sample-library.sh $(LIBRARY)
+
+image:              ## Build the container image
+	docker build -t mitube .
+
+clean:
+	rm -rf bin web/dist/assets web/dist/*.* 

@@ -1,0 +1,34 @@
+<!-- Modal built on native <dialog>: focus trapping and Esc come for free. -->
+<script>
+  let { open = $bindable(false), title, children, actions, onclose } = $props();
+  let el = $state();
+
+  $effect(() => {
+    if (!el) return;
+    if (open && !el.open) el.showModal();
+    else if (!open && el.open) el.close();
+  });
+</script>
+
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<dialog bind:this={el} onclose={() => { open = false; onclose?.(); }} onclick={(e) => e.target === el && el.close()} aria-label={title}>
+  {#if open}
+    <div class="inner">
+      <h2>{title}</h2>
+      <div class="body">{@render children()}</div>
+      {#if actions}<div class="actions">{@render actions()}</div>{/if}
+    </div>
+  {/if}
+</dialog>
+
+<style>
+  dialog {
+    width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0;
+    border: 0; border-radius: var(--r-md); background: var(--bg); color: var(--text); box-shadow: var(--shadow);
+  }
+  dialog::backdrop { background: var(--scrim); }
+  .inner { padding: var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-4); }
+  h2 { font-size: var(--fs-lg); }
+  .body { display: flex; flex-direction: column; gap: var(--sp-4); }
+  .actions { display: flex; justify-content: flex-end; gap: var(--sp-2); }
+</style>
