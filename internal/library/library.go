@@ -6,6 +6,8 @@
 //	    video.mp4    the original, never modified
 //	    meta.json    human-readable metadata (title, description, date, tags…)
 //	    thumb.jpg    poster image (generated if missing)
+//	    web.mp4      browser-friendly copy, only when the original won't play
+//	                 everywhere (e.g. iPhone HEVC); can always be re-created
 //
 // The in-memory index is disposable: it is rebuilt from disk on every start.
 package library
@@ -29,9 +31,11 @@ import (
 const (
 	MetaFile  = "meta.json"
 	ThumbFile = "thumb.jpg"
+	WebFile   = "web.mp4"
 )
 
-var videoExts = map[string]bool{".mp4": true, ".m4v": true, ".webm": true, ".mov": true, ".mkv": true}
+var videoExts = map[string]bool{".mp4": true, ".m4v": true, ".webm": true, ".mov": true, ".mkv": true,
+	".avi": true, ".3gp": true, ".mts": true, ".m2ts": true, ".wmv": true, ".mpg": true, ".mpeg": true}
 
 // Meta is exactly what is stored in meta.json. Keep it boring and stable:
 // it must remain readable decades from now without this app.
@@ -45,6 +49,9 @@ type Meta struct {
 	Duration    float64  `json:"duration,omitempty"`
 	Width       int      `json:"width,omitempty"`
 	Height      int      `json:"height,omitempty"`
+	VideoCodec  string   `json:"videoCodec,omitempty"`
+	AudioCodec  string   `json:"audioCodec,omitempty"`
+	Web         string   `json:"web,omitempty"`   // browser-friendly copy, if one was made
 	Added       string   `json:"added,omitempty"` // RFC 3339, when it entered the library
 }
 
@@ -52,15 +59,26 @@ type Video struct {
 	ID   string `json:"id"`   // folder name, unique across the library
 	Path string `json:"path"` // folder path relative to the library root
 	Meta
-	Size     int64  `json:"size"`
-	Thumb    string `json:"thumb,omitempty"` // URL, empty if no thumbnail yet
-	dir      string
-	thumbMod int64
+	Size  int64  `json:"size"`
+	Thumb string `json:"thumb,omitempty"` // URL, empty if no thumbnail yet
+	// Transcode reports progress while a web copy is being made.
+	Transcode *TranscodeStatus `json:"transcode,omitempty"`
+	dir       string
+	thumbMod  int64
 }
 
 func (v *Video) Dir() string       { return v.dir }
 func (v *Video) VideoFile() string { return filepath.Join(v.dir, v.Video) }
 func (v *Video) ThumbFile() string { return filepath.Join(v.dir, ThumbFile) }
+
+// PlayFile is what browsers should stream: the web copy if there is one,
+// otherwise the original.
+func (v *Video) PlayFile() string {
+	if v.Web != "" {
+		return filepath.Join(v.dir, v.Web)
+	}
+	return v.VideoFile()
+}
 
 type Library struct {
 	Root string
@@ -70,6 +88,12 @@ type Library struct {
 	byID    map[string]*Video
 	work    chan *Video
 	pending sync.WaitGroup
+
+	// Transcode enables making web copies of videos that browsers can't play.
+	Transcode bool
+	tq        chan string // video IDs waiting for a web copy
+	tqMu      sync.Mutex
+	tstatus   map[string]*TranscodeStatus
 }
 
 func Open(root string) (*Library, error) {
@@ -80,8 +104,10 @@ func Open(root string) (*Library, error) {
 	if err := os.MkdirAll(abs, 0o755); err != nil {
 		return nil, err
 	}
-	l := &Library{Root: abs, byID: map[string]*Video{}, work: make(chan *Video, 4096)}
+	l := &Library{Root: abs, byID: map[string]*Video{}, work: make(chan *Video, 4096),
+		Transcode: true, tq: make(chan string, 4096), tstatus: map[string]*TranscodeStatus{}}
 	go l.worker()
+	go l.transcoder()
 	return l, nil
 }
 
@@ -93,12 +119,7 @@ func (l *Library) Scan() error {
 	if err := l.walk(l.Root, &found); err != nil {
 		return err
 	}
-	slices.SortStableFunc(found, func(a, b *Video) int {
-		if c := strings.Compare(b.Date, a.Date); c != 0 {
-			return c
-		}
-		return strings.Compare(a.ID, b.ID)
-	})
+	sortVideos(found)
 	byID := make(map[string]*Video, len(found))
 	unique := found[:0]
 	for _, v := range found {
@@ -113,13 +134,20 @@ func (l *Library) Scan() error {
 	l.videos, l.byID = unique, byID
 	l.mu.Unlock()
 	for _, v := range unique {
-		if v.Duration == 0 || v.Thumb == "" {
-			l.pending.Add(1)
-			l.work <- v
-		}
+		l.enqueue(v)
 	}
 	log.Printf("library: indexed %d videos in %s", len(unique), time.Since(start).Round(time.Millisecond))
 	return nil
+}
+
+// sortVideos orders newest first (by filming date), then by folder name.
+func sortVideos(vs []*Video) {
+	slices.SortStableFunc(vs, func(a, b *Video) int {
+		if c := strings.Compare(b.Date, a.Date); c != 0 {
+			return c
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
 }
 
 func (l *Library) walk(dir string, out *[]*Video) error {
@@ -155,7 +183,7 @@ func (l *Library) load(dir string, entries []os.DirEntry) (*Video, error) {
 	}
 	if m.Video == "" {
 		for _, e := range entries {
-			if !e.IsDir() && videoExts[strings.ToLower(filepath.Ext(e.Name()))] {
+			if !e.IsDir() && e.Name() != WebFile && videoExts[strings.ToLower(filepath.Ext(e.Name()))] {
 				m.Video = e.Name()
 				break
 			}
@@ -186,6 +214,11 @@ func (l *Library) load(dir string, entries []os.DirEntry) (*Video, error) {
 	if m.Date == "" {
 		m.Date = fi.ModTime().Format(time.DateOnly)
 	}
+	if m.Web != "" {
+		if _, err := os.Stat(filepath.Join(dir, m.Web)); err != nil {
+			m.Web = "" // web copy was deleted; it will be re-created if needed
+		}
+	}
 	rel, _ := filepath.Rel(l.Root, dir)
 	v := &Video{ID: name, Path: filepath.ToSlash(rel), Meta: m, Size: fi.Size(), dir: dir}
 	v.refreshThumb()
@@ -194,7 +227,7 @@ func (l *Library) load(dir string, entries []os.DirEntry) (*Video, error) {
 
 func (v *Video) refreshThumb() {
 	if fi, err := os.Stat(v.ThumbFile()); err == nil {
-		v.thumbMod = fi.ModTime().Unix()
+		v.thumbMod = fi.ModTime().UnixMilli()
 		v.Thumb = fmt.Sprintf("/media/%s/thumb?v=%d", urlSegment(v.ID), v.thumbMod)
 	}
 }
@@ -231,39 +264,45 @@ func writeMeta(dir string, m *Meta) error {
 	return os.Rename(tmp, filepath.Join(dir, MetaFile))
 }
 
+// enqueue schedules background work (probe, thumbnail, web copy) if needed.
+// A video needing a web copy is marked "queued" right away, so the UI never
+// offers an unplayable original in the meantime.
+func (l *Library) enqueue(v *Video) {
+	l.maybeTranscode(v.ID, v.Meta)
+	if v.Duration == 0 || v.VideoCodec == "" || v.Thumb == "" {
+		l.pending.Add(1)
+		l.work <- v
+	}
+}
+
 // worker fills in probe data and thumbnails in the background, so a large
-// import never blocks startup.
+// import never blocks startup. It only touches the fields it owns (via
+// UpdateMeta), so it can't undo an edit or a finished web copy.
 func (l *Library) worker() {
 	for v := range l.work {
 		l.mu.RLock()
-		m := v.Meta
+		m, thumbMissing := v.Meta, v.Thumb == ""
 		l.mu.RUnlock()
-		changed := false
-		if m.Duration == 0 {
-			if p, err := probe(v.VideoFile()); err != nil {
-				log.Printf("library: probe %s: %v", v.Path, err)
-			} else {
-				m.Duration, m.Width, m.Height = p.Duration, p.Width, p.Height
-				changed = true
+		p, err := probe(v.VideoFile())
+		if err != nil {
+			log.Printf("library: probe %s: %v", v.Path, err)
+		} else if m.Duration == 0 || m.VideoCodec == "" {
+			updated, err := l.UpdateMeta(v.ID, func(mm *Meta) error {
+				mm.Duration, mm.Width, mm.Height = p.Duration, p.Width, p.Height
+				mm.VideoCodec, mm.AudioCodec = p.VideoCodec, p.AudioCodec
+				return nil
+			})
+			if err == nil {
+				m = updated.Meta
 			}
 		}
-		if changed {
-			if err := writeMeta(v.dir, &m); err != nil {
-				log.Printf("library: write meta %s: %v", v.Path, err)
-			}
-		}
-		thumbMissing := v.Thumb == ""
 		if thumbMissing {
-			if err := makeThumb(v.VideoFile(), v.ThumbFile(), m.Duration); err != nil {
+			if err := frameAt(v.VideoFile(), v.ThumbFile(), m.Duration*0.2, isHDR(p.Transfer)); err != nil {
 				log.Printf("library: thumbnail %s: %v", v.Path, err)
 			}
+			l.refreshed(v.ID)
 		}
-		l.mu.Lock()
-		v.Meta = m
-		if thumbMissing {
-			v.refreshThumb()
-		}
-		l.mu.Unlock()
+		l.maybeTranscode(v.ID, m)
 		l.pending.Done()
 	}
 }
@@ -275,7 +314,9 @@ func (l *Library) Get(id string) (Video, bool) {
 	if !ok {
 		return Video{}, false
 	}
-	return *v, true
+	c := *v
+	c.Transcode = l.transcodeStatus(id)
+	return c, true
 }
 
 type Query struct {

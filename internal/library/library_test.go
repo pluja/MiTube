@@ -1,0 +1,206 @@
+package library
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// makeClip renders a short test video with ffmpeg (skips if unavailable).
+func makeClip(t *testing.T, path string, extra ...string) {
+	t.Helper()
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	args := []string{"-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25:duration=2",
+		"-f", "lavfi", "-i", "sine=duration=2"}
+	args = append(args, extra...)
+	args = append(args, "-shortest", path)
+	if out, err := exec.Command("ffmpeg", args...).CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg: %v\n%s", err, out)
+	}
+}
+
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(60 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %s", what)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+func TestChunkedUploadAndFinish(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "IMG_0042.mp4")
+	makeClip(t, src, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+		"-metadata", "creation_time=2024-05-05T10:00:00Z")
+	data, _ := os.ReadFile(src)
+
+	lib, _ := Open(t.TempDir())
+	lib.Transcode = false
+	u, err := lib.StartUpload("IMG_0042.mp4", int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	half := len(data) / 2
+	if _, err := lib.UploadChunk(u.ID, 0, bytes.NewReader(data[:half])); err != nil {
+		t.Fatal(err)
+	}
+	// A retried chunk at a stale offset is refused with the real offset.
+	got, err := lib.UploadChunk(u.ID, 0, bytes.NewReader(data[:half]))
+	if !errors.Is(err, ErrOffset) || got.Offset != int64(half) {
+		t.Fatalf("stale chunk: err=%v offset=%d", err, got.Offset)
+	}
+	if _, err := lib.FinishUpload(u.ID, Details{}, true); err == nil {
+		t.Fatal("finishing an incomplete upload should fail")
+	}
+	if _, err := lib.UploadChunk(u.ID, int64(half), bytes.NewReader(data[half:])); err != nil {
+		t.Fatal(err)
+	}
+
+	v, err := lib.FinishUpload(u.ID, Details{Title: "Maya's 5th birthday!", Date: "2026-01-01", Tags: []string{"#Birthday", "birthday"}}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The camera's date wins when the date was left on "auto".
+	if v.Date != "2024-05-05" {
+		t.Errorf("date = %s, want camera date 2024-05-05", v.Date)
+	}
+	if v.Path != "2024/2024-05-05_maya-s-5th-birthday" {
+		t.Errorf("path = %s", v.Path)
+	}
+	if len(v.Tags) != 1 || v.Tags[0] != "birthday" {
+		t.Errorf("tags = %v, want [birthday]", v.Tags)
+	}
+	if v.VideoCodec != "h264" || v.Duration < 1.5 {
+		t.Errorf("probe data missing: %+v", v.Meta)
+	}
+	if _, err := os.Stat(filepath.Join(lib.Root, v.Path, "video.mp4")); err != nil {
+		t.Error("video.mp4 not in folder")
+	}
+
+	// Same title & date again gets a numbered folder instead of overwriting.
+	u2, _ := lib.StartUpload("again.mp4", int64(len(data)))
+	lib.UploadChunk(u2.ID, 0, bytes.NewReader(data))
+	v2, err := lib.FinishUpload(u2.ID, Details{Title: "Maya's 5th birthday!"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v2.ID != "2024-05-05_maya-s-5th-birthday-2" {
+		t.Errorf("duplicate folder = %s", v2.ID)
+	}
+
+	// Editing keeps the folder (links stay valid) and rewrites meta.json.
+	e, err := lib.SetDetails(v.ID, Details{Title: "Maya turns five", Date: "2024-05-06", People: []string{"Maya", " maya "}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.ID != v.ID || len(e.People) != 1 {
+		t.Errorf("edit: %+v", e)
+	}
+	meta, _ := os.ReadFile(filepath.Join(lib.Root, v.Path, MetaFile))
+	if !strings.Contains(string(meta), "Maya turns five") {
+		t.Error("meta.json not updated")
+	}
+
+	// Trash moves the folder aside; nothing is deleted.
+	if err := lib.Trash(v.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := lib.Get(v.ID); ok {
+		t.Error("trashed video still listed")
+	}
+	trashed, _ := filepath.Glob(filepath.Join(lib.Root, ".trash", "*_"+v.ID, "video.mp4"))
+	if len(trashed) != 1 {
+		t.Error("video not found in .trash")
+	}
+}
+
+func TestRejectsNonVideo(t *testing.T) {
+	lib, _ := Open(t.TempDir())
+	if _, err := lib.StartUpload("notes.txt", 10); err == nil {
+		t.Fatal("accepted a .txt upload")
+	}
+	u, _ := lib.StartUpload("fake.mp4", 5)
+	lib.UploadChunk(u.ID, 0, strings.NewReader("hello"))
+	if _, err := lib.FinishUpload(u.ID, Details{}, true); err == nil {
+		t.Fatal("accepted a fake video")
+	}
+	if _, err := lib.UploadStatus("../../etc/passwd"); err == nil {
+		t.Fatal("path traversal in upload id")
+	}
+}
+
+func TestWebCopyForHEVC(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "2025-01-01_iphone")
+	os.MkdirAll(dir, 0o755)
+	// iPhone-style: HEVC in a .mov, tagged as HLG HDR.
+	makeClip(t, filepath.Join(dir, "IMG_1234.MOV"), "-c:v", "libx265", "-pix_fmt", "yuv420p10le",
+		"-x265-params", "log-level=error:colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc",
+		"-c:a", "aac", "-tag:v", "hvc1")
+	if p, _ := probe(filepath.Join(dir, "IMG_1234.MOV")); !isHDR(p.Transfer) {
+		t.Fatalf("test clip isn't tagged HDR (transfer %q)", p.Transfer)
+	}
+
+	lib, _ := Open(root)
+	lib.Scan()
+	waitFor(t, "web copy", func() bool { v, _ := lib.Get("2025-01-01_iphone"); return v.Web != "" })
+
+	v, _ := lib.Get("2025-01-01_iphone")
+	p, err := probe(v.PlayFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.VideoCodec != "h264" || p.AudioCodec != "aac" {
+		t.Errorf("web copy is %s/%s, want h264/aac", p.VideoCodec, p.AudioCodec)
+	}
+	if p.Transfer != "bt709" {
+		t.Errorf("web copy transfer %q: HDR wasn't tone-mapped to SDR", p.Transfer)
+	}
+	if v.VideoFile() == v.PlayFile() {
+		t.Error("original should be kept separately")
+	}
+	if _, err := os.Stat(v.ThumbFile()); err != nil {
+		t.Error("no thumbnail generated for HDR video")
+	}
+}
+
+func TestPlan(t *testing.T) {
+	cases := []struct {
+		m    Meta
+		want string
+	}{
+		{Meta{Video: "a.mp4", VideoCodec: "h264", AudioCodec: "aac"}, ""},
+		{Meta{Video: "a.webm", VideoCodec: "vp9", AudioCodec: "opus"}, ""},
+		{Meta{Video: "a.mov", VideoCodec: "h264", AudioCodec: "aac"}, "remux"},
+		{Meta{Video: "a.mov", VideoCodec: "hevc", AudioCodec: "aac"}, "encode"},
+		{Meta{Video: "a.mp4", VideoCodec: "h264", AudioCodec: "pcm_s16le"}, "encode"},
+		{Meta{Video: "a.avi", VideoCodec: "mpeg4", AudioCodec: "mp3"}, "encode"},
+	}
+	for _, c := range cases {
+		if got := plan(c.m); got != c.want {
+			t.Errorf("plan(%s %s/%s) = %q, want %q", c.m.Video, c.m.VideoCodec, c.m.AudioCodec, got, c.want)
+		}
+	}
+}
+
+func TestSlug(t *testing.T) {
+	for in, want := range map[string]string{
+		"Maya's 5th birthday!": "maya-s-5th-birthday",
+		"  ¡Fiesta en España!": "fiesta-en-españa",
+		"!!!":                  "video",
+		"Χριστούγεννα 2025":    "χριστούγεννα-2025",
+	} {
+		if got := slug(in); got != want {
+			t.Errorf("slug(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

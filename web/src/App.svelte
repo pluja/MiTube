@@ -11,6 +11,9 @@
   import Login from './pages/Login.svelte';
   import Join from './pages/Join.svelte';
   import Guest from './pages/Guest.svelte';
+  import Upload from './pages/Upload.svelte';
+  import Edit from './pages/Edit.svelte';
+  import UploadTray from './parts/UploadTray.svelte';
   import { session, loadSession } from './lib/session.svelte.js';
   import { route } from './lib/router.svelte.js';
   import { setDock } from './lib/player.svelte.js';
@@ -29,6 +32,9 @@
   const page = $derived.by(() => {
     const p = route.path;
     if (p === '/admin') return { C: Admin };
+    if (p === '/upload') return { C: Upload };
+    const e = p.match(/^\/edit\/([^/]+)$/);
+    if (e) return { C: Edit, props: { id: decodeURIComponent(e[1]) } };
     if (p === '/') return { C: Home };
     if (p === '/results') return { C: Results };
     if (p === '/styleguide') return { C: Styleguide };
@@ -79,6 +85,7 @@
     {#if sidebar}<Sidebar variant={sidebar} />{/if}
     <main><page.C {...page.props} /></main>
   </div>
+  <UploadTray />
 
   {#if drawer}
     <button class="scrim" type="button" aria-label="Close menu" onclick={() => (drawer = false)}></button>

@@ -2,6 +2,8 @@
 //
 //	mitube [serve]   start the web server (default)
 //	mitube scan      index the library, generate thumbnails, then exit
+//	mitube reset-password NAME   print a one-hour password reset link
+//	                 (for when the only admin is locked out)
 //
 // Configuration (flags override environment):
 //
@@ -9,10 +11,12 @@
 //	-data     MITUBE_DATA     accounts, sessions, progress (default ./data)
 //	-addr     MITUBE_ADDR     listen address               (default :8080)
 //	          MITUBE_TRUST_PROXY=1  behind a reverse proxy: trust X-Forwarded-*
+//	          MITUBE_TRANSCODE=off  never make browser-friendly copies
 package main
 
 import (
 	"flag"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -32,10 +36,25 @@ func main() {
 	addr := flag.String("addr", env("MITUBE_ADDR", ":8080"), "listen address")
 	flag.Parse()
 
+	if flag.Arg(0) == "reset-password" {
+		name := strings.Join(flag.Args()[1:], " ")
+		if name == "" {
+			log.Fatal("usage: mitube reset-password NAME")
+		}
+		tok, err := auth.CreateRecovery(*dataDir, name)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Printf("Open this within the next hour to choose a new password:\n\n  http://<this-server>%s/join/%s\n\n", portOf(*addr), tok)
+		return
+	}
+
 	lib, err := library.Open(*libDir)
 	if err != nil {
 		log.Fatal(err)
 	}
+	lib.Transcode = os.Getenv("MITUBE_TRANSCODE") != "off"
+	lib.CleanUploads()
 	if err := lib.Scan(); err != nil {
 		log.Fatal(err)
 	}

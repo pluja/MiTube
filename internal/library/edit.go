@@ -1,0 +1,217 @@
+package library
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+var ErrNotFound = errors.New("video not found")
+
+// InputError carries a message that is safe to show to the person.
+type InputError string
+
+func (e InputError) Error() string { return string(e) }
+
+// Details are the fields people edit.
+type Details struct {
+	Title       string   `json:"title"`
+	Description string   `json:"description"`
+	Date        string   `json:"date"`
+	Tags        []string `json:"tags"`
+	People      []string `json:"people"`
+}
+
+// Clean trims and validates details; empty title/date are allowed here
+// (callers fill defaults).
+func (d *Details) Clean() error {
+	d.Title = strings.Join(strings.Fields(d.Title), " ")
+	d.Description = strings.TrimSpace(strings.ReplaceAll(d.Description, "\r\n", "\n"))
+	d.Date = strings.TrimSpace(d.Date)
+	switch {
+	case utf8.RuneCountInString(d.Title) > 200:
+		return InputError("Keep the title under 200 characters.")
+	case utf8.RuneCountInString(d.Description) > 10000:
+		return InputError("The description is too long.")
+	}
+	if d.Date != "" {
+		if _, err := time.Parse(time.DateOnly, d.Date); err != nil {
+			return InputError("Use a date like 2026-07-14.")
+		}
+	}
+	var err error
+	if d.Tags, err = cleanList(d.Tags, "tag"); err != nil {
+		return err
+	}
+	d.People, err = cleanList(d.People, "name")
+	return err
+}
+
+func cleanList(in []string, what string) ([]string, error) {
+	out := []string{}
+	for _, s := range in {
+		s = strings.Join(strings.Fields(s), " ")
+		if what == "tag" {
+			s = strings.ToLower(strings.TrimPrefix(s, "#"))
+		}
+		if s == "" || slices.ContainsFunc(out, func(x string) bool { return strings.EqualFold(x, s) }) {
+			continue
+		}
+		if utf8.RuneCountInString(s) > 40 {
+			return nil, InputError(fmt.Sprintf("Keep each %s under 40 characters.", what))
+		}
+		out = append(out, s)
+	}
+	if len(out) > 30 {
+		return nil, InputError(fmt.Sprintf("That's a lot of %ss. Keep it to 30.", what))
+	}
+	return out, nil
+}
+
+// AddFolder indexes one new video folder (after an upload).
+func (l *Library) AddFolder(dir string) (Video, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return Video{}, err
+	}
+	v, err := l.load(dir, entries)
+	if err != nil {
+		return Video{}, err
+	}
+	if v == nil {
+		return Video{}, fmt.Errorf("no video in %s", dir)
+	}
+	l.mu.Lock()
+	if _, dup := l.byID[v.ID]; dup {
+		l.mu.Unlock()
+		return Video{}, fmt.Errorf("folder name %q already used", v.ID)
+	}
+	l.byID[v.ID] = v
+	l.videos = append(l.videos, v)
+	sortVideos(l.videos)
+	l.mu.Unlock()
+	l.enqueue(v)
+	got, _ := l.Get(v.ID)
+	return got, nil
+}
+
+// UpdateMeta changes meta.json for one video. The folder keeps its name, so
+// links, comments and guest links keep working.
+func (l *Library) UpdateMeta(id string, fn func(*Meta) error) (Video, error) {
+	l.mu.Lock()
+	v, ok := l.byID[id]
+	if !ok {
+		l.mu.Unlock()
+		return Video{}, ErrNotFound
+	}
+	m := v.Meta
+	m.Tags, m.People = slices.Clone(m.Tags), slices.Clone(m.People)
+	if err := fn(&m); err != nil {
+		l.mu.Unlock()
+		return Video{}, err
+	}
+	if err := writeMeta(v.dir, &m); err != nil {
+		l.mu.Unlock()
+		return Video{}, err
+	}
+	v.Meta = m
+	sortVideos(l.videos)
+	l.mu.Unlock()
+	got, _ := l.Get(id)
+	return got, nil
+}
+
+// SetDetails applies edited details.
+func (l *Library) SetDetails(id string, d Details) (Video, error) {
+	if err := d.Clean(); err != nil {
+		return Video{}, err
+	}
+	if d.Title == "" {
+		return Video{}, InputError("Give the video a title.")
+	}
+	if d.Date == "" {
+		return Video{}, InputError("Pick the date it was filmed.")
+	}
+	return l.UpdateMeta(id, func(m *Meta) error {
+		m.Title, m.Description, m.Date, m.Tags, m.People = d.Title, d.Description, d.Date, d.Tags, d.People
+		return nil
+	})
+}
+
+// Trash moves a video folder to library/.trash/. Nothing is ever deleted
+// by MiTube; empty the trash folder yourself when you're sure.
+func (l *Library) Trash(id string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	v, ok := l.byID[id]
+	if !ok {
+		return ErrNotFound
+	}
+	trash := filepath.Join(l.Root, ".trash")
+	if err := os.MkdirAll(trash, 0o755); err != nil {
+		return err
+	}
+	dest := filepath.Join(trash, time.Now().Format("2006-01-02_150405")+"_"+v.ID)
+	if err := os.Rename(v.dir, dest); err != nil {
+		return err
+	}
+	delete(l.byID, id)
+	l.videos = slices.DeleteFunc(l.videos, func(x *Video) bool { return x.ID == id })
+	return nil
+}
+
+// ThumbFromFrame uses the frame at `at` seconds as the thumbnail.
+func (l *Library) ThumbFromFrame(id string, at float64) (Video, error) {
+	v, ok := l.Get(id)
+	if !ok {
+		return Video{}, ErrNotFound
+	}
+	at = max(0, min(at, v.Duration-0.1))
+	src, hdr := v.PlayFile(), false
+	if v.Web == "" { // the web copy is already tone-mapped; the original may be HDR
+		p, _ := probe(src)
+		hdr = isHDR(p.Transfer)
+	}
+	if err := frameAt(src, v.ThumbFile(), at, hdr); err != nil {
+		return Video{}, err
+	}
+	return l.refreshed(id)
+}
+
+// ThumbFromImage replaces the thumbnail with an uploaded picture.
+func (l *Library) ThumbFromImage(id string, r io.Reader) (Video, error) {
+	v, ok := l.Get(id)
+	if !ok {
+		return Video{}, ErrNotFound
+	}
+	tmp, err := os.CreateTemp(v.dir, ".upload-*")
+	if err != nil {
+		return Video{}, err
+	}
+	defer os.Remove(tmp.Name())
+	_, err = io.Copy(tmp, r)
+	tmp.Close()
+	if err != nil {
+		return Video{}, err
+	}
+	if err := imageToThumb(tmp.Name(), v.ThumbFile()); err != nil {
+		return Video{}, InputError("That file doesn't look like a picture.")
+	}
+	return l.refreshed(id)
+}
+
+func (l *Library) refreshed(id string) (Video, error) {
+	l.mu.Lock()
+	if v, ok := l.byID[id]; ok {
+		v.refreshThumb()
+	}
+	l.mu.Unlock()
+	v, _ := l.Get(id)
+	return v, nil
+}

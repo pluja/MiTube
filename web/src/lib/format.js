@@ -9,8 +9,13 @@ export function duration(sec) {
 const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
 const units = [['year', 365], ['month', 30], ['week', 7], ['day', 1]];
 
+// Calendar-day distance for filming dates ("2026-11-09" is "today" all day,
+// in the viewer's own timezone).
 export function ago(date) {
-  const days = Math.round((new Date(date) - new Date()) / 864e5);
+  const d = new Date(date.length === 10 ? date + 'T00:00' : date);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const days = Math.round((d - today) / 864e5);
   for (const [unit, n] of units) {
     if (Math.abs(days) >= n || unit === 'day') return rtf.format(Math.round(days / n), unit);
   }

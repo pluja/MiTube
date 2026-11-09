@@ -11,7 +11,8 @@
   import GuestLinkDialog from '../parts/GuestLinkDialog.svelte';
   import { isAdmin } from '../lib/session.svelte.js';
   import { copy } from '../lib/clipboard.js';
-  import { api, videoSrc } from '../lib/api.js';
+  import { api, originalSrc } from '../lib/api.js';
+  import ProgressBar from '../ui/ProgressBar.svelte';
   import { attachPlayer, detachPlayer, player } from '../lib/player.svelte.js';
   import { ago, fullDate, people, bytes, views } from '../lib/format.js';
   import { showToast } from '../lib/toast.svelte.js';
@@ -36,6 +37,19 @@
     const video = data.video;
     untrack(() => attachPlayer(slot, video));
     return () => untrack(detachPlayer);
+  });
+
+  // While a browser-friendly copy is being made, check on it; once ready,
+  // hand the new version to the player (it resumes where you were).
+  $effect(() => {
+    if (!data?.video.transcode) return;
+    const t = setInterval(async () => {
+      const r = await api.video(id).catch(() => null);
+      if (!r || r.video.id !== data?.video.id) return;
+      data.video = r.video;
+      if (r.video.web && player.video?.id === r.video.id) player.video = r.video;
+    }, 4000);
+    return () => clearInterval(t);
   });
 
   // The player reports the new count once this visit is counted as a view.
@@ -82,6 +96,15 @@
       {#if data}
         {@const v = data.video}
         <div class="details">
+          {#if v.transcode}
+            <div class="converting">
+              <p>
+                {#if v.transcode.state === 'failed'}This video couldn't be converted for this browser. Download it to watch, or try again from Edit.
+                {:else}Preparing a version that plays on every device{v.transcode.state === 'working' ? ` (${Math.floor((v.transcode.progress ?? 0) * 100)}%)` : ''}. If it doesn't play here yet, it will in a few minutes.{/if}
+              </p>
+              {#if v.transcode.state === 'working'}<ProgressBar value={v.transcode.progress ?? 0} />{/if}
+            </div>
+          {/if}
           <h1>{v.title}</h1>
           <div class="row">
             <div class="who">
@@ -107,7 +130,8 @@
             {:else}
               <Button icon="share" onclick={copyFamilyLink}>Share</Button>
             {/if}
-              <Button icon="download" href={videoSrc(v.id)} download={v.video}>Download</Button>
+              {#if isAdmin()}<Button icon="edit" href="/edit/{encodeURIComponent(v.id)}">Edit</Button>{/if}
+            <Button icon="download" href={originalSrc(v.id)} download>Download</Button>
             </div>
           </div>
           <ExpandableText text={v.description || 'No description yet.'}>
@@ -167,6 +191,7 @@
   .tag { color: var(--focus); margin-left: 6px; font-weight: var(--fw-medium); }
   .file { margin-top: var(--sp-3); color: var(--text-2); font-size: var(--fs-xs); overflow-wrap: anywhere; }
   .file code { font-size: inherit; }
+  .converting { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-3); padding: var(--sp-3); border-radius: var(--r-sm); background: var(--surface); color: var(--text-2); font-size: var(--fs-sm); }
   .liked-by { margin-top: var(--sp-2); color: var(--text-2); font-size: var(--fs-xs); }
 
   .secondary { display: flex; flex-direction: column; gap: var(--sp-2); }

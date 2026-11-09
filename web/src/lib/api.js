@@ -64,6 +64,38 @@ export const api = {
   guestLinks: () => req('GET', '/api/admin/guest-links'),
   createGuestLink: (link) => req('POST', '/api/admin/guest-links', link),
   revokeGuestLink: (id) => req('DELETE', `/api/admin/guest-links/${enc(id)}`),
+
+  // authoring (admin)
+  startUpload: (name, size) => req('POST', '/api/admin/uploads', { name, size }),
+  cancelUpload: (id) => req('DELETE', `/api/admin/uploads/${enc(id)}`),
+  finishUpload: (id, details) => req('POST', `/api/admin/uploads/${enc(id)}/finish`, details),
+  editVideo: (id, details) => req('PATCH', `/api/admin/videos/${enc(id)}`, details),
+  trashVideo: (id) => req('DELETE', `/api/admin/videos/${enc(id)}`),
+  thumbFromFrame: (id, at) => req('POST', `/api/admin/videos/${enc(id)}/thumbnail`, { at }),
+  thumbFromImage: (id, file) => send('PUT', `/api/admin/videos/${enc(id)}/thumbnail`, file),
+  retryWebCopy: (id) => req('POST', `/api/admin/videos/${enc(id)}/web-copy`),
 };
 
-export const videoSrc = (id) => `/media/${enc(id)}/video`;
+// send uploads a raw body (file or chunk) with optional progress callback.
+export function send(method, path, body, onprogress) {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open(method, path);
+    x.upload.onprogress = (e) => onprogress?.(e.loaded);
+    x.onload = () => {
+      let data = null;
+      try { data = JSON.parse(x.responseText); } catch {}
+      if (x.status >= 200 && x.status < 300) resolve(data);
+      else {
+        if (x.status === 401) session.user = null;
+        reject(new ApiError(x.status, data));
+      }
+    };
+    x.onerror = () => reject(new ApiError(0, { error: 'Network error. Will retry.' }));
+    x.send(body);
+  });
+}
+
+/** Stream URL. `web` busts the cache once a browser-friendly copy exists. */
+export const videoSrc = (id, web) => `/media/${enc(id)}/video${web ? `?web=${enc(web)}` : ''}`;
+export const originalSrc = (id) => `/media/${enc(id)}/original`;

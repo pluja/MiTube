@@ -14,6 +14,8 @@
   import Dialog from '../ui/Dialog.svelte';
   import Menu from '../ui/Menu.svelte';
   import MenuItem from '../ui/MenuItem.svelte';
+  import TagInput from '../ui/TagInput.svelte';
+  import ProgressBar from '../ui/ProgressBar.svelte';
   import { icons } from '../ui/icons.js';
   import { api } from '../lib/api.js';
   import { showToast } from '../lib/toast.svelte.js';
@@ -27,6 +29,8 @@
   let pick = $state('7');
   let checked = $state(true);
   let dialog = $state(false);
+  let people = $state(['Maya', 'Leo']);
+  let notes = $state('');
   $effect(() => { document.title = 'Design system - MiTube'; });
 </script>
 
@@ -112,7 +116,14 @@
       <TextField label="With error" value="1234567" error="The PIN must be 4 to 8 digits." />
       <SelectField label="SelectField" bind:value={pick} options={[{ value: '1', label: '1 day' }, { value: '7', label: '1 week' }]} />
       <Checkbox label="Checkbox" hint="With a hint underneath" bind:checked />
+      <TextField label="TextField multiline" bind:value={notes} multiline placeholder="Grows as you type" />
+      <TagInput label="TagInput" bind:values={people} suggestions={['Grandma', 'Grandpa']} placeholder="Add a name" />
     </div>
+  </section>
+
+  <section>
+    <h2>ProgressBar</h2>
+    <div class="bars"><ProgressBar value={0.45} /><ProgressBar value={1} tone="good" /><ProgressBar /></div>
   </section>
 
   <section>
@@ -154,6 +165,7 @@
   .swatch { display: flex; flex-direction: column; gap: var(--sp-1); }
   .swatch span { height: 56px; border-radius: var(--r-sm); border: 1px solid var(--border); }
   .form { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--sp-4); align-items: start; }
+  .bars { display: flex; flex-direction: column; gap: var(--sp-4); max-width: 480px; }
   .icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: var(--sp-3); }
   .icon { display: flex; flex-direction: column; align-items: center; gap: var(--sp-1); padding: var(--sp-3); border-radius: var(--r-sm); background: var(--surface); }
   .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--sp-5); align-items: start; }

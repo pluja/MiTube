@@ -125,6 +125,7 @@ type guestVideo struct {
 	Date        string  `json:"date"`
 	Duration    float64 `json:"duration,omitempty"`
 	Thumb       string  `json:"thumb,omitempty"`
+	Web         string  `json:"web,omitempty"`  // set when a browser-friendly copy exists
 	File        string  `json:"file,omitempty"` // only when downloads are allowed
 }
 
@@ -172,7 +173,7 @@ func (s *Server) guestOpen(w http.ResponseWriter, r *http.Request) {
 		s.setCookie(w, r, guestCookie, sess, exp, http.SameSiteStrictMode)
 		s.social.Update(v.Dir(), func(d *socialData) error { d.Views++; return nil })
 	}
-	gv := guestVideo{ID: v.ID, Title: v.Title, Description: v.Description, Date: v.Date, Duration: v.Duration, Thumb: v.Thumb}
+	gv := guestVideo{ID: v.ID, Title: v.Title, Description: v.Description, Date: v.Date, Duration: v.Duration, Thumb: v.Thumb, Web: v.Web}
 	if link.AllowDownload {
 		gv.File = v.Video
 	}

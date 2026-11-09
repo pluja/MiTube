@@ -206,3 +206,71 @@ func TestSecretsNotStoredInPlaintext(t *testing.T) {
 		t.Errorf("auth.json mode %v, want 0600", fi.Mode().Perm())
 	}
 }
+
+func TestAuthoringIsAdminOnly(t *testing.T) {
+	srv, st := setupServer(t)
+	admin := newClient(t, srv.URL)
+	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Niri", "password": "correct horse"})
+	_, inv := admin.do("POST", "/api/admin/invites", map[string]any{"role": "family"})
+	fam := newClient(t, srv.URL)
+	if code, _ := fam.do("POST", "/api/auth/join", map[string]string{"token": inv["token"].(string), "name": "Leo", "password": "dinosaurs"}); code != 200 {
+		t.Fatalf("join: %d", code)
+	}
+	for _, c := range []struct{ method, path string }{
+		{"POST", "/api/admin/uploads"},
+		{"PATCH", "/api/admin/videos/2026-01-01_shared"},
+		{"DELETE", "/api/admin/videos/2026-01-01_shared"},
+		{"POST", "/api/admin/videos/2026-01-01_shared/thumbnail"},
+	} {
+		if code, _ := fam.do(c.method, c.path, map[string]any{"name": "x.mp4", "size": 1}); code != 403 {
+			t.Errorf("family %s %s: %d, want 403", c.method, c.path, code)
+		}
+	}
+	if code, _ := admin.do("PATCH", "/api/admin/videos/2026-01-01_shared", map[string]any{"title": "Renamed", "date": "2026-02-02"}); code != 200 {
+		t.Errorf("admin edit: %d", code)
+	}
+}
+
+func TestGuestDownloadNeedsPermission(t *testing.T) {
+	srv, st := setupServer(t)
+	admin := newClient(t, srv.URL)
+	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Niri", "password": "correct horse"})
+	for _, allow := range []bool{false, true} {
+		_, res := admin.do("POST", "/api/admin/guest-links", map[string]any{"videoId": "2026-01-01_shared", "days": 1, "allowDownload": allow})
+		guest := newClient(t, srv.URL)
+		guest.do("POST", "/api/guest/open", map[string]string{"token": res["token"].(string)})
+		want := map[bool]int{false: 404, true: 200}[allow]
+		if code, _ := guest.do("GET", "/media/2026-01-01_shared/original", nil); code != want {
+			t.Errorf("allowDownload=%v: original → %d, want %d", allow, code, want)
+		}
+		if code, _ := guest.do("GET", "/media/2026-01-01_shared/video", nil); code != 200 {
+			t.Errorf("allowDownload=%v: streaming → %d", allow, code)
+		}
+	}
+}
+
+func TestConsoleRecovery(t *testing.T) {
+	srv, st := setupServer(t)
+	admin := newClient(t, srv.URL)
+	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Niri", "password": "correct horse"})
+
+	tok, err := auth.CreateRecovery(filepath.Dir(st.Path()), "niri")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := newClient(t, srv.URL)
+	if code, res := c.do("POST", "/api/auth/join", map[string]string{"token": tok, "password": "a brand new one"}); code != 200 {
+		t.Fatalf("recovery join: %d %v", code, res)
+	}
+	// Works once only.
+	if code, _ := c.do("POST", "/api/auth/join", map[string]string{"token": tok, "password": "another one!"}); code != 400 {
+		t.Fatalf("recovery reused: %d", code)
+	}
+	if code, _ := newClient(t, srv.URL).do("POST", "/api/auth/login", map[string]string{"name": "Niri", "password": "a brand new one"}); code != 200 {
+		t.Fatalf("login with new password: %d", code)
+	}
+	// The old session was signed out by the reset.
+	if code, _ := admin.do("GET", "/api/videos", nil); code != 401 {
+		t.Fatalf("old session still valid: %d", code)
+	}
+}

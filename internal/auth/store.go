@@ -409,11 +409,11 @@ func (st *Store) RevokeInvite(id string) error {
 func (st *Store) validInvite(tok string) *Invite {
 	h := hashToken(tok)
 	for _, i := range st.s.Invites {
-		if i.TokenHash == h && i.UsedBy == "" && time.Now().Before(i.Expires) {
+		if subtleEq(i.TokenHash, h) && i.UsedBy == "" && time.Now().Before(i.Expires) {
 			return i
 		}
 	}
-	return nil
+	return st.recoveryInvite(tok)
 }
 
 // CheckInvite reports what an invite link is for, without using it.
@@ -457,6 +457,9 @@ func (st *Store) Join(tok, name, password string) (*User, string, error) {
 		}
 	}
 	i.UsedBy = u.Name
+	if i.ID == "recovery" {
+		os.Remove(recoveryPath(filepath.Dir(st.path)))
+	}
 	tok, err := st.newSession(u)
 	return u, tok, err
 }

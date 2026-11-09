@@ -26,6 +26,7 @@
       <span class="search-toggle">
         <Button variant="ghost" icon="search" label="Search" onclick={() => (mobileSearch = true)} />
       </span>
+      {#if isAdmin()}<Button variant="ghost" icon="video-add" label="Upload videos" href="/upload" />{/if}
       <Button variant="ghost" icon={theme.value === 'dark' ? 'sun' : 'moon'}
         label={theme.value === 'dark' ? 'Light theme' : 'Dark theme'} onclick={toggleTheme} />
       <Menu>

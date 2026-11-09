@@ -7,11 +7,13 @@ import (
 	"errors"
 	"io/fs"
 	"log"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -98,8 +100,21 @@ func New(lib *library.Library, st *auth.Store, prog *progress.Store, web fs.FS, 
 	m.HandleFunc("POST /api/admin/guest-links", s.admin(s.createGuestLink))
 	m.HandleFunc("DELETE /api/admin/guest-links/{id}", s.admin(s.revokeGuestLink))
 
+	// Authoring (admin)
+	m.HandleFunc("POST /api/admin/uploads", s.admin(s.startUpload))
+	m.HandleFunc("GET /api/admin/uploads/{id}", s.admin(s.uploadStatus))
+	m.HandleFunc("PUT /api/admin/uploads/{id}", s.admin(s.uploadChunk))
+	m.HandleFunc("DELETE /api/admin/uploads/{id}", s.admin(s.cancelUpload))
+	m.HandleFunc("POST /api/admin/uploads/{id}/finish", s.admin(s.finishUpload))
+	m.HandleFunc("PATCH /api/admin/videos/{id}", s.admin(s.editVideo))
+	m.HandleFunc("DELETE /api/admin/videos/{id}", s.admin(s.trashVideo))
+	m.HandleFunc("POST /api/admin/videos/{id}/thumbnail", s.admin(s.thumbFromFrame))
+	m.HandleFunc("PUT /api/admin/videos/{id}/thumbnail", s.admin(s.thumbFromImage))
+	m.HandleFunc("POST /api/admin/videos/{id}/web-copy", s.admin(s.retryWebCopy))
+
 	// Media: family, or a guest whose link covers this video
 	m.HandleFunc("GET /media/{id}/video", s.videoFile)
+	m.HandleFunc("GET /media/{id}/original", s.originalFile)
 	m.HandleFunc("GET /media/{id}/thumb", s.thumbFile)
 
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { writeErr(w, http.StatusNotFound, "Not found.") })
@@ -298,8 +313,9 @@ func (s *Server) continueWatching(w http.ResponseWriter, r *http.Request, u *aut
 
 // ---- media ------------------------------------------------------------------------
 
-// mediaAccess: family members see everything; guests only their video.
-func (s *Server) mediaAccess(r *http.Request) (library.Video, bool) {
+// mediaAccess: family members see everything; guests only their video,
+// and only download it if the link allows that.
+func (s *Server) mediaAccess(r *http.Request, download bool) (library.Video, bool) {
 	v, ok := s.lib.Get(r.PathValue("id"))
 	if !ok {
 		return v, false
@@ -308,7 +324,7 @@ func (s *Server) mediaAccess(r *http.Request) (library.Video, bool) {
 		return v, true
 	}
 	if c, err := r.Cookie(guestCookie); err == nil {
-		if id, _ := s.auth.GuestVideo(c.Value); id == v.ID {
+		if id, dl := s.auth.GuestVideo(c.Value); id == v.ID && (dl || !download) {
 			return v, true
 		}
 	}
@@ -317,17 +333,30 @@ func (s *Server) mediaAccess(r *http.Request) (library.Video, bool) {
 
 // videoFile streams the original file; http.ServeContent handles Range
 // requests, so seeking works and only what is watched gets transferred.
+// Streams the web copy when there is one (e.g. for iPhone HEVC), else the original.
 func (s *Server) videoFile(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.mediaAccess(r)
+	v, ok := s.mediaAccess(r, false)
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
+	serveFile(w, r, v.PlayFile(), "private, max-age=3600")
+}
+
+// originalFile is the untouched original, as a download named after the title.
+func (s *Server) originalFile(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.mediaAccess(r, true)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	name := v.ID + filepath.Ext(v.Video)
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 	serveFile(w, r, v.VideoFile(), "private, max-age=3600")
 }
 
 func (s *Server) thumbFile(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.mediaAccess(r)
+	v, ok := s.mediaAccess(r, false)
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -383,6 +412,12 @@ func (s *Server) app(w http.ResponseWriter, r *http.Request) {
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		log.Printf("server: encode: %v", err)
+	}
+}
+
+func writeBody(w http.ResponseWriter, v any) {
 	if err := json.NewEncoder(w).Encode(v); err != nil {
 		log.Printf("server: encode: %v", err)
 	}

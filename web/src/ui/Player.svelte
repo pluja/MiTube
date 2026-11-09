@@ -83,7 +83,7 @@
       <video
         bind:this={el}
         bind:paused
-        src={videoSrc(v.id)}
+        src={videoSrc(v.id, v.web)}
         poster={v.thumb || undefined}
         controls={!mini}
         playsinline

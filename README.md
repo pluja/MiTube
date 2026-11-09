@@ -36,6 +36,9 @@ library/
       video.mp4      the original, never modified
       meta.json      title, description, date, tags, people (created for you if missing)
       thumb.jpg      poster image (generated if missing; replace it with your own anytime)
+      comments.json  comments, likes, view count
+      web.mp4        only if the original doesn't play in every browser (see below)
+  .trash/            videos you removed in the app (MiTube never deletes anything)
 ```
 
 - One folder per video. The folder name must be unique; `YYYY-MM-DD_some-title` is recommended, and
@@ -55,7 +58,7 @@ library/
 }
 ```
 
-`duration`, `width`, `height` and `added` are filled in automatically.
+`duration`, `width`, `height`, `videoCodec`, `audioCodec` and `added` are filled in automatically.
 
 Comments, likes and view counts are saved next to the video as `comments.json`, so they become part
 of the archive. Each entry stores the person's name as well as their ID, so the file still makes
@@ -73,6 +76,35 @@ data/
 
 **Backup** means copying the library folder (and `data/` if you want to keep accounts): `rsync -a library/ /mnt/backup/library/`, restic, Borg,
 or a USB drive. Everything stays readable without MiTube: standard video files, JPEGs and JSON.
+
+## Adding and editing videos
+
+Admins can upload from the browser with the camera icon in the top bar, or drop files straight into
+`library/` and press *Rescan library*.
+
+- **Uploads** go in 8 MB chunks with automatic retries, so a flaky connection or a reverse proxy's
+  upload size limit doesn't break big files. You can fill in the details while a file uploads and
+  keep browsing; a small tray shows progress. Don't close the tab until uploads finish.
+- **Filming date:** if the camera recorded when a clip was filmed (phones do), that date is used
+  unless you change it. The folder becomes `library/<year>/<date>_<title>/`.
+- **Editing** (*Edit* on any video) changes `meta.json` only. The folder keeps its name, so links,
+  comments and guest links keep working. You can pick the thumbnail from any frame, or upload a
+  picture.
+- **Remove** moves the folder to `library/.trash/`. Empty it yourself when you're sure.
+
+### Videos that browsers can't play
+
+The original is never touched. When it won't play in every browser, MiTube makes `web.mp4` next to it
+in the background, one video at a time. Until then, the watch page says it's being prepared.
+
+| Original | What MiTube does |
+|---|---|
+| H.264 / VP9 / AV1 in .mp4 / .webm | nothing, plays as-is |
+| H.264 in .mov / .mkv | repackages to .mp4 (seconds, lossless) |
+| HEVC (iPhone), MPEG-4, AVI, … | converts to H.264 1080p; iPhone HDR is tone-mapped so colours look right |
+
+Browsers stream `web.mp4`; *Download* always gives the original. `web.mp4` can be deleted any time
+(it's re-created) and doesn't need backing up. Set `MITUBE_TRANSCODE=off` to never make copies.
 
 ## Family & guests
 
@@ -94,6 +126,8 @@ or a USB drive. Everything stays readable without MiTube: standard video files, 
     they're allowed to stream, so only share what you're comfortable with.
   - `Referrer-Policy: no-referrer` and a strict CSP are sent on every page, so links can't leak to
     other sites.
+- **Locked out?** If no admin can sign in, run `docker exec mitube mitube reset-password <name>`
+  on the server. It prints a one-hour, single-use link to choose a new password.
 - Passwords use PBKDF2-SHA256 (600,000 iterations) from Go's standard library. Sign-in is
   rate-limited, and state-changing requests from other sites are rejected.
 
@@ -110,13 +144,13 @@ make test     # Go tests, including the guest-link security tests
 
 ```
 main.go                     entry point (serve | scan)
-internal/library/           folder scanning, meta.json, ffprobe/ffmpeg, search
+internal/library/           folder scanning, meta.json, search, uploads, edits, web copies (ffmpeg)
 internal/auth/              accounts, sessions, invites, guest links, rate limiting
 internal/social/            comments.json (comments, likes, views) per video folder
 internal/progress/          per-person "continue watching"
 internal/server/            JSON API, range-request video streaming, embedded UI
 web/src/ui/                 the component library (tokens.css + one .svelte file per component)
-web/src/parts/              feature pieces built from ui/ (comments, guest-link dialog)
+web/src/parts/              feature pieces built from ui/ (comments, uploads, details form, guest links)
 web/src/pages/              pages, built only from ui/ and parts/
 web/src/lib/                router, player, API client, small state modules
 web/public/                 PWA manifest, icons, service worker
@@ -141,4 +175,7 @@ accepts a guest session, but only for that guest's one video.
 | GET | `/api/facets` | years, tags, people with counts |
 | — | `/api/admin/users`, `/invites`, `/guest-links` | admin |
 | POST | `/api/rescan` | re-read the library from disk (admin) |
-| GET | `/media/{id}/video` · `/media/{id}/thumb` | original file (supports seeking), thumbnail |
+| POST/GET/PUT/DELETE | `/api/admin/uploads[/{id}[/finish]]` | chunked, resumable uploads (admin) |
+| PATCH/DELETE | `/api/admin/videos/{id}` | edit details, move to trash (admin) |
+| POST/PUT | `/api/admin/videos/{id}/thumbnail` | thumbnail from a frame / from an image (admin) |
+| GET | `/media/{id}/video` · `/original` · `/thumb` | stream (web copy if any), original download, thumbnail |

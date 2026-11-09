@@ -9,7 +9,7 @@
   import Logo from '../ui/Logo.svelte';
   import ExpandableText from '../ui/ExpandableText.svelte';
   import Icon from '../ui/Icon.svelte';
-  import { api, videoSrc } from '../lib/api.js';
+  import { api, videoSrc, originalSrc } from '../lib/api.js';
   import { fullDate, relTime } from '../lib/format.js';
 
   let { token } = $props();
@@ -65,7 +65,7 @@
   <main class="guest">
     <div class="frame">
       <!-- svelte-ignore a11y_media_has_caption -->
-      <video src={videoSrc(v.id)} poster={v.thumb || undefined} controls playsinline autoplay preload="metadata"
+      <video src={videoSrc(v.id, v.web)} poster={v.thumb || undefined} controls playsinline autoplay preload="metadata"
         controlslist={data.link.allowDownload ? undefined : 'nodownload'}></video>
     </div>
     <div class="details">
@@ -73,7 +73,7 @@
     <div class="row">
       <p class="sub">Shared by {data.link.sharedBy} · {fullDate(v.date)}</p>
       {#if data.link.allowDownload}
-        <Button icon="download" href={videoSrc(v.id)} download={v.file}>Download</Button>
+        <Button icon="download" href={originalSrc(v.id)} download>Download</Button>
       {/if}
     </div>
     {#if v.description}<ExpandableText text={v.description} />{/if}
