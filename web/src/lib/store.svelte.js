@@ -7,8 +7,13 @@ export async function loadFacets() {
   try { store.facets = await api.facets(); } catch {}
 }
 
+/** Call after anything that changes the library; open pages re-fetch. */
+export function libraryChanged() {
+  loadFacets();
+  store.version++;
+}
+
 export async function rescan() {
   await api.rescan();
-  await loadFacets();
-  store.version++; // pages re-fetch when this changes
+  libraryChanged();
 }

@@ -58,7 +58,7 @@ func setupServer(t *testing.T) (*httptest.Server, *auth.Store) {
 		os.WriteFile(filepath.Join(dir, "video.mp4"), []byte("not really a video"), 0o644)
 		os.WriteFile(filepath.Join(dir, "meta.json"), []byte(`{"title":"`+name+`","date":"2026-01-01","video":"video.mp4","duration":10,"people":["Maya"]}`), 0o644)
 	}
-	lib, _ := library.Open(root)
+	lib, _ := library.Open(root, library.Options{})
 	lib.Scan()
 	st, err := auth.Open(data)
 	if err != nil {

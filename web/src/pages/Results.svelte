@@ -2,7 +2,7 @@
   import VideoCard from '../ui/VideoCard.svelte';
   import EmptyState from '../ui/EmptyState.svelte';
   import { api } from '../lib/api.js';
-  import { route, query } from '../lib/router.svelte.js';
+  import { route, query, setTitle } from '../lib/router.svelte.js';
 
   const q = $derived((route.search, query().get('q') ?? ''));
   let res = $state(null);
@@ -10,7 +10,7 @@
   $effect(() => {
     const want = q;
     res = null;
-    document.title = `${want} - MiTube`;
+    setTitle(want);
     api.videos({ q: want, limit: 100 }).then((r) => { if (want === q) res = r; });
   });
 </script>

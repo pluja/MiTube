@@ -1,4 +1,5 @@
 <script>
+  import Page from '../ui/Page.svelte';
   import Avatar from '../ui/Avatar.svelte';
   import Badge from '../ui/Badge.svelte';
   import Button from '../ui/Button.svelte';
@@ -27,10 +28,7 @@
   async function load() {
     [users, invites, links] = await Promise.all([api.users(), api.invites(), api.guestLinks()]);
   }
-  $effect(() => {
-    document.title = 'Family & sharing - MiTube';
-    if (isAdmin()) load();
-  });
+  $effect(() => { if (isAdmin()) load(); });
 
   const pending = $derived(invites.filter((i) => !i.usedBy && new Date(i.expires) > new Date()));
   const visibleLinks = $derived(showRevoked ? links : links.filter((l) => l.active));
@@ -78,8 +76,7 @@
 {#if !isAdmin()}
   <EmptyState icon="lock" title="Only admins can manage the family" />
 {:else}
-  <div class="admin">
-    <h1>Family &amp; sharing</h1>
+  <Page title="Family & sharing" width="narrow">
 
     <section>
       <header>
@@ -155,7 +152,7 @@
         </Button>
       {/if}
     </section>
-  </div>
+  </Page>
 
   <Dialog bind:open={inviteOpen} title="Invite someone">
     <p class="muted">You'll get a link to send them. It works once and expires in 7 days.</p>
@@ -180,9 +177,7 @@
 {/if}
 
 <style>
-  .admin { max-width: 880px; margin: 0 auto; padding: var(--sp-5) var(--gutter) var(--sp-6); }
-  h1 { font-size: 28px; margin-bottom: var(--sp-5); }
-  section { padding: var(--sp-5) 0; border-top: 1px solid var(--border); }
+  section { padding-top: var(--sp-5); border-top: 1px solid var(--border); }
   header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-4); margin-bottom: var(--sp-4); }
   h2 { font-size: var(--fs-lg); }
   h3 { font-size: var(--fs-md); margin: var(--sp-5) 0 var(--sp-2); }

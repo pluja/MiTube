@@ -11,9 +11,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
+
+	"mitube/internal/atomicfile"
 )
 
 // Uploads arrive in chunks so they survive flaky Wi-Fi and proxy body-size
@@ -29,13 +30,6 @@ type Upload struct {
 }
 
 var ErrOffset = errors.New("offset mismatch")
-
-type uploads struct {
-	mu   sync.Mutex
-	busy map[string]bool
-}
-
-var up = uploads{busy: map[string]bool{}}
 
 func (l *Library) uploadDir() string { return filepath.Join(l.Root, ".uploads") }
 
@@ -65,8 +59,7 @@ func (l *Library) StartUpload(name string, size int64) (Upload, error) {
 	if err := os.WriteFile(part, nil, 0o644); err != nil {
 		return Upload{}, err
 	}
-	js, _ := json.Marshal(u)
-	return u, os.WriteFile(state, js, 0o644)
+	return u, atomicfile.WriteJSON(state, u, 0o644)
 }
 
 func (l *Library) UploadStatus(id string) (Upload, error) {
@@ -91,14 +84,11 @@ func (l *Library) UploadStatus(id string) (Upload, error) {
 // UploadChunk appends data at offset. A mismatched offset (e.g. a retried
 // chunk) returns ErrOffset with the current status, so the client resumes.
 func (l *Library) UploadChunk(id string, offset int64, r io.Reader) (Upload, error) {
-	up.mu.Lock()
-	if up.busy[id] {
-		up.mu.Unlock()
+	// One chunk at a time per upload; a concurrent retry gets ErrOffset.
+	if _, busy := l.uploading.LoadOrStore(id, true); busy {
 		return Upload{}, ErrOffset
 	}
-	up.busy[id] = true
-	up.mu.Unlock()
-	defer func() { up.mu.Lock(); delete(up.busy, id); up.mu.Unlock() }()
+	defer l.uploading.Delete(id)
 
 	u, err := l.UploadStatus(id)
 	if err != nil {

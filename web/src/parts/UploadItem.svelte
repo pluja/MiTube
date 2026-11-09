@@ -5,7 +5,7 @@
   import DetailsForm from './DetailsForm.svelte';
   import { publish, retry, remove } from '../lib/uploads.svelte.js';
   import { bytes } from '../lib/format.js';
-  import { watchUrl } from '../lib/router.svelte.js';
+  import { watchUrl, editUrl } from '../lib/router.svelte.js';
 
   let { u } = $props();
   let noPreview = $state(false); // e.g. HEVC in Chrome/Firefox: uploads fine, just can't preview
@@ -42,7 +42,7 @@
           <p>Published to <code>{u.video.path}</code></p>
         </div>
         <Button href={watchUrl(u.video.id)} variant="tonal">Watch</Button>
-        <Button href="/edit/{encodeURIComponent(u.video.id)}" variant="ghost" icon="edit" label="Edit" />
+        <Button href={editUrl(u.video.id)} variant="ghost" icon="edit" label="Edit" />
       </div>
     {:else}
       <DetailsForm bind:details={u.details} ondatechange={() => (u.dateAuto = false)}

@@ -2,7 +2,7 @@
 // browse. Files go up in 8 MB chunks; a failed chunk is retried with
 // backoff, and the server tells us where to resume.
 import { api, send } from './api.js';
-import { loadFacets, store } from './store.svelte.js';
+import { libraryChanged } from './store.svelte.js';
 
 const CHUNK = 8 * 1024 * 1024;
 let seq = 0;
@@ -83,8 +83,7 @@ async function finish(u) {
   try {
     u.video = await api.finishUpload(u.id, { ...u.details, dateAuto: u.dateAuto });
     u.state = 'done';
-    loadFacets();
-    store.version++;
+    libraryChanged();
   } catch (e) {
     u.state = 'uploaded';
     u.publish = false;

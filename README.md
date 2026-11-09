@@ -158,6 +158,25 @@ web/public/                 PWA manifest, icons, service worker
 
 The design system is documented live at **/styleguide**.
 
+### Conventions
+
+Keep it small and boring. Before adding something, check whether a helper already exists.
+
+- **Go:** no third-party dependencies; the standard library plus ffmpeg is enough.
+  - One package per concern (`library`, `auth`, `social`, `progress`), and one file per topic inside it.
+  - Files on disk are written with `atomicfile`, never by hand.
+  - Errors meant for people are `auth.UserError` / `library.InputError`; handlers report errors with
+    `fail()` and answer with `writeJSON()` / `writeErr()` (`server/respond.go`).
+  - Rate-limited endpoints start with `throttled()`.
+- **Frontend:**
+  - `ui/` holds the generic components, styled only with `tokens.css` variables.
+  - `parts/` holds feature pieces built from `ui/`; `pages/` only compose the two.
+  - Shared logic lives in `lib/`: `router` (`watchUrl`, `editUrl`, `filterUrl`, `setTitle`), `api`
+    (including `pollVideo`), `store` (`libraryChanged`), `uploads`, `player`.
+  - New pages use `<Page>` for their frame and title. New components get a section on `/styleguide`.
+- **Tests:** security-relevant behaviour (access rules, tokens, PINs) gets a test in
+  `server/api_test.go`; file handling and conversions go in `library/library_test.go`.
+
 ### API
 
 All `/api` and `/media` routes need a family session, except sign-in and guest routes. Media also

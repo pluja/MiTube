@@ -1,13 +1,14 @@
 <script>
+  import Page from '../ui/Page.svelte';
   import Button from '../ui/Button.svelte';
   import EmptyState from '../ui/EmptyState.svelte';
   import ProgressBar from '../ui/ProgressBar.svelte';
   import Badge from '../ui/Badge.svelte';
   import DetailsForm from '../parts/DetailsForm.svelte';
-  import { api, videoSrc } from '../lib/api.js';
+  import { api, videoSrc, pollVideo } from '../lib/api.js';
   import { isAdmin } from '../lib/session.svelte.js';
   import { navigate, watchUrl } from '../lib/router.svelte.js';
-  import { loadFacets, store } from '../lib/store.svelte.js';
+  import { libraryChanged } from '../lib/store.svelte.js';
   import { showToast } from '../lib/toast.svelte.js';
   import { player, closePlayer } from '../lib/player.svelte.js';
   import { bytes, duration } from '../lib/format.js';
@@ -36,12 +37,9 @@
 
   // While a web copy is being made, check on it every few seconds.
   $effect(() => {
-    if (!video?.transcode) return;
-    const t = setInterval(() => api.video(id).then((r) => (video = r.video)), 3000);
-    return () => clearInterval(t);
+    if (video?.transcode) return pollVideo(id, (v) => (video = v));
   });
 
-  $effect(() => { if (video) document.title = `Edit: ${video.title} - MiTube`; });
 
   const dirty = $derived(video && details && JSON.stringify(details) !== JSON.stringify({
     title: video.title, description: video.description ?? '', date: video.date, tags: video.tags ?? [], people: video.people ?? [] }));
@@ -53,8 +51,7 @@
       video = v;
       details = null;
       setVideo(v);
-      loadFacets();
-      store.version++;
+      libraryChanged();
       showToast('Saved');
     } catch (e) {
       showToast(e.message);
@@ -86,8 +83,7 @@
     if (!confirm(`Move "${video.title}" to the trash?\n\nThe folder is moved to library/.trash/. Nothing is deleted, and you can move it back by hand.`)) return;
     try {
       await api.trashVideo(id);
-      loadFacets();
-      store.version++;
+      libraryChanged();
       showToast('Moved to trash');
       navigate('/', { replace: true });
     } catch (e) {
@@ -108,17 +104,12 @@
 {:else if error}
   <EmptyState icon="search" title="This video isn't available">{error}</EmptyState>
 {:else if video && details}
-  <div class="page">
-    <header>
-      <div>
-        <h1>Edit video</h1>
-        <a class="back" href={watchUrl(id)}>← Back to video</a>
-      </div>
-      <div class="head-actions">
-        <Button variant="ghost" href={watchUrl(id)}>Cancel</Button>
-        <Button variant="filled" onclick={save} disabled={!dirty || saving}>{saving ? 'Saving…' : 'Save'}</Button>
-      </div>
-    </header>
+  <Page title="Edit video" docTitle="Edit: {video.title}" width="wide">
+    {#snippet subtitle()}<a class="back" href={watchUrl(id)}>← Back to video</a>{/snippet}
+    {#snippet actions()}
+      <Button variant="ghost" href={watchUrl(id)}>Cancel</Button>
+      <Button variant="filled" onclick={save} disabled={!dirty || saving}>{saving ? 'Saving…' : 'Save'}</Button>
+    {/snippet}
 
     <div class="grid">
       <section class="form"><DetailsForm bind:details /></section>
@@ -164,16 +155,12 @@
         </div>
       </aside>
     </div>
-  </div>
+  </Page>
 {/if}
 
 <style>
-  .page { max-width: 1200px; margin: 0 auto; padding: var(--sp-5) var(--gutter) var(--sp-6); }
-  header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-3); margin-bottom: var(--sp-5); flex-wrap: wrap; }
-  h1 { font-size: 28px; }
   .back { color: var(--text-2); font-size: var(--fs-sm); }
   .back:hover { color: var(--text); }
-  .head-actions { display: flex; gap: var(--sp-2); }
   .grid { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: var(--sp-6); align-items: start; }
   @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
   aside { display: flex; flex-direction: column; gap: var(--sp-4); }

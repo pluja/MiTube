@@ -1,4 +1,5 @@
 <script>
+  import Page from '../ui/Page.svelte';
   import Button from '../ui/Button.svelte';
   import Icon from '../ui/Icon.svelte';
   import EmptyState from '../ui/EmptyState.svelte';
@@ -20,7 +21,6 @@
     if (files.length) addFiles(files);
   }
 
-  $effect(() => { document.title = 'Upload - MiTube'; });
 </script>
 
 <svelte:window ondragover={(e) => { e.preventDefault(); dragging = true; }} ondragleave={(e) => !e.relatedTarget && (dragging = false)} ondrop={drop} />
@@ -28,14 +28,11 @@
 {#if !isAdmin()}
   <EmptyState icon="lock" title="Only admins can upload" />
 {:else}
-  <div class="page">
-    <header>
-      <h1>Upload videos</h1>
-      <div class="head-actions">
-        {#if doneCount}<Button variant="ghost" onclick={clearDone}>Clear {doneCount} published</Button>{/if}
-        {#if pending.length > 1}<Button variant="brand" onclick={() => pending.forEach(publish)}>Publish all ({pending.length})</Button>{/if}
-      </div>
-    </header>
+  <Page title="Upload videos">
+    {#snippet actions()}
+      {#if doneCount}<Button variant="ghost" onclick={clearDone}>Clear {doneCount} published</Button>{/if}
+      {#if pending.length > 1}<Button variant="brand" onclick={() => pending.forEach(publish)}>Publish all ({pending.length})</Button>{/if}
+    {/snippet}
 
     <button class="drop" class:dragging class:compact={uploads.length} type="button" onclick={() => input.click()}>
       <span class="circle"><Icon name="upload" size={uploads.length ? 24 : 48} /></span>
@@ -54,14 +51,10 @@
     {#if uploads.length}
       <p class="note">You can keep browsing while files upload. Just don't close this tab until they're done.</p>
     {/if}
-  </div>
+  </Page>
 {/if}
 
 <style>
-  .page { max-width: 1100px; margin: 0 auto; padding: var(--sp-5) var(--gutter) var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-5); }
-  header { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
-  h1 { font-size: 28px; }
-  .head-actions { display: flex; gap: var(--sp-2); }
   .drop {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-4);
     min-height: 320px; padding: var(--sp-6); border: 2px dashed var(--border-strong); border-radius: var(--r-md);

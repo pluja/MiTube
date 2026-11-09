@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"mitube/internal/atomicfile"
 )
 
 const File = "comments.json"
@@ -80,15 +82,7 @@ func (s *Store) Update(dir string, fn func(*Data) error) (Data, error) {
 	if err := fn(&next); err != nil {
 		return cur.clone(), err
 	}
-	b, err := json.MarshalIndent(&next, "", "  ")
-	if err != nil {
-		return cur.clone(), err
-	}
-	tmp := filepath.Join(dir, "."+File+".tmp")
-	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
-		return cur.clone(), err
-	}
-	if err := os.Rename(tmp, filepath.Join(dir, File)); err != nil {
+	if err := atomicfile.WriteJSON(filepath.Join(dir, File), &next, 0o644); err != nil {
 		return cur.clone(), err
 	}
 	*cur = next

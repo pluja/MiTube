@@ -58,12 +58,8 @@
       {/if}
       <TextField label="Password" type="password" bind:value={password} autocomplete="new-password" required minlength="8" hint="At least 8 characters." />
       <TextField label="Repeat password" type="password" bind:value={confirm} autocomplete="new-password" required error={error} />
-      <Button variant="filled" type="submit" disabled={busy}>{busy ? 'One moment…' : reset ? 'Save password' : mode === 'setup' ? 'Create admin account' : 'Join'}</Button>
+      <Button variant="filled" size="lg" type="submit" disabled={busy}>{busy ? 'One moment…' : reset ? 'Save password' : mode === 'setup' ? 'Create admin account' : 'Join'}</Button>
     </form>
   </Panel>
 {/if}
 
-<style>
-  form { display: flex; flex-direction: column; gap: var(--sp-4); }
-  form :global(.btn) { height: 44px; }
-</style>

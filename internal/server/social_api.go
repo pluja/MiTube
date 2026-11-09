@@ -12,8 +12,6 @@ import (
 	"mitube/internal/social"
 )
 
-type socialData = social.Data
-
 const maxComment = 5000
 
 func (s *Server) videoOr404(w http.ResponseWriter, r *http.Request) (library.Video, bool) {
@@ -178,11 +176,4 @@ func (s *Server) addView(w http.ResponseWriter, r *http.Request, u *auth.User) {
 		d, _ = s.social.Update(v.Dir(), func(d *social.Data) error { d.Views++; return nil })
 	}
 	writeJSON(w, map[string]int{"views": d.Views})
-}
-
-func nonNil[T any](s []T) []T {
-	if s == nil {
-		return []T{}
-	}
-	return s
 }

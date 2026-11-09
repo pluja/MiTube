@@ -21,6 +21,7 @@
   }
   .panel > :global(.logo) { align-self: center; margin-bottom: var(--sp-2); }
   h1 { font-size: var(--fs-xl); text-align: center; }
+  .panel :global(form) { display: flex; flex-direction: column; gap: var(--sp-4); }
   .sub { color: var(--text-2); text-align: center; margin-top: calc(var(--sp-2) * -1); }
   @media (max-width: 480px) { .panel { border: 0; padding: var(--sp-4) 0; } }
 </style>

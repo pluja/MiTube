@@ -11,19 +11,6 @@ import (
 
 const maxChunk = 64 << 20 // per PUT; the client sends 8 MB chunks
 
-// writeLibErr shows InputError messages and maps not-found; logs the rest.
-func writeLibErr(w http.ResponseWriter, err error) {
-	var ie library.InputError
-	switch {
-	case errors.As(err, &ie):
-		writeErr(w, http.StatusBadRequest, ie.Error())
-	case errors.Is(err, library.ErrNotFound):
-		writeErr(w, http.StatusNotFound, "Not found.")
-	default:
-		writeAuthErr(w, http.StatusInternalServerError, err)
-	}
-}
-
 func (s *Server) startUpload(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	var body struct {
 		Name string
@@ -34,7 +21,7 @@ func (s *Server) startUpload(w http.ResponseWriter, r *http.Request, _ *auth.Use
 	}
 	u, err := s.lib.StartUpload(body.Name, body.Size)
 	if err != nil {
-		writeLibErr(w, err)
+		fail(w, http.StatusBadRequest, err)
 		return
 	}
 	writeJSON(w, u)
@@ -43,7 +30,7 @@ func (s *Server) startUpload(w http.ResponseWriter, r *http.Request, _ *auth.Use
 func (s *Server) uploadStatus(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	u, err := s.lib.UploadStatus(r.PathValue("id"))
 	if err != nil {
-		writeLibErr(w, err)
+		fail(w, http.StatusBadRequest, err)
 		return
 	}
 	writeJSON(w, u)
@@ -57,13 +44,11 @@ func (s *Server) uploadChunk(w http.ResponseWriter, r *http.Request, _ *auth.Use
 	}
 	u, err := s.lib.UploadChunk(r.PathValue("id"), offset, http.MaxBytesReader(w, r.Body, maxChunk))
 	if errors.Is(err, library.ErrOffset) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusConflict)
-		writeBody(w, u)
+		respond(w, http.StatusConflict, u) // tells the client where to resume
 		return
 	}
 	if err != nil {
-		writeLibErr(w, err)
+		fail(w, http.StatusBadRequest, err)
 		return
 	}
 	writeJSON(w, u)
@@ -84,7 +69,7 @@ func (s *Server) finishUpload(w http.ResponseWriter, r *http.Request, _ *auth.Us
 	}
 	v, err := s.lib.FinishUpload(r.PathValue("id"), body.Details, body.DateAuto)
 	if err != nil {
-		writeLibErr(w, err)
+		fail(w, http.StatusBadRequest, err)
 		return
 	}
 	writeJSON(w, v)
@@ -97,7 +82,7 @@ func (s *Server) editVideo(w http.ResponseWriter, r *http.Request, _ *auth.User)
 	}
 	v, err := s.lib.SetDetails(r.PathValue("id"), d)
 	if err != nil {
-		writeLibErr(w, err)
+		fail(w, http.StatusBadRequest, err)
 		return
 	}
 	writeJSON(w, v)
@@ -105,7 +90,7 @@ func (s *Server) editVideo(w http.ResponseWriter, r *http.Request, _ *auth.User)
 
 func (s *Server) trashVideo(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	if err := s.lib.Trash(r.PathValue("id")); err != nil {
-		writeLibErr(w, err)
+		fail(w, http.StatusBadRequest, err)
 		return
 	}
 	s.social.Forget()
@@ -119,7 +104,7 @@ func (s *Server) thumbFromFrame(w http.ResponseWriter, r *http.Request, _ *auth.
 	}
 	v, err := s.lib.ThumbFromFrame(r.PathValue("id"), body.At)
 	if err != nil {
-		writeLibErr(w, err)
+		fail(w, http.StatusBadRequest, err)
 		return
 	}
 	writeJSON(w, v)
@@ -128,7 +113,7 @@ func (s *Server) thumbFromFrame(w http.ResponseWriter, r *http.Request, _ *auth.
 func (s *Server) thumbFromImage(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	v, err := s.lib.ThumbFromImage(r.PathValue("id"), http.MaxBytesReader(w, r.Body, 25<<20))
 	if err != nil {
-		writeLibErr(w, err)
+		fail(w, http.StatusBadRequest, err)
 		return
 	}
 	writeJSON(w, v)

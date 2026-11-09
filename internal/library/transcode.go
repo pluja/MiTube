@@ -45,7 +45,7 @@ func plan(m Meta) string {
 }
 
 func (l *Library) maybeTranscode(id string, m Meta) {
-	if !l.Transcode || m.Web != "" || plan(m) == "" {
+	if !l.opt.Transcode || m.Web != "" || plan(m) == "" {
 		return
 	}
 	l.tqMu.Lock()

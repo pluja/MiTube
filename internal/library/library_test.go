@@ -43,8 +43,7 @@ func TestChunkedUploadAndFinish(t *testing.T) {
 		"-metadata", "creation_time=2024-05-05T10:00:00Z")
 	data, _ := os.ReadFile(src)
 
-	lib, _ := Open(t.TempDir())
-	lib.Transcode = false
+	lib, _ := Open(t.TempDir(), Options{})
 	u, err := lib.StartUpload("IMG_0042.mp4", int64(len(data)))
 	if err != nil {
 		t.Fatal(err)
@@ -124,7 +123,7 @@ func TestChunkedUploadAndFinish(t *testing.T) {
 }
 
 func TestRejectsNonVideo(t *testing.T) {
-	lib, _ := Open(t.TempDir())
+	lib, _ := Open(t.TempDir(), Options{})
 	if _, err := lib.StartUpload("notes.txt", 10); err == nil {
 		t.Fatal("accepted a .txt upload")
 	}
@@ -150,7 +149,7 @@ func TestWebCopyForHEVC(t *testing.T) {
 		t.Fatalf("test clip isn't tagged HDR (transfer %q)", p.Transfer)
 	}
 
-	lib, _ := Open(root)
+	lib, _ := Open(root, Options{Transcode: true})
 	lib.Scan()
 	waitFor(t, "web copy", func() bool { v, _ := lib.Get("2025-01-01_iphone"); return v.Web != "" })
 

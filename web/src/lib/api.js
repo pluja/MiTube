@@ -1,6 +1,6 @@
 import { session } from './session.svelte.js';
 
-export class ApiError extends Error {
+class ApiError extends Error {
   constructor(status, data) {
     super(data?.error || `Request failed (${status})`);
     this.status = status;
@@ -15,12 +15,14 @@ async function req(method, path, body) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = res.status === 204 ? null : await res.json().catch(() => null);
-  if (!res.ok) {
-    // Session expired or revoked: drop back to the sign-in screen.
-    if (res.status === 401 && !path.startsWith('/api/auth/') && !path.startsWith('/api/guest/')) session.user = null;
-    throw new ApiError(res.status, data);
-  }
+  if (!res.ok) throw failure(path, res.status, data);
   return data;
+}
+
+function failure(path, status, data) {
+  // Session expired or revoked: drop back to the sign-in screen.
+  if (status === 401 && !path.startsWith('/api/auth/') && !path.startsWith('/api/guest/')) session.user = null;
+  return new ApiError(status, data);
 }
 
 const enc = encodeURIComponent;
@@ -86,14 +88,17 @@ export function send(method, path, body, onprogress) {
       let data = null;
       try { data = JSON.parse(x.responseText); } catch {}
       if (x.status >= 200 && x.status < 300) resolve(data);
-      else {
-        if (x.status === 401) session.user = null;
-        reject(new ApiError(x.status, data));
-      }
+      else reject(failure(path, x.status, data));
     };
     x.onerror = () => reject(new ApiError(0, { error: 'Network error. Will retry.' }));
     x.send(body);
   });
+}
+
+/** Re-fetch a video every few seconds (e.g. while its web copy is made). Returns a stop function. */
+export function pollVideo(id, onUpdate, ms = 3000) {
+  const t = setInterval(() => api.video(id).then((r) => onUpdate(r.video)).catch(() => {}), ms);
+  return () => clearInterval(t);
 }
 
 /** Stream URL. `web` busts the cache once a browser-friendly copy exists. */

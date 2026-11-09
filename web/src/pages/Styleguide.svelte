@@ -1,5 +1,6 @@
 <!-- Living documentation of the design system: every token and component, rendered. -->
 <script>
+  import Page from '../ui/Page.svelte';
   import Button from '../ui/Button.svelte';
   import Chip from '../ui/Chip.svelte';
   import Avatar from '../ui/Avatar.svelte';
@@ -31,12 +32,12 @@
   let dialog = $state(false);
   let people = $state(['Maya', 'Leo']);
   let notes = $state('');
-  $effect(() => { document.title = 'Design system - MiTube'; });
 </script>
 
-<div class="sg">
-  <h1>Design system</h1>
-  <p class="lead">Tokens live in <code>src/ui/tokens.css</code>; components in <code>src/ui/</code>. Pages only compose these.</p>
+<Page title="Design system">
+  {#snippet subtitle()}
+    <p class="lead">Tokens live in <code>src/ui/tokens.css</code>; components in <code>src/ui/</code>. Pages only compose these.</p>
+  {/snippet}
 
   <section>
     <h2>Color</h2>
@@ -151,13 +152,11 @@
     <h2>ExpandableText</h2>
     <ExpandableText text={'Line one of a long description.\nLine two.\nLine three.\nLine four, hidden until expanded.\nLine five.'} />
   </section>
-</div>
+</Page>
 
 <style>
-  .sg { max-width: 1100px; margin: 0 auto; padding: var(--sp-5) var(--gutter) var(--sp-6); }
-  h1 { font-size: 28px; }
-  .lead { color: var(--text-2); margin: var(--sp-2) 0 var(--sp-6); }
-  section { padding: var(--sp-5) 0; border-top: 1px solid var(--border); }
+  .lead { color: var(--text-2); margin-top: var(--sp-2); }
+  section { padding-top: var(--sp-5); border-top: 1px solid var(--border); }
   h2 { font-size: var(--fs-lg); margin-bottom: var(--sp-4); }
   section > p { margin-bottom: var(--sp-2); }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }

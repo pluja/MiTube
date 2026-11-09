@@ -11,6 +11,7 @@
   import Icon from '../ui/Icon.svelte';
   import { api, videoSrc, originalSrc } from '../lib/api.js';
   import { fullDate, relTime } from '../lib/format.js';
+  import { setTitle } from '../lib/router.svelte.js';
 
   let { token } = $props();
 
@@ -26,7 +27,7 @@
     try {
       data = await api.openGuest(token, withPin);
       state = 'ready';
-      document.title = `${data.video.title} - MiTube`;
+      setTitle(data.video.title);
     } catch (e) {
       if (e.data?.pinRequired) {
         state = 'pin';
@@ -54,7 +55,7 @@
     <form onsubmit={submit}>
       <TextField label="PIN" bind:value={pin} inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*"
         maxlength="8" required autofocus error={error} />
-      <Button variant="filled" icon="lock" type="submit" disabled={busy}>{busy ? 'Checking…' : 'Unlock'}</Button>
+      <Button variant="filled" size="lg" icon="lock" type="submit" disabled={busy}>{busy ? 'Checking…' : 'Unlock'}</Button>
     </form>
   </Panel>
 {:else if state === 'invalid'}
@@ -83,8 +84,6 @@
 {/if}
 
 <style>
-  form { display: flex; flex-direction: column; gap: var(--sp-4); }
-  form :global(.btn) { height: 44px; }
   .bar { height: var(--topbar-h); display: flex; align-items: center; padding: 0 var(--sp-4); }
   .guest { max-width: 1280px; margin: 0 auto; padding: 0 var(--gutter) var(--sp-6); }
   .frame { aspect-ratio: 16 / 9; background: #000; border-radius: var(--r-md); overflow: hidden; }

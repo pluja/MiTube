@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"mitube/internal/atomicfile"
 )
 
 // Console recovery for when nobody can sign in (e.g. the only admin forgot
@@ -38,8 +40,8 @@ func CreateRecovery(dataDir, name string) (string, error) {
 	for _, u := range s.Users {
 		if strings.EqualFold(u.Name, strings.TrimSpace(name)) {
 			tok := newToken()
-			js, _ := json.Marshal(recovery{u.ID, hashToken(tok), time.Now().Add(recoveryTTL)})
-			return tok, os.WriteFile(recoveryPath(dataDir), js, 0o600)
+			r := recovery{u.ID, hashToken(tok), time.Now().Add(recoveryTTL)}
+			return tok, atomicfile.WriteJSON(recoveryPath(dataDir), r, 0o600)
 		}
 	}
 	names := []string{}

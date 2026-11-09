@@ -11,7 +11,8 @@
   import GuestLinkDialog from '../parts/GuestLinkDialog.svelte';
   import { isAdmin } from '../lib/session.svelte.js';
   import { copy } from '../lib/clipboard.js';
-  import { api, originalSrc } from '../lib/api.js';
+  import { editUrl, filterUrl, setTitle } from '../lib/router.svelte.js';
+  import { api, originalSrc, pollVideo } from '../lib/api.js';
   import ProgressBar from '../ui/ProgressBar.svelte';
   import { attachPlayer, detachPlayer, player } from '../lib/player.svelte.js';
   import { ago, fullDate, people, bytes, views } from '../lib/format.js';
@@ -43,13 +44,11 @@
   // hand the new version to the player (it resumes where you were).
   $effect(() => {
     if (!data?.video.transcode) return;
-    const t = setInterval(async () => {
-      const r = await api.video(id).catch(() => null);
-      if (!r || r.video.id !== data?.video.id) return;
-      data.video = r.video;
-      if (r.video.web && player.video?.id === r.video.id) player.video = r.video;
-    }, 4000);
-    return () => clearInterval(t);
+    return pollVideo(id, (v) => {
+      if (v.id !== data?.video.id) return;
+      data.video = v;
+      if (v.web && player.video?.id === v.id) player.video = v;
+    });
   });
 
   // The player reports the new count once this visit is counted as a view.
@@ -58,7 +57,7 @@
     if (pv && untrack(() => data?.video.id) === pv.id) untrack(() => (data.social.views = pv.n));
   });
 
-  $effect(() => { if (data) document.title = `${data.video.title} - MiTube`; });
+  $effect(() => { if (data) setTitle(data.video.title); });
 
   let guestOpen = $state(false);
 
@@ -130,14 +129,14 @@
             {:else}
               <Button icon="share" onclick={copyFamilyLink}>Share</Button>
             {/if}
-              {#if isAdmin()}<Button icon="edit" href="/edit/{encodeURIComponent(v.id)}">Edit</Button>{/if}
+              {#if isAdmin()}<Button icon="edit" href={editUrl(v.id)}>Edit</Button>{/if}
             <Button icon="download" href={originalSrc(v.id)} download>Download</Button>
             </div>
           </div>
           <ExpandableText text={v.description || 'No description yet.'}>
             <p class="desc-head">
               {views(data.social.views)} · {ago(v.date)} · {fullDate(v.date)}
-              {#each v.tags ?? [] as t}<a class="tag" href="/?tag={encodeURIComponent(t)}">#{t}</a>{/each}
+              {#each v.tags ?? [] as t}<a class="tag" href={filterUrl('tag', t)}>#{t}</a>{/each}
             </p>
           </ExpandableText>
           <p class="file">

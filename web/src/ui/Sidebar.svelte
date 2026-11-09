@@ -6,7 +6,7 @@
   import Avatar from './Avatar.svelte';
   import Button from './Button.svelte';
   import Logo from './Logo.svelte';
-  import { route, query } from '../lib/router.svelte.js';
+  import { route, filterUrl } from '../lib/router.svelte.js';
   import { store, rescan } from '../lib/store.svelte.js';
   import { showToast } from '../lib/toast.svelte.js';
   import { isAdmin } from '../lib/session.svelte.js';
@@ -15,7 +15,6 @@
   let scanning = $state(false);
 
   const current = $derived(route.path + route.search);
-  const isHome = $derived(route.path === '/' && !query().toString());
 
   async function doRescan() {
     scanning = true;
@@ -25,7 +24,8 @@
   }
 </script>
 
-{#snippet item(href, label, icon, active, avatar = false)}
+{#snippet item(href, label, icon, avatar = false)}
+  {@const active = current === href}
   <a {href} class="item" class:active aria-current={active ? 'page' : undefined}>
     {#if avatar}<Avatar name={label} size={24} />{:else}<Icon name={icon} />{/if}
     <span>{label}</span>
@@ -40,27 +40,27 @@
     </div>
   {/if}
 
-  {@render item('/', 'Home', 'home', isHome)}
+  {@render item('/', 'Home', 'home')}
   {#if variant === 'rail'}
-    {@render item('/styleguide', 'Design', 'palette', route.path === '/styleguide')}
+    {@render item('/styleguide', 'Design', 'palette')}
   {:else}
     {#if store.facets.people.length}
       <hr /><h4>People</h4>
       {#each store.facets.people as p (p.value)}
-        {@render item(`/?person=${encodeURIComponent(p.value)}`, p.value, '', current === `/?person=${encodeURIComponent(p.value)}`, true)}
+        {@render item(filterUrl('person', p.value), p.value, '', true)}
       {/each}
     {/if}
     {#if store.facets.years.length}
       <hr /><h4>Years</h4>
       {#each store.facets.years as y (y.value)}
-        {@render item(`/?year=${y.value}`, y.value, 'calendar', current === `/?year=${y.value}`)}
+        {@render item(filterUrl('year', y.value), y.value, 'calendar')}
       {/each}
     {/if}
     <hr />
     {#if isAdmin()}
-      {@render item('/admin', 'Family & sharing', 'group', route.path === '/admin')}
+      {@render item('/admin', 'Family & sharing', 'group')}
     {/if}
-    {@render item('/styleguide', 'Design system', 'palette', route.path === '/styleguide')}
+    {@render item('/styleguide', 'Design system', 'palette')}
     {#if isAdmin()}
       <button class="item" type="button" onclick={doRescan} disabled={scanning}>
         <Icon name="refresh" /><span>{scanning ? 'Scanning…' : 'Rescan library'}</span>

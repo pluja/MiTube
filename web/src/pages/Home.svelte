@@ -5,7 +5,7 @@
   import EmptyState from '../ui/EmptyState.svelte';
   import Avatar from '../ui/Avatar.svelte';
   import { api } from '../lib/api.js';
-  import { route, query } from '../lib/router.svelte.js';
+  import { route, query, setTitle, filterUrl } from '../lib/router.svelte.js';
   import { store } from '../lib/store.svelte.js';
 
   const PAGE = 36;
@@ -66,14 +66,14 @@
   ]);
   const none = $derived(!filters.year && !filters.tag && !filters.person);
 
-  $effect(() => { document.title = 'MiTube'; });
+  $effect(() => setTitle());
 </script>
 
 <div class="home">
   <ChipBar>
     <Chip href="/" selected={none}>All</Chip>
     {#each chips as c (c.key + c.value)}
-      <Chip href="/?{c.key}={encodeURIComponent(c.value)}" selected={filters[c.key] === c.value}>
+      <Chip href={filterUrl(c.key, c.value)} selected={filters[c.key] === c.value}>
         {c.key === 'tag' ? '#' : ''}{c.value}
       </Chip>
     {/each}
@@ -131,6 +131,6 @@
   }
   @media (max-width: 655px) { .resume .row { grid-auto-columns: 75%; } .resume :global(.thumb) { border-radius: var(--r-md) !important; } }
   .person { display: flex; align-items: center; gap: var(--sp-4); margin: var(--sp-4) 0 var(--sp-6); }
-  .person h1 { font-size: 28px; }
+  .person h1 { font-size: var(--fs-2xl); }
   .person p { color: var(--text-2); }
 </style>

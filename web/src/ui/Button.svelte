@@ -1,6 +1,6 @@
 <!--
   One button for everything.
-  variant: tonal (default) | filled | ghost | brand      size: md | sm
+  variant: tonal (default) | filled | ghost | brand      size: sm | md | lg
   pressed: toggle state (e.g. Like); tints the icon and sets aria-pressed.
   Without children it becomes a round icon button; pass `label` for a11y.
 -->
@@ -37,6 +37,7 @@
     transition: background var(--dur) var(--ease), opacity var(--dur);
   }
   .btn.sm { height: 32px; padding: 0 var(--sp-3); }
+  .btn.lg { height: 44px; }
   .btn.has-icon { padding-left: var(--sp-3); }
   .btn.round { width: 40px; height: 40px; padding: 0; }
   .btn.round.sm { width: 32px; height: 32px; }

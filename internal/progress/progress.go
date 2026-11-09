@@ -9,6 +9,8 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"mitube/internal/atomicfile"
 )
 
 type Entry struct {
@@ -60,12 +62,7 @@ func (s *Store) Set(user, video string, t, d float64) error {
 	} else {
 		m[video] = Entry{t, d, time.Now().UTC()}
 	}
-	b, _ := json.Marshal(m)
-	tmp := filepath.Join(s.dir, "."+user+".tmp")
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, filepath.Join(s.dir, user+".json"))
+	return atomicfile.WriteJSON(filepath.Join(s.dir, user+".json"), m, 0o600)
 }
 
 // Recent returns video IDs with an unfinished position, newest first.

@@ -30,6 +30,12 @@ addEventListener('click', (e) => {
   navigate(a.href);
 });
 
-export function watchUrl(id) {
-  return `/watch/${encodeURIComponent(id)}`;
+export const watchUrl = (id) => `/watch/${encodeURIComponent(id)}`;
+export const editUrl = (id) => `/edit/${encodeURIComponent(id)}`;
+/** Home page filtered by year, tag or person, e.g. filterUrl('tag', 'summer'). */
+export const filterUrl = (key, value) => `/?${key}=${encodeURIComponent(value)}`;
+
+/** Browser tab title: "Something - MiTube", or just "MiTube". */
+export function setTitle(title) {
+  document.title = title ? `${title} - MiTube` : 'MiTube';
 }

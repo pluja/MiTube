@@ -13,7 +13,6 @@
 package library
 
 import (
-	"cmp"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -26,6 +25,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"mitube/internal/atomicfile"
 )
 
 const (
@@ -64,7 +65,6 @@ type Video struct {
 	// Transcode reports progress while a web copy is being made.
 	Transcode *TranscodeStatus `json:"transcode,omitempty"`
 	dir       string
-	thumbMod  int64
 }
 
 func (v *Video) Dir() string       { return v.dir }
@@ -80,23 +80,31 @@ func (v *Video) PlayFile() string {
 	return v.VideoFile()
 }
 
-type Library struct {
-	Root string
-
-	mu      sync.RWMutex
-	videos  []*Video // sorted newest first
-	byID    map[string]*Video
-	work    chan *Video
-	pending sync.WaitGroup
-
-	// Transcode enables making web copies of videos that browsers can't play.
+type Options struct {
+	// Transcode makes web copies of videos that browsers can't play.
 	Transcode bool
-	tq        chan string // video IDs waiting for a web copy
-	tqMu      sync.Mutex
-	tstatus   map[string]*TranscodeStatus
 }
 
-func Open(root string) (*Library, error) {
+type Library struct {
+	Root string
+	opt  Options
+
+	// The index: rebuilt from disk by Scan.
+	mu     sync.RWMutex
+	videos []*Video // sorted newest first
+	byID   map[string]*Video
+
+	// Background work: probing and thumbnails, then web copies.
+	work    chan *Video
+	pending sync.WaitGroup
+	tq      chan string // video IDs waiting for a web copy
+	tqMu    sync.Mutex
+	tstatus map[string]*TranscodeStatus
+
+	uploading sync.Map // upload IDs with a chunk in flight
+}
+
+func Open(root string, opt Options) (*Library, error) {
 	abs, err := filepath.Abs(root)
 	if err != nil {
 		return nil, err
@@ -104,8 +112,8 @@ func Open(root string) (*Library, error) {
 	if err := os.MkdirAll(abs, 0o755); err != nil {
 		return nil, err
 	}
-	l := &Library{Root: abs, byID: map[string]*Video{}, work: make(chan *Video, 4096),
-		Transcode: true, tq: make(chan string, 4096), tstatus: map[string]*TranscodeStatus{}}
+	l := &Library{Root: abs, opt: opt, byID: map[string]*Video{}, work: make(chan *Video, 4096),
+		tq: make(chan string, 4096), tstatus: map[string]*TranscodeStatus{}}
 	go l.worker()
 	go l.transcoder()
 	return l, nil
@@ -227,8 +235,8 @@ func (l *Library) load(dir string, entries []os.DirEntry) (*Video, error) {
 
 func (v *Video) refreshThumb() {
 	if fi, err := os.Stat(v.ThumbFile()); err == nil {
-		v.thumbMod = fi.ModTime().UnixMilli()
-		v.Thumb = fmt.Sprintf("/media/%s/thumb?v=%d", urlSegment(v.ID), v.thumbMod)
+		// The version in the URL changes with the file, so browsers can cache it forever.
+		v.Thumb = fmt.Sprintf("/media/%s/thumb?v=%d", url.PathEscape(v.ID), fi.ModTime().UnixMilli())
 	}
 }
 
@@ -253,15 +261,7 @@ func parseFolderName(name string, fallback time.Time) (date, title string) {
 }
 
 func writeMeta(dir string, m *Meta) error {
-	b, err := json.MarshalIndent(m, "", "  ")
-	if err != nil {
-		return err
-	}
-	tmp := filepath.Join(dir, "."+MetaFile+".tmp")
-	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, filepath.Join(dir, MetaFile))
+	return atomicfile.WriteJSON(filepath.Join(dir, MetaFile), m, 0o644)
 }
 
 // enqueue schedules background work (probe, thumbnail, web copy) if needed.
@@ -319,133 +319,5 @@ func (l *Library) Get(id string) (Video, bool) {
 	return c, true
 }
 
-type Query struct {
-	Q, Tag, Person, Year string
-	Offset, Limit        int
-}
-
-func (l *Library) List(q Query) (items []Video, total int) {
-	terms := strings.Fields(strings.ToLower(q.Q))
-	l.mu.RLock()
-	defer l.mu.RUnlock()
-	var titleHits, otherHits []Video
-	for _, v := range l.videos {
-		if q.Year != "" && !strings.HasPrefix(v.Date, q.Year) ||
-			q.Tag != "" && !containsFold(v.Tags, q.Tag) ||
-			q.Person != "" && !containsFold(v.People, q.Person) {
-			continue
-		}
-		if len(terms) == 0 {
-			otherHits = append(otherHits, *v)
-			continue
-		}
-		title := strings.ToLower(v.Title)
-		hay := strings.ToLower(strings.Join([]string{v.Title, v.Description, strings.Join(v.Tags, " "), strings.Join(v.People, " ")}, " "))
-		all, inTitle := true, true
-		for _, t := range terms {
-			all = all && strings.Contains(hay, t)
-			inTitle = inTitle && strings.Contains(title, t)
-		}
-		switch {
-		case all && inTitle:
-			titleHits = append(titleHits, *v)
-		case all:
-			otherHits = append(otherHits, *v)
-		}
-	}
-	items = append(titleHits, otherHits...)
-	total = len(items)
-	items = items[min(q.Offset, total):]
-	if q.Limit > 0 && len(items) > q.Limit {
-		items = items[:q.Limit]
-	}
-	return items, total
-}
-
-// Related returns videos close in time to v, which for family memories
-// works better than any recommendation algorithm.
-func (l *Library) Related(v Video, n int) []Video {
-	l.mu.RLock()
-	defer l.mu.RUnlock()
-	t, _ := time.Parse(time.DateOnly, v.Date)
-	out := make([]Video, 0, len(l.videos))
-	for _, o := range l.videos {
-		if o.ID != v.ID {
-			out = append(out, *o)
-		}
-	}
-	dist := func(o Video) time.Duration {
-		ot, _ := time.Parse(time.DateOnly, o.Date)
-		d := ot.Sub(t)
-		if d < 0 {
-			d = -d
-		}
-		// Shared people or tags pull a video closer.
-		for _, p := range o.People {
-			if containsFold(v.People, p) {
-				d /= 2
-			}
-		}
-		for _, tg := range o.Tags {
-			if containsFold(v.Tags, tg) {
-				d /= 2
-			}
-		}
-		return d
-	}
-	slices.SortStableFunc(out, func(a, b Video) int { return cmp.Compare(dist(a), dist(b)) })
-	return out[:min(n, len(out))]
-}
-
-type Facet struct {
-	Value string `json:"value"`
-	Count int    `json:"count"`
-}
-
-type Facets struct {
-	Years  []Facet `json:"years"`
-	Tags   []Facet `json:"tags"`
-	People []Facet `json:"people"`
-}
-
-func (l *Library) Facets() Facets {
-	years, tags, people := map[string]int{}, map[string]int{}, map[string]int{}
-	l.mu.RLock()
-	for _, v := range l.videos {
-		if len(v.Date) >= 4 {
-			years[v.Date[:4]]++
-		}
-		for _, t := range v.Tags {
-			tags[t]++
-		}
-		for _, p := range v.People {
-			people[p]++
-		}
-	}
-	l.mu.RUnlock()
-	byCount := func(m map[string]int) []Facet {
-		out := make([]Facet, 0, len(m))
-		for k, c := range m {
-			out = append(out, Facet{k, c})
-		}
-		slices.SortFunc(out, func(a, b Facet) int {
-			if a.Count != b.Count {
-				return b.Count - a.Count
-			}
-			return strings.Compare(a.Value, b.Value)
-		})
-		return out
-	}
-	ys := byCount(years)
-	slices.SortFunc(ys, func(a, b Facet) int { return strings.Compare(b.Value, a.Value) })
-	return Facets{Years: ys, Tags: byCount(tags), People: byCount(people)}
-}
-
 // Wait blocks until background processing is done (used by `mitube scan`).
 func (l *Library) Wait() { l.pending.Wait() }
-
-func containsFold(list []string, s string) bool {
-	return slices.ContainsFunc(list, func(x string) bool { return strings.EqualFold(x, s) })
-}
-
-func urlSegment(s string) string { return url.PathEscape(s) }
