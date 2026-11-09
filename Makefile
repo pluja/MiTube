@@ -1,6 +1,8 @@
 LIBRARY ?= dev-library
+DATA    ?= data
+BULK    ?= 0
 
-.PHONY: build web run test dev sample image clean
+.PHONY: build web run test dev sample seed dev-seed image clean
 
 build: web          ## Build the single binary (bin/mitube) with the UI embedded
 	CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/mitube .
@@ -10,7 +12,7 @@ web:
 	touch web/dist/.gitkeep
 
 run: build          ## Build and serve $(LIBRARY) on :8080
-	bin/mitube -library $(LIBRARY)
+	bin/mitube -library $(LIBRARY) -data $(DATA)
 
 test:               ## Go tests (incl. guest-link security tests)
 	go test ./...
@@ -19,10 +21,16 @@ test:               ## Go tests (incl. guest-link security tests)
 # backend changes (the UI reloads by itself).
 dev:                ## Go API on :8080 + Vite hot reload on :5173
 	@test -f web/dist/index.html || $(MAKE) web
-	@trap 'kill 0' INT TERM EXIT; go run . -library $(LIBRARY) & (cd web && npm run dev)
+	@trap 'kill 0' INT TERM EXIT; go run . -library $(LIBRARY) -data $(DATA) & (cd web && npm run dev)
 
 sample:             ## Generate a fake library of test clips
 	scripts/make-sample-library.sh $(LIBRARY)
+
+seed:               ## Fresh demo in seed/ (accounts, playlists, comments…); BULK=20000 for a big library
+	go run ./scripts/seed -bulk $(BULK)
+
+dev-seed:           ## make dev on the seeded demo
+	$(MAKE) dev LIBRARY=seed/library DATA=seed/data
 
 image:              ## Build the container image
 	docker build -t mitube .

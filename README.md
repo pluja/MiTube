@@ -169,6 +169,9 @@ Requirements: Go ≥ 1.24, Node ≥ 20, ffmpeg.
 
 ```sh
 make sample   # generate a fake library of test clips in ./dev-library
+make seed     # a full demo in ./seed: clips, accounts, profiles, playlists, comments, a guest link
+make seed BULK=20000   # …plus 20,000 extra videos (hard links: plays, ~no extra disk)
+make dev-seed # make dev on the demo; every account's password is "mitube-demo"
 make dev      # Go API on :8080 + Vite hot reload on http://localhost:5173
 make run      # production build, served on :8080
 make test     # Go tests, including the guest-link security tests
