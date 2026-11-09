@@ -45,6 +45,10 @@ export const api = {
   memories: (date) => req('GET', `/api/memories?date=${date}`),
   playlists: () => req('GET', '/api/playlists'),
   playlist: (id) => req('GET', `/api/playlists/${enc(id)}`),
+  createPlaylist: (edit) => req('POST', '/api/playlists', edit),
+  /** Replaces title, description, visibility and the whole video order. */
+  updatePlaylist: (id, edit) => req('PUT', `/api/playlists/${enc(id)}`, edit),
+  deletePlaylist: (id) => req('DELETE', `/api/playlists/${enc(id)}`),
   progress: () => req('GET', '/api/progress'),
   saveProgress: (id, t, d) => req('PUT', `/api/progress/${enc(id)}`, { t, d }),
 
@@ -79,10 +83,6 @@ export const api = {
   thumbFromFrame: (id, at) => req('POST', `/api/admin/videos/${enc(id)}/thumbnail`, { at }),
   thumbFromImage: (id, file) => send('PUT', `/api/admin/videos/${enc(id)}/thumbnail`, file),
   retryWebCopy: (id) => req('POST', `/api/admin/videos/${enc(id)}/web-copy`),
-  createPlaylist: (edit) => req('POST', '/api/admin/playlists', edit),
-  /** Replaces title, description and the whole video order. */
-  updatePlaylist: (id, edit) => req('PUT', `/api/admin/playlists/${enc(id)}`, edit),
-  deletePlaylist: (id) => req('DELETE', `/api/admin/playlists/${enc(id)}`),
 };
 
 // send uploads a raw body (file or chunk) with optional progress callback.

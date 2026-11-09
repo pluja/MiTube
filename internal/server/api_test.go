@@ -104,7 +104,7 @@ func TestGuestLinkSecurity(t *testing.T) {
 	guest := newClient(t, srv.URL)
 	// Without the PIN: no video info at all.
 	code, res = guest.do("POST", "/api/guest/open", map[string]string{"token": token})
-	if code != 401 || res["pinRequired"] != true || res["video"] != nil {
+	if code != 401 || res["pinRequired"] != true || res["videos"] != nil {
 		t.Fatalf("open without pin: %d %v", code, res)
 	}
 	if code, _ := guest.do("GET", "/media/2026-01-01_shared/video", nil); code != 404 {
@@ -115,7 +115,7 @@ func TestGuestLinkSecurity(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("open with pin: %d %v", code, res)
 	}
-	v := res["video"].(map[string]any)
+	v := res["videos"].([]any)[0].(map[string]any)
 	for _, leak := range []string{"people", "path", "tags"} {
 		if _, ok := v[leak]; ok {
 			t.Errorf("guest response leaks %q", leak)
@@ -277,18 +277,33 @@ func TestConsoleRecovery(t *testing.T) {
 	}
 }
 
-// adminAndFamily signs in an admin and a family member.
+// adminAndFamily signs in an admin and a family member (Leo).
 func adminAndFamily(t *testing.T) (admin, fam *client) {
 	t.Helper()
 	srv, st := setupServer(t)
+	return adminAndFamilyOn(t, srv, st)
+}
+
+func adminAndFamilyOn(t *testing.T, srv *httptest.Server, st *auth.Store) (admin, fam *client) {
+	t.Helper()
 	admin = newClient(t, srv.URL)
-	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Niri", "password": "correct horse"})
-	_, inv := admin.do("POST", "/api/admin/invites", map[string]any{"role": "family"})
-	fam = newClient(t, srv.URL)
-	if code, _ := fam.do("POST", "/api/auth/join", map[string]string{"token": inv["token"].(string), "name": "Leo", "password": "dinosaurs"}); code != 200 {
-		t.Fatalf("join: %d", code)
+	if tok := st.SetupToken(); tok != "" {
+		admin.do("POST", "/api/auth/setup", map[string]string{"token": tok, "name": "Niri", "password": "correct horse"})
+	} else {
+		admin.do("POST", "/api/auth/login", map[string]string{"name": "Niri", "password": "correct horse"})
 	}
-	return admin, fam
+	return admin, joinAs(t, srv, admin, "Leo")
+}
+
+// joinAs invites and signs in a new family member.
+func joinAs(t *testing.T, srv *httptest.Server, admin *client, name string) *client {
+	t.Helper()
+	_, inv := admin.do("POST", "/api/admin/invites", map[string]any{"role": "family"})
+	c := newClient(t, srv.URL)
+	if code, _ := c.do("POST", "/api/auth/join", map[string]string{"token": inv["token"].(string), "name": name, "password": "dinosaurs"}); code != 200 {
+		t.Fatalf("join %s: %d", name, code)
+	}
+	return c
 }
 
 func TestDownloadIsAdminChoice(t *testing.T) {
@@ -309,31 +324,94 @@ func TestDownloadIsAdminChoice(t *testing.T) {
 	}
 }
 
-func TestPlaylists(t *testing.T) {
-	admin, fam := adminAndFamily(t)
-	if code, _ := fam.do("POST", "/api/admin/playlists", map[string]any{"title": "Nope"}); code != 403 {
-		t.Fatalf("family create playlist: %d", code)
-	}
-	code, p := admin.do("POST", "/api/admin/playlists", map[string]any{"title": "Winter 2026"})
-	if code != 200 {
-		t.Fatalf("create: %d %v", code, p)
-	}
-	id := p["id"].(string)
-	admin.do("PUT", "/api/admin/playlists/"+id, map[string]any{"title": "Winter 2026",
-		"videos": []string{"2026-01-02_private", "gone-video", "2026-01-01_shared", "2026-01-02_private"}})
+func TestPlaylistOwnershipAndVisibility(t *testing.T) {
+	srv, st := setupServer(t)
+	admin, leo := adminAndFamilyOn(t, srv, st)
+	maya := joinAs(t, srv, admin, "Maya")
 
-	code, res := fam.do("GET", "/api/playlists/"+id, nil)
-	if code != 200 {
-		t.Fatalf("family read: %d", code)
+	// Leo makes a private playlist and a family one.
+	_, priv := leo.do("POST", "/api/playlists", map[string]any{"title": "Dinosaurs", "visibility": "private", "videos": []string{"2026-01-01_shared"}})
+	_, fam := leo.do("POST", "/api/playlists", map[string]any{"title": "Holidays", "visibility": "family"})
+	privID, famID := priv["id"].(string), fam["id"].(string)
+
+	// Private: only Leo sees it; not Maya, not even an admin.
+	for name, c := range map[string]*client{"maya": maya, "admin": admin} {
+		if code, _ := c.do("GET", "/api/playlists/"+privID, nil); code != 404 {
+			t.Errorf("%s sees Leo's private playlist: %d", name, code)
+		}
 	}
-	items := res["items"].([]any)
-	if len(items) != 2 || items[0].(map[string]any)["id"] != "2026-01-02_private" {
-		t.Fatalf("items should keep order, drop duplicates and missing videos: %v", items)
+	if code, _ := leo.do("GET", "/api/playlists/"+privID, nil); code != 200 {
+		t.Errorf("owner can't see own private playlist: %d", code)
 	}
-	if code, _ := admin.do("DELETE", "/api/admin/playlists/"+id, nil); code != 204 {
-		t.Fatalf("delete: %d", code)
+
+	// Family: everyone sees it; only Leo (and admins) may change it.
+	edit := map[string]any{"title": "Holidays!", "visibility": "family", "videos": []string{}}
+	if code, _ := maya.do("PUT", "/api/playlists/"+famID, edit); code != 403 {
+		t.Errorf("maya edits Leo's playlist: %d", code)
 	}
-	if code, _ := fam.do("GET", "/api/playlists/"+id, nil); code != 404 {
-		t.Fatalf("deleted playlist: %d", code)
+	if code, _ := maya.do("DELETE", "/api/playlists/"+famID, nil); code != 403 {
+		t.Errorf("maya deletes Leo's playlist: %d", code)
+	}
+	// An admin may tidy a family playlist but not make it private.
+	edit["visibility"] = "private"
+	if code, res := admin.do("PUT", "/api/playlists/"+famID, edit); code != 200 || res["visibility"] != "family" {
+		t.Errorf("admin edit of family playlist: %d %v", code, res)
+	}
+
+	// Lists show each person only what they may see.
+	countFor := func(c *client) int {
+		c.t.Helper()
+		req, _ := http.NewRequest("GET", c.base+"/api/playlists", nil)
+		res, err := c.c.Do(req)
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var list []any
+		json.NewDecoder(res.Body).Decode(&list)
+		return len(list)
+	}
+	if n := countFor(leo); n != 2 {
+		t.Errorf("leo sees %d playlists, want 2", n)
+	}
+	if n := countFor(maya); n != 1 {
+		t.Errorf("maya sees %d playlists, want 1", n)
+	}
+}
+
+func TestGuestPlaylistLink(t *testing.T) {
+	srv, st := setupServer(t)
+	admin, leo := adminAndFamilyOn(t, srv, st)
+	_, p := admin.do("POST", "/api/playlists", map[string]any{"title": "For Grandma", "visibility": "family", "videos": []string{"2026-01-01_shared"}})
+	plID := p["id"].(string)
+	_, res := admin.do("POST", "/api/admin/guest-links", map[string]any{"playlistId": plID, "days": 1})
+	guest := newClient(t, srv.URL)
+	code, open := guest.do("POST", "/api/guest/open", map[string]string{"token": res["token"].(string)})
+	if code != 200 || open["title"] != "For Grandma" || len(open["videos"].([]any)) != 1 {
+		t.Fatalf("open playlist link: %d %v", code, open)
+	}
+	if code, _ := guest.do("GET", "/media/2026-01-01_shared/video", nil); code != 200 {
+		t.Fatalf("video in playlist: %d", code)
+	}
+	if code, _ := guest.do("GET", "/media/2026-01-02_private/video", nil); code != 404 {
+		t.Fatalf("video not in playlist: %d", code)
+	}
+	// Access follows the playlist: adding a video grants it, removing revokes it.
+	admin.do("PUT", "/api/playlists/"+plID, map[string]any{"title": "For Grandma", "visibility": "family", "videos": []string{"2026-01-02_private"}})
+	if code, _ := guest.do("GET", "/media/2026-01-01_shared/video", nil); code != 404 {
+		t.Fatalf("removed video still visible: %d", code)
+	}
+	if code, _ := guest.do("GET", "/media/2026-01-02_private/video", nil); code != 200 {
+		t.Fatalf("added video not visible: %d", code)
+	}
+	// Deleting the playlist ends access.
+	admin.do("DELETE", "/api/playlists/"+plID, nil)
+	if code, _ := guest.do("GET", "/media/2026-01-02_private/video", nil); code != 404 {
+		t.Fatalf("deleted playlist still grants access: %d", code)
+	}
+	// Admins can't share someone's private playlist (they can't see it).
+	_, priv := leo.do("POST", "/api/playlists", map[string]any{"title": "Mine", "visibility": "private"})
+	if code, _ := admin.do("POST", "/api/admin/guest-links", map[string]any{"playlistId": priv["id"], "days": 1}); code != 404 {
+		t.Fatalf("admin shared a private playlist: %d", code)
 	}
 }

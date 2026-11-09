@@ -2,12 +2,14 @@
   import Button from '../ui/Button.svelte';
   import EmptyState from '../ui/EmptyState.svelte';
   import VideoCard from '../ui/VideoCard.svelte';
+  import Badge from '../ui/Badge.svelte';
   import PlaylistDialog from '../parts/PlaylistDialog.svelte';
+  import GuestLinkDialog from '../parts/GuestLinkDialog.svelte';
   import { api } from '../lib/api.js';
   import { isAdmin } from '../lib/session.svelte.js';
   import { navigate, setTitle, watchUrl } from '../lib/router.svelte.js';
   import { store } from '../lib/store.svelte.js';
-  import { move, removeVideo, rename } from '../lib/playlists.js';
+  import { move, removeVideo, describe, visibilityLabel } from '../lib/playlists.js';
   import { relTime } from '../lib/format.js';
   import { showToast } from '../lib/toast.svelte.js';
 
@@ -15,6 +17,7 @@
   let data = $state(null);
   let error = $state('');
   let editing = $state(false);
+  let sharing = $state(false);
 
   $effect(() => {
     store.version; // refresh after edits
@@ -45,11 +48,17 @@
     <aside class="cover">
       {#if p.thumb}<img src={p.thumb} alt="" />{:else}<div class="blank"></div>{/if}
       <h1>{p.title}</h1>
-      <p class="meta">{p.count} {p.count === 1 ? 'video' : 'videos'} · updated {relTime(p.updated)}</p>
+      <p class="meta">
+        <Badge tone={p.visibility === 'private' ? 'neutral' : 'good'}>{visibilityLabel(p)}</Badge>
+        {p.mine ? 'Yours' : `By ${p.owner}`} · {p.count} {p.count === 1 ? 'video' : 'videos'} · updated {relTime(p.updated)}
+      </p>
       {#if p.description}<p class="desc">{p.description}</p>{/if}
       <div class="actions">
         {#if p.count}<Button variant="filled" icon="play" href={watchUrl(p.videos[0], id)}>Play all</Button>{/if}
-        {#if isAdmin()}
+        {#if isAdmin() && p.count}
+          <Button variant="ghost" icon="share" label="Share with a guest" onclick={() => (sharing = true)} />
+        {/if}
+        {#if p.canEdit}
           <Button variant="ghost" icon="edit" label="Edit name" onclick={() => (editing = true)} />
           <Button variant="ghost" icon="delete" label="Delete playlist" onclick={remove} />
         {/if}
@@ -61,7 +70,7 @@
         <li>
           <span class="n">{i + 1}</span>
           <div class="card"><VideoCard video={v} variant="compact" /></div>
-          {#if isAdmin()}
+          {#if p.canEdit}
             <div class="tools">
               <Button variant="ghost" size="sm" icon="chevron-up" label="Move up" disabled={i === 0} onclick={() => run(() => move(p, i, -1))} />
               <Button variant="ghost" size="sm" icon="chevron-down" label="Move down" disabled={i === data.items.length - 1} onclick={() => run(() => move(p, i, 1))} />
@@ -76,7 +85,8 @@
   </div>
 
   <PlaylistDialog bind:open={editing} title="Edit playlist" submitLabel="Save" initial={p}
-    onsubmit={(title, description) => rename(p, title, description)} />
+    canChangeVisibility={p.mine} onsubmit={(fields) => describe(p, fields)} />
+  {#if isAdmin()}<GuestLinkDialog bind:open={sharing} target={{ playlistId: p.id, title: p.title }} />{/if}
 {/if}
 
 <style>
@@ -87,7 +97,7 @@
   }
   .cover img, .blank { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--r-md); background: var(--surface-hover); }
   h1 { font-size: var(--fs-xl); }
-  .meta { color: var(--text-2); font-size: var(--fs-sm); }
+  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); color: var(--text-2); font-size: var(--fs-sm); }
   .desc { white-space: pre-wrap; font-size: var(--fs-sm); }
   .actions { display: flex; gap: var(--sp-2); align-items: center; }
   .items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }

@@ -56,10 +56,10 @@
       <MenuItem icon="link" onclick={copyFamilyLink}>Copy family link</MenuItem>
       <MenuItem icon="lock" onclick={() => (guestOpen = true)}>Create guest link…</MenuItem>
     </Menu>
-    <SaveToPlaylist videoId={video.id} />
   {:else}
     <Button icon="share" onclick={copyFamilyLink}>Share</Button>
   {/if}
+  <SaveToPlaylist videoId={video.id} />
 
   {#if showMore}
     <Menu>
@@ -82,7 +82,7 @@
   </div>
 {/if}
 
-{#if isAdmin()}<GuestLinkDialog bind:open={guestOpen} {video} />{/if}
+{#if isAdmin()}<GuestLinkDialog bind:open={guestOpen} target={{ videoId: video.id, title: video.title }} />{/if}
 
 <style>
   .actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }

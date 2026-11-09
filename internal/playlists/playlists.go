@@ -1,6 +1,10 @@
-// Package playlists keeps curated lists ("Summer 2026") in one readable
-// file, library/playlists.json, so they are archived with the videos. Videos
-// are referenced by folder name.
+// Package playlists keeps playlists ("Summer 2026", "Leo's favourites") in
+// one readable file, library/playlists.json, so they are archived with the
+// videos. Videos are referenced by folder name.
+//
+// Anyone can make playlists. A playlist is private (only its owner sees
+// it) or family (everyone signed in sees it). Owners edit their own; admins
+// may also edit family playlists, but never see someone's private ones.
 package playlists
 
 import (
@@ -22,16 +26,38 @@ import (
 
 const File = "playlists.json"
 
-var ErrNotFound = usererr.NotFound("Playlist not found.")
+const (
+	Private = "private"
+	Family  = "family"
+)
+
+var (
+	ErrNotFound = usererr.NotFound("Playlist not found.")
+	ErrNotYours = usererr.Error("Only the playlist's owner can change it.")
+)
 
 type Playlist struct {
 	ID          string    `json:"id"`
 	Title       string    `json:"title"`
 	Description string    `json:"description,omitempty"`
-	Videos      []string  `json:"videos"` // video folder names, in play order
-	CreatedBy   string    `json:"createdBy"`
+	Visibility  string    `json:"visibility"` // private | family
+	Videos      []string  `json:"videos"`     // video folder names, in play order
+	OwnerID     string    `json:"ownerId,omitempty"`
+	CreatedBy   string    `json:"createdBy"` // owner's name, readable without the app
 	Created     time.Time `json:"created"`
 	Updated     time.Time `json:"updated"`
+}
+
+// Viewer is who is asking.
+type Viewer struct {
+	ID    string
+	Admin bool
+}
+
+func (p Playlist) VisibleTo(v Viewer) bool { return p.Visibility == Family || p.OwnerID == v.ID }
+
+func (p Playlist) EditableBy(v Viewer) bool {
+	return p.OwnerID == v.ID || v.Admin && p.Visibility == Family
 }
 
 type Store struct {
@@ -49,15 +75,34 @@ func Open(libraryRoot string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return st, json.Unmarshal(b, &st.lists)
+	if err := json.Unmarshal(b, &st.lists); err != nil {
+		return nil, err
+	}
+	for i := range st.lists { // playlists from before visibility existed were family-wide
+		if st.lists[i].Visibility == "" {
+			st.lists[i].Visibility = Family
+		}
+	}
+	return st, nil
 }
 
-func (st *Store) All() []Playlist {
+// Visible lists the playlists v may see: their own, then family ones.
+func (st *Store) Visible(v Viewer) []Playlist {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	return slices.Clone(st.lists)
+	var out []Playlist
+	for _, p := range st.lists {
+		if p.VisibleTo(v) {
+			out = append(out, p)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Playlist) int {
+		return boolToInt(b.OwnerID == v.ID) - boolToInt(a.OwnerID == v.ID)
+	})
+	return out
 }
 
+// Get returns a playlist regardless of who asks (e.g. for guest links).
 func (st *Store) Get(id string) (Playlist, bool) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -68,10 +113,21 @@ func (st *Store) Get(id string) (Playlist, bool) {
 	return st.lists[i], true
 }
 
+// GetFor returns a playlist only if v may see it (else ErrNotFound, so
+// private playlists don't reveal that they exist).
+func (st *Store) GetFor(id string, v Viewer) (Playlist, error) {
+	p, ok := st.Get(id)
+	if !ok || !p.VisibleTo(v) {
+		return Playlist{}, ErrNotFound
+	}
+	return p, nil
+}
+
 // Edit is what people can change about a playlist.
 type Edit struct {
 	Title       string   `json:"title"`
 	Description string   `json:"description"`
+	Visibility  string   `json:"visibility"`
 	Videos      []string `json:"videos"`
 }
 
@@ -85,6 +141,8 @@ func (e *Edit) clean() error {
 		return usererr.Error("Keep the name under 100 characters.")
 	case utf8.RuneCountInString(e.Description) > 2000:
 		return usererr.Error("The description is too long.")
+	case e.Visibility != Private && e.Visibility != Family:
+		return usererr.Error("Choose who can see the playlist.")
 	}
 	seen := map[string]bool{}
 	e.Videos = slices.DeleteFunc(slices.Clone(e.Videos), func(id string) bool {
@@ -92,10 +150,13 @@ func (e *Edit) clean() error {
 		seen[id] = true
 		return dup || id == ""
 	})
+	if e.Videos == nil {
+		e.Videos = []string{}
+	}
 	return nil
 }
 
-func (st *Store) Create(e Edit, by string) (Playlist, error) {
+func (st *Store) Create(e Edit, ownerID, ownerName string) (Playlist, error) {
 	if err := e.clean(); err != nil {
 		return Playlist{}, err
 	}
@@ -103,40 +164,52 @@ func (st *Store) Create(e Edit, by string) (Playlist, error) {
 	rand.Read(b)
 	now := time.Now().UTC()
 	p := Playlist{ID: "pl_" + hex.EncodeToString(b), Title: e.Title, Description: e.Description,
-		Videos: e.Videos, CreatedBy: by, Created: now, Updated: now}
-	if p.Videos == nil {
-		p.Videos = []string{}
-	}
+		Visibility: e.Visibility, Videos: e.Videos, OwnerID: ownerID, CreatedBy: ownerName, Created: now, Updated: now}
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.lists = append(st.lists, p)
 	return p, st.save()
 }
 
-func (st *Store) Update(id string, e Edit) (Playlist, error) {
+func (st *Store) Update(id string, e Edit, v Viewer) (Playlist, error) {
 	if err := e.clean(); err != nil {
 		return Playlist{}, err
 	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	i := st.index(id)
-	if i < 0 {
-		return Playlist{}, ErrNotFound
+	p, err := st.editable(id, v)
+	if err != nil {
+		return Playlist{}, err
 	}
-	p := &st.lists[i]
-	p.Title, p.Description, p.Videos, p.Updated = e.Title, e.Description, e.Videos, time.Now().UTC()
+	// Only the owner decides who may see their playlist.
+	if p.OwnerID != v.ID {
+		e.Visibility = p.Visibility
+	}
+	p.Title, p.Description, p.Visibility, p.Videos, p.Updated = e.Title, e.Description, e.Visibility, e.Videos, time.Now().UTC()
 	return *p, st.save()
 }
 
-func (st *Store) Delete(id string) error {
+func (st *Store) Delete(id string, v Viewer) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	i := st.index(id)
-	if i < 0 {
-		return ErrNotFound
+	if _, err := st.editable(id, v); err != nil {
+		return err
 	}
+	i := st.index(id)
 	st.lists = slices.Delete(st.lists, i, i+1)
 	return st.save()
+}
+
+// editable finds a playlist v may change. Caller holds st.mu.
+func (st *Store) editable(id string, v Viewer) (*Playlist, error) {
+	i := st.index(id)
+	if i < 0 || !st.lists[i].VisibleTo(v) {
+		return nil, ErrNotFound
+	}
+	if !st.lists[i].EditableBy(v) {
+		return nil, ErrNotYours
+	}
+	return &st.lists[i], nil
 }
 
 func (st *Store) index(id string) int {
@@ -144,3 +217,10 @@ func (st *Store) index(id string) int {
 }
 
 func (st *Store) save() error { return atomicfile.WriteJSON(st.path, st.lists, 0o644) }
+
+func boolToInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}

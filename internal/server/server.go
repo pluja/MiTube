@@ -86,6 +86,9 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("GET /api/memories", s.user(s.memories))
 	m.HandleFunc("GET /api/playlists", s.user(s.listPlaylists))
 	m.HandleFunc("GET /api/playlists/{id}", s.user(s.getPlaylist))
+	m.HandleFunc("POST /api/playlists", s.user(s.createPlaylist))
+	m.HandleFunc("PUT /api/playlists/{id}", s.user(s.updatePlaylist))
+	m.HandleFunc("DELETE /api/playlists/{id}", s.user(s.deletePlaylist))
 
 	// Social (family)
 	m.HandleFunc("GET /api/videos/{id}/comments", s.user(s.listComments))
@@ -117,11 +120,8 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("POST /api/admin/videos/{id}/thumbnail", s.admin(s.thumbFromFrame))
 	m.HandleFunc("PUT /api/admin/videos/{id}/thumbnail", s.admin(s.thumbFromImage))
 	m.HandleFunc("POST /api/admin/videos/{id}/web-copy", s.admin(s.retryWebCopy))
-	m.HandleFunc("POST /api/admin/playlists", s.admin(s.createPlaylist))
-	m.HandleFunc("PUT /api/admin/playlists/{id}", s.admin(s.updatePlaylist))
-	m.HandleFunc("DELETE /api/admin/playlists/{id}", s.admin(s.deletePlaylist))
 
-	// Media: family, or a guest whose link covers this video
+	// Media: family, or a guest whose link covers this video (or its playlist)
 	m.HandleFunc("GET /media/{id}/video", s.videoFile)
 	m.HandleFunc("GET /media/{id}/original", s.originalFile)
 	m.HandleFunc("GET /media/{id}/thumb", s.thumbFile)

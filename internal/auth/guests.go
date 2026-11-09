@@ -12,7 +12,8 @@ import (
 type GuestLink struct {
 	ID            string     `json:"id"`
 	TokenHash     string     `json:"tokenHash"`
-	VideoID       string     `json:"videoId"`
+	VideoID       string     `json:"videoId,omitempty"`    // a link shares one video…
+	PlaylistID    string     `json:"playlistId,omitempty"` // …or one playlist
 	Label         string     `json:"label"`
 	PinHash       string     `json:"pinHash,omitempty"`
 	AllowDownload bool       `json:"allowDownload"`
@@ -36,7 +37,8 @@ type guestSession struct {
 
 type GuestLinkInfo struct {
 	ID            string     `json:"id"`
-	VideoID       string     `json:"videoId"`
+	VideoID       string     `json:"videoId,omitempty"`    // a link shares one video…
+	PlaylistID    string     `json:"playlistId,omitempty"` // …or one playlist
 	Label         string     `json:"label"`
 	HasPin        bool       `json:"hasPin"`
 	AllowDownload bool       `json:"allowDownload"`
@@ -50,12 +52,13 @@ type GuestLinkInfo struct {
 }
 
 func (g *GuestLink) info() GuestLinkInfo {
-	return GuestLinkInfo{g.ID, g.VideoID, g.Label, g.PinHash != "", g.AllowDownload, g.Created, g.Expires,
+	return GuestLinkInfo{g.ID, g.VideoID, g.PlaylistID, g.Label, g.PinHash != "", g.AllowDownload, g.Created, g.Expires,
 		g.CreatedBy, g.Revoked, g.Active(time.Now()), g.Views, g.LastUsed}
 }
 
 type NewGuestLink struct {
-	VideoID       string
+	VideoID       string // set exactly one of VideoID and PlaylistID
+	PlaylistID    string
 	Label         string
 	Pin           string
 	AllowDownload bool
@@ -63,6 +66,9 @@ type NewGuestLink struct {
 }
 
 func (st *Store) CreateGuestLink(by *User, n NewGuestLink) (string, GuestLinkInfo, error) {
+	if (n.VideoID == "") == (n.PlaylistID == "") {
+		return "", GuestLinkInfo{}, usererr.Error("Share either a video or a playlist.")
+	}
 	label := strings.TrimSpace(n.Label)
 	if utf8.RuneCountInString(label) > 80 {
 		return "", GuestLinkInfo{}, usererr.Error("Keep the label under 80 characters.")
@@ -79,7 +85,7 @@ func (st *Store) CreateGuestLink(by *User, n NewGuestLink) (string, GuestLinkInf
 	}
 	tok := newToken()
 	now := time.Now().UTC()
-	g := &GuestLink{ID: newID("g_"), TokenHash: hashToken(tok), VideoID: n.VideoID, Label: label,
+	g := &GuestLink{ID: newID("g_"), TokenHash: hashToken(tok), VideoID: n.VideoID, PlaylistID: n.PlaylistID, Label: label,
 		PinHash: pinHash, AllowDownload: n.AllowDownload, Created: now, Expires: now.Add(n.TTL), CreatedBy: by.Name}
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -210,25 +216,32 @@ func (st *Store) startGuestSession(g *GuestLink) (GuestSession, error) {
 	return s, st.save()
 }
 
-// GuestVideo returns the video a guest session may watch, or "" if the
+// Grant is what a guest session may access: one video, or one playlist's
+// videos (whatever the playlist holds at the moment of each request).
+type Grant struct {
+	VideoID, PlaylistID string
+	AllowDownload       bool
+}
+
+// GuestGrant returns what a guest session may access, or false if the
 // session (or its link) is no longer valid. Checked on every request.
-func (st *Store) GuestVideo(sess string) (videoID string, allowDownload bool) {
+func (st *Store) GuestGrant(sess string) (Grant, bool) {
 	if sess == "" {
-		return "", false
+		return Grant{}, false
 	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	s, ok := st.s.GuestSessions[hashToken(sess)]
 	now := time.Now()
 	if !ok || now.After(s.Expires) {
-		return "", false
+		return Grant{}, false
 	}
 	for _, g := range st.s.GuestLinks {
 		if g.ID == s.LinkID && g.Active(now) {
-			return g.VideoID, g.AllowDownload
+			return Grant{g.VideoID, g.PlaylistID, g.AllowDownload}, true
 		}
 	}
-	return "", false
+	return Grant{}, false
 }
 
 func constantEq(a, b string) bool { return subtleEq(a, b) }

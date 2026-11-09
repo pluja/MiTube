@@ -54,7 +54,7 @@
     {#if store.playlists.length}
       <hr /><h4>Playlists</h4>
       {#each store.playlists as p (p.id)}
-        {@render item(playlistUrl(p.id), p.title, 'playlist')}
+        {@render item(playlistUrl(p.id), p.title, p.visibility === 'private' ? 'lock' : 'playlist')}
       {/each}
     {/if}
     {#if store.facets.years.length}

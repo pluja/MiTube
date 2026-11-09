@@ -10,7 +10,7 @@
   import EmptyState from '../ui/EmptyState.svelte';
   import { api } from '../lib/api.js';
   import { session, isAdmin } from '../lib/session.svelte.js';
-  import { watchUrl } from '../lib/router.svelte.js';
+  import { watchUrl, playlistUrl } from '../lib/router.svelte.js';
   import { relTime, fullDate } from '../lib/format.js';
   import { copy } from '../lib/clipboard.js';
   import { showToast } from '../lib/toast.svelte.js';
@@ -121,7 +121,7 @@
       <header>
         <div>
           <h2>Guest links</h2>
-          <p>Share a single video with someone outside the family. Create one from the <b>Share</b> button on any video.</p>
+          <p>Share a video or a playlist with someone outside the family. Create one from <b>Share</b> on any video, or on a family playlist's page.</p>
         </div>
       </header>
       {#if visibleLinks.length === 0}
@@ -133,7 +133,7 @@
             <li class:inactive={!l.active}>
               <span class="icon"><Icon name={l.hasPin ? 'lock' : 'link'} /></span>
               <div class="grow">
-                <div class="name"><a href={watchUrl(l.videoId)}>{l.videoTitle}</a>{#if l.label}<span class="muted"> · for {l.label}</span>{/if}</div>
+                <div class="name">{#if l.playlistId}<span class="muted">Playlist </span>{/if}<a href={l.playlistId ? playlistUrl(l.playlistId) : watchUrl(l.videoId)}>{l.title}</a>{#if l.label}<span class="muted"> · for {l.label}</span>{/if}</div>
                 <div class="muted">
                   {l.hasPin ? 'PIN protected' : 'No PIN'}{l.allowDownload ? ' · downloads allowed' : ''}
                   · opened {l.views} {l.views === 1 ? 'time' : 'times'}{l.lastUsed ? `, last ${relTime(l.lastUsed)}` : ''}

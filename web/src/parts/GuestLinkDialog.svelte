@@ -1,6 +1,7 @@
 <!--
-  Create a guest link for one video: expiring (required), optional PIN,
-  optional download. The link and PIN are shown once, then only hashes remain.
+  Create a guest link for one video or one playlist: expiring (required),
+  optional PIN, optional download. The link and PIN are shown once, then
+  only hashes remain. target: { videoId | playlistId, title }
 -->
 <script>
   import Dialog from '../ui/Dialog.svelte';
@@ -13,7 +14,8 @@
   import { copy } from '../lib/clipboard.js';
   import { fullDate } from '../lib/format.js';
 
-  let { open = $bindable(false), video } = $props();
+  let { open = $bindable(false), target } = $props();
+  const what = $derived(target.playlistId ? 'the videos in' : '');
 
   const expiries = [
     { value: 1, label: '1 day' }, { value: 7, label: '1 week' }, { value: 30, label: '1 month' },
@@ -44,7 +46,8 @@
     if (usePin && !/^\d{4,8}$/.test(pin)) { error = 'The PIN must be 4 to 8 digits.'; return; }
     busy = true;
     try {
-      const r = await api.createGuestLink({ videoId: video.id, label, pin: usePin ? pin : '', allowDownload, days: +days });
+      const r = await api.createGuestLink({ videoId: target.videoId, playlistId: target.playlistId,
+        label, pin: usePin ? pin : '', allowDownload, days: +days });
       result = { url: `${location.origin}/g/${r.token}`, pin: usePin ? pin : '', expires: r.link.expires };
     } catch (e) {
       error = e.message;
@@ -55,7 +58,7 @@
 
 <Dialog bind:open title={result ? 'Guest link ready' : 'Share with a guest'}>
   {#if !result}
-    <p class="intro">Guests can watch <b>{video.title}</b> and nothing else. No account needed.</p>
+    <p class="intro">Guests can watch {what} <b>{target.title}</b> and nothing else. No account needed.</p>
     <TextField label="Who is it for? (optional)" bind:value={label} placeholder="e.g. Aunt Sue" maxlength="80" />
     <SelectField label="Link expires after" bind:value={days} options={expiries} />
     <Checkbox label="Protect with a PIN" bind:checked={usePin} hint="Send the PIN separately from the link, e.g. by phone." />
@@ -64,7 +67,7 @@
     {:else if error}
       <p class="error">{error}</p>
     {/if}
-    <Checkbox label="Allow downloading the video" bind:checked={allowDownload} />
+    <Checkbox label={target.playlistId ? 'Allow downloading the videos' : 'Allow downloading the video'} bind:checked={allowDownload} />
   {:else}
     <TextField label="Link" value={result.url} readonly onfocus={(e) => e.target.select()} />
     {#if result.pin}

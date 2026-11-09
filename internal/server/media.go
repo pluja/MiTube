@@ -7,14 +7,17 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
+	"mitube/internal/auth"
 	"mitube/internal/library"
 )
 
 // mediaAccess: family members watch everything, but download only what an
 // admin marked downloadable (admins download anything). Guests see only
-// their link's video, and download it only if the link allows that.
+// their link's video or the videos now in their link's playlist, and
+// download only if the link allows that.
 func (s *Server) mediaAccess(r *http.Request, download bool) (library.Video, bool) {
 	v, ok := s.lib.Get(r.PathValue("id"))
 	if !ok {
@@ -24,8 +27,8 @@ func (s *Server) mediaAccess(r *http.Request, download bool) (library.Video, boo
 		return v, !download || v.Downloadable || u.IsAdmin()
 	}
 	if c, err := r.Cookie(guestCookie); err == nil {
-		if id, dl := s.auth.GuestVideo(c.Value); id == v.ID && (dl || !download) {
-			return v, true
+		if g, ok := s.auth.GuestGrant(c.Value); ok && (g.AllowDownload || !download) {
+			return v, s.grantCovers(g, v.ID)
 		}
 	}
 	return v, false
@@ -33,6 +36,14 @@ func (s *Server) mediaAccess(r *http.Request, download bool) (library.Video, boo
 
 // videoFile streams the original file; http.ServeContent handles Range
 // requests, so seeking works and only what is watched gets transferred.
+func (s *Server) grantCovers(g auth.Grant, videoID string) bool {
+	if g.VideoID != "" {
+		return g.VideoID == videoID
+	}
+	p, ok := s.playlists.Get(g.PlaylistID)
+	return ok && slices.Contains(p.Videos, videoID)
+}
+
 // Streams the web copy when there is one (e.g. for iPhone HEVC), else the original.
 func (s *Server) videoFile(w http.ResponseWriter, r *http.Request) {
 	v, ok := s.mediaAccess(r, false)

@@ -38,7 +38,7 @@ library/
       thumb.jpg      poster image (generated if missing; replace it with your own anytime)
       comments.json  comments, likes, view count
       web.mp4        only if the original doesn't play in every browser (see below)
-  playlists.json     curated playlists, by folder name
+  playlists.json     playlists (title, owner, private/family, videos by folder name)
   .trash/            videos you removed in the app (MiTube never deletes anything)
 ```
 
@@ -114,9 +114,11 @@ Browsers stream `web.mp4`; *Download* always gives the original. `web.mp4` can b
 
 ## Watching together
 
-- **Playlists:** admins use *Save* under any video to add it to a playlist or start a new one; the
-  playlist page reorders and renames. Everyone can browse playlists and *Play all*, which plays on to
-  the next video automatically.
+- **Playlists:** anyone can use *Save* under a video to add it to a playlist or start a new one.
+  Each playlist is **Private** (only its owner sees it, admins included) or **Family** (everyone
+  signed in sees it). New playlists are Private for family members and Family for admins. Owners
+  reorder, rename and delete their own; admins can also tidy Family playlists (but not make them
+  private). *Play all* plays on to the next video automatically.
 - **On this day:** the home page shows videos filmed on today's date in earlier years, or within a
   week either side if there are none on the exact day.
 - **Downloads are off by default.** Admins can always download; family members see *Download* and
@@ -133,15 +135,18 @@ Browsers stream `web.mp4`; *Download* always gives the original. `web.mp4` can b
   password, the admin creates a reset link the same way.
 - **Admins** can invite people, share guest links, rescan the library and delete any comment.
   **Family** members can watch, comment, reply, like and edit their own comments.
-- **Guest links** share one video with someone who has no account (*Share → Create guest link*):
+- **Guest links** share one video, or one playlist, with someone who has no account (*Share → Create
+  guest link* on a video, or *Share* on a playlist's page):
   - The token is 256 random bits. Only a SHA-256 hash is stored, so a leaked `auth.json` reveals no
     working links.
   - Every link must expire (1 day to 1 year). Admins can switch a link off at any time, and that
     takes effect immediately, even mid-video. Guest sessions also expire after 24 hours.
   - An optional PIN (4–8 digits, stored as a PBKDF2 hash) locks for 15 minutes after 5 wrong tries.
     Guessing is also rate-limited per IP address.
-  - A guest sees only that video's title, date and description. No people, tags, comments, file
-    paths, other videos or library API.
+  - A guest sees only that video's (or those videos') title, date and description. No people, tags,
+    comments, file paths, other videos or library API.
+  - A playlist link follows the playlist: adding a video shares it, and removing a video (or deleting
+    the playlist) takes it away immediately. Admins can only share playlists they can see.
   - Downloading is off by default (the button is hidden). A determined guest can still save a video
     they're allowed to stream, so only share what you're comfortable with.
   - `Referrer-Policy: no-referrer` and a strict CSP are sent on every page, so links can't leak to
@@ -218,8 +223,8 @@ accepts a guest session, but only for that guest's one video.
 | GET | `/api/continue` · GET `/api/progress` · PUT `/api/progress/{id}` | continue watching |
 | GET | `/api/facets` | years, tags, people with counts |
 | GET | `/api/memories?date=YYYY-MM-DD` | on this day in earlier years |
-| GET | `/api/playlists[/{id}]` | playlists; one with its videos |
-| POST/PUT/DELETE | `/api/admin/playlists[/{id}]` | create, update (title, description, order), delete (admin) |
+| GET | `/api/playlists[/{id}]` | playlists you can see; one with its videos |
+| POST/PUT/DELETE | `/api/playlists[/{id}]` | create; update (title, description, visibility, order); delete. Owner, or admin for family playlists |
 | — | `/api/admin/users`, `/invites`, `/guest-links` | admin |
 | POST | `/api/rescan` | re-read the library from disk (admin) |
 | POST/GET/PUT/DELETE | `/api/admin/uploads[/{id}[/finish]]` | chunked, resumable uploads (admin) |
