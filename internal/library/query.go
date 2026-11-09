@@ -129,6 +129,38 @@ func (l *Library) Facets() Facets {
 	return Facets{Years: ys, Tags: byCount(tags), People: byCount(people)}
 }
 
+// OnThisDay returns videos filmed on the same day of the year as today (a
+// YYYY-MM-DD date in the viewer's timezone), in earlier years, newest
+// first. With none on the exact day, it widens to a week either side and
+// reports exact=false.
+func (l *Library) OnThisDay(today string) (items []Video, exact bool) {
+	t, err := time.Parse(time.DateOnly, today)
+	if err != nil {
+		return nil, false
+	}
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	var near []Video
+	for _, v := range l.videos { // already newest first
+		d, err := time.Parse(time.DateOnly, v.Date)
+		if err != nil || d.Year() >= t.Year() {
+			continue
+		}
+		// Same calendar day, moved into this year, to compare across years.
+		days := t.Sub(d.AddDate(t.Year()-d.Year(), 0, 0)).Hours() / 24
+		switch {
+		case days == 0:
+			items = append(items, *v)
+		case days >= -7 && days <= 7:
+			near = append(near, *v)
+		}
+	}
+	if len(items) > 0 {
+		return items, true
+	}
+	return near, false
+}
+
 func containsFold(list []string, s string) bool {
 	return slices.ContainsFunc(list, func(x string) bool { return strings.EqualFold(x, s) })
 }

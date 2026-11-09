@@ -38,6 +38,7 @@ library/
       thumb.jpg      poster image (generated if missing; replace it with your own anytime)
       comments.json  comments, likes, view count
       web.mp4        only if the original doesn't play in every browser (see below)
+  playlists.json     curated playlists, by folder name
   .trash/            videos you removed in the app (MiTube never deletes anything)
 ```
 
@@ -59,6 +60,11 @@ library/
 ```
 
 `duration`, `width`, `height`, `videoCodec`, `audioCodec` and `added` are filled in automatically.
+`"downloadable": true` lets family members download the video (see below).
+
+**Chapters**, the YouTube way: lines like `0:00 Arrival` in the description become chapters, as long as
+there are at least two and the first is `0:00`. Any timestamp in a description or comment is a link
+that jumps the video there.
 
 Comments, likes and view counts are saved next to the video as `comments.json`, so they become part
 of the archive. Each entry stores the person's name as well as their ID, so the file still makes
@@ -106,6 +112,20 @@ in the background, one video at a time. Until then, the watch page says it's bei
 Browsers stream `web.mp4`; *Download* always gives the original. `web.mp4` can be deleted any time
 (it's re-created) and doesn't need backing up. Set `MITUBE_TRANSCODE=off` to never make copies.
 
+## Watching together
+
+- **Playlists:** admins use *Save* under any video to add it to a playlist or start a new one; the
+  playlist page reorders and renames. Everyone can browse playlists and *Play all*, which plays on to
+  the next video automatically.
+- **On this day:** the home page shows videos filmed on today's date in earlier years, or within a
+  week either side if there are none on the exact day.
+- **Downloads are off by default.** Admins can always download; family members see *Download* and
+  *Save for offline* only on videos an admin marked *Let family download* (Edit or Upload). The server
+  enforces this for the original file. Guest links have their own download setting.
+- **Save for offline** (in the ⋯ menu) keeps a video in the browser, so it plays, seeking included,
+  with no connection, e.g. on a plane. Saved videos are listed under *Saved offline*. This needs HTTPS
+  (or `localhost`), and signing out removes them from the device.
+
 ## Family & guests
 
 - **Family accounts:** an admin creates an invite link (*Family & sharing → Invite*). It works once
@@ -148,6 +168,9 @@ internal/library/           folder scanning, meta.json, search, uploads, edits, 
 internal/auth/              accounts, sessions, invites, guest links, rate limiting
 internal/social/            comments.json (comments, likes, views) per video folder
 internal/progress/          per-person "continue watching"
+internal/playlists/         playlists.json
+internal/usererr/           errors whose message is meant for people
+internal/atomicfile/        crash-safe file writes
 internal/server/            JSON API, range-request video streaming, embedded UI
 web/src/ui/                 the component library (tokens.css + one .svelte file per component)
 web/src/parts/              feature pieces built from ui/ (comments, uploads, details form, guest links)
@@ -165,14 +188,16 @@ Keep it small and boring. Before adding something, check whether a helper alread
 - **Go:** no third-party dependencies; the standard library plus ffmpeg is enough.
   - One package per concern (`library`, `auth`, `social`, `progress`), and one file per topic inside it.
   - Files on disk are written with `atomicfile`, never by hand.
-  - Errors meant for people are `auth.UserError` / `library.InputError`; handlers report errors with
+  - Errors meant for people are `usererr.Error` / `usererr.NotFound`; handlers report errors with
     `fail()` and answer with `writeJSON()` / `writeErr()` (`server/respond.go`).
+  - The server gets its stores through `server.Deps`.
   - Rate-limited endpoints start with `throttled()`.
 - **Frontend:**
   - `ui/` holds the generic components, styled only with `tokens.css` variables.
   - `parts/` holds feature pieces built from `ui/`; `pages/` only compose the two.
-  - Shared logic lives in `lib/`: `router` (`watchUrl`, `editUrl`, `filterUrl`, `setTitle`), `api`
-    (including `pollVideo`), `store` (`libraryChanged`), `uploads`, `player`.
+  - Shared logic lives in `lib/`: `router` (`watchUrl`, `editUrl`, `playlistUrl`, `filterUrl`, `setTitle`),
+    `api` (including `pollVideo`), `store` (`libraryChanged`), `format` (dates, `timeParts`,
+    `chapters`), `storage` (per-device settings), `uploads`, `player`, `playlists`, `offline`.
   - New pages use `<Page>` for their frame and title. New components get a section on `/styleguide`.
 - **Tests:** security-relevant behaviour (access rules, tokens, PINs) gets a test in
   `server/api_test.go`; file handling and conversions go in `library/library_test.go`.
@@ -192,6 +217,9 @@ accepts a guest session, but only for that guest's one video.
 | PUT | `/api/videos/{id}/like` · POST `/api/videos/{id}/view` | likes, views |
 | GET | `/api/continue` · GET `/api/progress` · PUT `/api/progress/{id}` | continue watching |
 | GET | `/api/facets` | years, tags, people with counts |
+| GET | `/api/memories?date=YYYY-MM-DD` | on this day in earlier years |
+| GET | `/api/playlists[/{id}]` | playlists; one with its videos |
+| POST/PUT/DELETE | `/api/admin/playlists[/{id}]` | create, update (title, description, order), delete (admin) |
 | — | `/api/admin/users`, `/invites`, `/guest-links` | admin |
 | POST | `/api/rescan` | re-read the library from disk (admin) |
 | POST/GET/PUT/DELETE | `/api/admin/uploads[/{id}[/finish]]` | chunked, resumable uploads (admin) |

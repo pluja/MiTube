@@ -7,7 +7,7 @@ import (
 	"net/http"
 
 	"mitube/internal/auth"
-	"mitube/internal/library"
+	"mitube/internal/usererr"
 )
 
 // respond writes v as JSON. API responses are never cached.
@@ -26,19 +26,17 @@ func writeErr(w http.ResponseWriter, code int, msg string) {
 	respond(w, code, map[string]string{"error": msg})
 }
 
-// fail reports err. Messages written for people (auth.UserError,
-// library.InputError) are shown with the given status; a missing video is a
-// 404; anything else is logged and hidden behind a generic 500.
+// fail reports err. Messages written for people (usererr) are shown, with
+// the given status or 404 for missing things; anything else is logged and
+// hidden behind a generic 500.
 func fail(w http.ResponseWriter, code int, err error) {
-	var ue auth.UserError
-	var ie library.InputError
+	var ue usererr.Error
+	var nf usererr.NotFound
 	switch {
 	case errors.As(err, &ue):
 		writeErr(w, code, ue.Error())
-	case errors.As(err, &ie):
-		writeErr(w, code, ie.Error())
-	case errors.Is(err, library.ErrNotFound):
-		writeErr(w, http.StatusNotFound, "Not found.")
+	case errors.As(err, &nf):
+		writeErr(w, http.StatusNotFound, nf.Error())
 	default:
 		log.Printf("server: %v", err)
 		writeErr(w, http.StatusInternalServerError, "Something went wrong.")

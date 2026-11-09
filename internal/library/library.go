@@ -46,14 +46,16 @@ type Meta struct {
 	Date        string   `json:"date"` // YYYY-MM-DD, when it was filmed
 	Tags        []string `json:"tags,omitempty"`
 	People      []string `json:"people,omitempty"`
-	Video       string   `json:"video"` // file name inside the folder
-	Duration    float64  `json:"duration,omitempty"`
-	Width       int      `json:"width,omitempty"`
-	Height      int      `json:"height,omitempty"`
-	VideoCodec  string   `json:"videoCodec,omitempty"`
-	AudioCodec  string   `json:"audioCodec,omitempty"`
-	Web         string   `json:"web,omitempty"`   // browser-friendly copy, if one was made
-	Added       string   `json:"added,omitempty"` // RFC 3339, when it entered the library
+	// Downloadable lets family members download the original (admins always can).
+	Downloadable bool    `json:"downloadable,omitempty"`
+	Video        string  `json:"video"` // file name inside the folder
+	Duration     float64 `json:"duration,omitempty"`
+	Width        int     `json:"width,omitempty"`
+	Height       int     `json:"height,omitempty"`
+	VideoCodec   string  `json:"videoCodec,omitempty"`
+	AudioCodec   string  `json:"audioCodec,omitempty"`
+	Web          string  `json:"web,omitempty"`   // browser-friendly copy, if one was made
+	Added        string  `json:"added,omitempty"` // RFC 3339, when it entered the library
 }
 
 type Video struct {

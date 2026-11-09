@@ -203,3 +203,34 @@ func TestSlug(t *testing.T) {
 		}
 	}
 }
+
+func TestOnThisDay(t *testing.T) {
+	root := t.TempDir()
+	for _, d := range []string{"2023-03-14", "2021-03-14", "2024-03-10", "2026-03-14", "2025-08-01"} {
+		dir := filepath.Join(root, d+"_clip")
+		os.MkdirAll(dir, 0o755)
+		os.WriteFile(filepath.Join(dir, "video.mp4"), []byte("x"), 0o644)
+		os.WriteFile(filepath.Join(dir, MetaFile), []byte(`{"title":"t","date":"`+d+`","video":"video.mp4","duration":1,"videoCodec":"h264"}`), 0o644)
+	}
+	lib, _ := Open(root, Options{})
+	lib.Scan()
+
+	items, exact := lib.OnThisDay("2026-03-14")
+	if !exact || len(items) != 2 || items[0].Date != "2023-03-14" || items[1].Date != "2021-03-14" {
+		t.Errorf("exact day: exact=%v items=%v", exact, dates(items))
+	}
+	items, exact = lib.OnThisDay("2026-03-12") // nothing on the day; within a week: 03-10 and the 03-14s
+	if exact || len(items) != 3 {
+		t.Errorf("near days: exact=%v items=%v", exact, dates(items))
+	}
+	if items, _ := lib.OnThisDay("not a date"); items != nil {
+		t.Error("bad date should return nothing")
+	}
+}
+
+func dates(vs []Video) (out []string) {
+	for _, v := range vs {
+		out = append(out, v.Date)
+	}
+	return out
+}

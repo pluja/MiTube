@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"mitube/internal/atomicfile"
+	"mitube/internal/usererr"
 )
 
 type Role string
@@ -31,17 +32,12 @@ const (
 	pinLockout      = 15 * time.Minute
 )
 
-// UserError carries a message that is safe to show to the person.
-type UserError string
-
-func (e UserError) Error() string { return string(e) }
-
 var (
-	ErrInvalid     = UserError("This link is no longer valid.")
-	ErrLogin       = UserError("Wrong name or password.")
-	ErrPinRequired = UserError("PIN required.")
-	ErrPinWrong    = UserError("Wrong PIN.")
-	ErrPinLocked   = UserError("Too many wrong PINs. Try again in 15 minutes.")
+	ErrInvalid     = usererr.Error("This link is no longer valid.")
+	ErrLogin       = usererr.Error("Wrong name or password.")
+	ErrPinRequired = usererr.Error("PIN required.")
+	ErrPinWrong    = usererr.Error("Wrong PIN.")
+	ErrPinLocked   = usererr.Error("Too many wrong PINs. Try again in 15 minutes.")
 )
 
 type state struct {

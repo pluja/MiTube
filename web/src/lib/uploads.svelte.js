@@ -3,6 +3,7 @@
 // backoff, and the server tells us where to resume.
 import { api, send } from './api.js';
 import { libraryChanged } from './store.svelte.js';
+import { isoDate } from './format.js';
 
 const CHUNK = 8 * 1024 * 1024;
 let seq = 0;
@@ -19,17 +20,12 @@ function titleFrom(name) {
   return base.replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 }
 
-const localDate = (ms) => {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
-
 export function addFiles(files) {
   for (const file of files) {
     uploads.push({
       key: ++seq, file, name: file.name, size: file.size, preview: URL.createObjectURL(file),
       id: null, sent: 0, rate: 0, state: 'queued', error: '', publish: false, video: null,
-      details: { title: titleFrom(file.name), description: '', date: localDate(file.lastModified), tags: [], people: [] },
+      details: { title: titleFrom(file.name), description: '', date: isoDate(new Date(file.lastModified)), tags: [], people: [], downloadable: false },
       dateAuto: true, // use the camera's recorded date if the file has one
     });
   }

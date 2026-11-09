@@ -8,12 +8,13 @@
   import { ago, people, views } from '../lib/format.js';
   import { watchUrl } from '../lib/router.svelte.js';
 
-  let { video, variant = 'grid' } = $props();
+  // href defaults to the video's watch page (playlists pass their own).
+  let { video, variant = 'grid', href } = $props();
   const when = $derived(video ? (video.views ? `${views(video.views)} · ` : '') + ago(video.date) : '');
 </script>
 
 {#if video}
-  <a class="card {variant}" href={watchUrl(video.id)}>
+  <a class="card {variant}" href={href ?? watchUrl(video.id)}>
     <Thumbnail {video} preview={variant !== 'compact'} radius={variant === 'compact' ? 'var(--r-sm)' : 'var(--r-md)'} />
     <div class="info">
       {#if variant === 'grid'}<Avatar name={video.people?.[0] ?? ''} />{/if}

@@ -12,15 +12,16 @@ import (
 	"mitube/internal/library"
 )
 
-// mediaAccess: family members see everything; guests only their video,
-// and only download it if the link allows that.
+// mediaAccess: family members watch everything, but download only what an
+// admin marked downloadable (admins download anything). Guests see only
+// their link's video, and download it only if the link allows that.
 func (s *Server) mediaAccess(r *http.Request, download bool) (library.Video, bool) {
 	v, ok := s.lib.Get(r.PathValue("id"))
 	if !ok {
 		return v, false
 	}
-	if s.currentUser(r) != nil {
-		return v, true
+	if u := s.currentUser(r); u != nil {
+		return v, !download || v.Downloadable || u.IsAdmin()
 	}
 	if c, err := r.Cookie(guestCookie); err == nil {
 		if id, dl := s.auth.GuestVideo(c.Value); id == v.ID && (dl || !download) {

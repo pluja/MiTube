@@ -14,10 +14,12 @@
   import Upload from './pages/Upload.svelte';
   import Edit from './pages/Edit.svelte';
   import UploadTray from './parts/UploadTray.svelte';
+  import Playlist from './pages/Playlist.svelte';
+  import Offline from './pages/Offline.svelte';
   import { session, loadSession } from './lib/session.svelte.js';
   import { route } from './lib/router.svelte.js';
   import { setDock } from './lib/player.svelte.js';
-  import { loadFacets } from './lib/store.svelte.js';
+  import { loadLibraryInfo } from './lib/store.svelte.js';
 
   // Pages that work without an account (they render without the app chrome).
   const publicPage = $derived.by(() => {
@@ -33,6 +35,9 @@
     const p = route.path;
     if (p === '/admin') return { C: Admin };
     if (p === '/upload') return { C: Upload };
+    if (p === '/offline') return { C: Offline };
+    const pl = p.match(/^\/playlist\/([^/]+)$/);
+    if (pl) return { C: Playlist, props: { id: decodeURIComponent(pl[1]) } };
     const e = p.match(/^\/edit\/([^/]+)$/);
     if (e) return { C: Edit, props: { id: decodeURIComponent(e[1]) } };
     if (p === '/') return { C: Home };
@@ -61,7 +66,7 @@
   let dock = $state();
   $effect(() => setDock(dock));
   loadSession();
-  $effect(() => { if (session.user) loadFacets(); });
+  $effect(() => { if (session.user) loadLibraryInfo(); });
 </script>
 
 <svelte:window bind:innerWidth={width} onkeydown={(e) => e.key === 'Escape' && (drawer = false)} />

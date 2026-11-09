@@ -1,9 +1,8 @@
-const KEY = 'mitube.theme';
+import { load, store } from './storage.js';
+
 const system = matchMedia('(prefers-color-scheme: dark)');
 
-function stored() {
-  try { return localStorage.getItem(KEY); } catch { return null; }
-}
+const stored = () => load('theme');
 
 export const theme = $state({ value: stored() ?? (system.matches ? 'dark' : 'light') });
 
@@ -15,7 +14,7 @@ export function applyTheme() {
 
 export function toggleTheme() {
   theme.value = theme.value === 'dark' ? 'light' : 'dark';
-  try { localStorage.setItem(KEY, theme.value); } catch {}
+  store('theme', theme.value);
   applyTheme();
 }
 

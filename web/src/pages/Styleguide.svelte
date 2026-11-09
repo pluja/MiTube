@@ -17,6 +17,7 @@
   import MenuItem from '../ui/MenuItem.svelte';
   import TagInput from '../ui/TagInput.svelte';
   import ProgressBar from '../ui/ProgressBar.svelte';
+  import TimeText from '../ui/TimeText.svelte';
   import { icons } from '../ui/icons.js';
   import { api } from '../lib/api.js';
   import { showToast } from '../lib/toast.svelte.js';
@@ -146,6 +147,11 @@
       <p>Dialogs use the native &lt;dialog&gt; element: focus trap and Esc for free.</p>
       {#snippet actions()}<Button variant="ghost" onclick={() => (dialog = false)}>Cancel</Button><Button variant="filled" onclick={() => (dialog = false)}>OK</Button>{/snippet}
     </Dialog>
+  </section>
+
+  <section>
+    <h2>TimeText</h2>
+    <p><TimeText text="Timestamps like 0:12 or 1:02:03 become links." onseek={(t) => showToast(`Seek to ${t}s`)} /></p>
   </section>
 
   <section>

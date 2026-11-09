@@ -1,34 +1,37 @@
 <script>
   import { untrack } from 'svelte';
-  import Button from '../ui/Button.svelte';
   import Avatar from '../ui/Avatar.svelte';
   import VideoCard from '../ui/VideoCard.svelte';
   import ExpandableText from '../ui/ExpandableText.svelte';
   import EmptyState from '../ui/EmptyState.svelte';
-  import Menu from '../ui/Menu.svelte';
-  import MenuItem from '../ui/MenuItem.svelte';
   import Comments from '../parts/Comments.svelte';
-  import GuestLinkDialog from '../parts/GuestLinkDialog.svelte';
-  import { isAdmin } from '../lib/session.svelte.js';
-  import { copy } from '../lib/clipboard.js';
-  import { editUrl, filterUrl, setTitle } from '../lib/router.svelte.js';
-  import { api, originalSrc, pollVideo } from '../lib/api.js';
-  import ProgressBar from '../ui/ProgressBar.svelte';
-  import { attachPlayer, detachPlayer, player } from '../lib/player.svelte.js';
-  import { ago, fullDate, people, bytes, views } from '../lib/format.js';
-  import { showToast } from '../lib/toast.svelte.js';
+  import VideoActions from '../parts/VideoActions.svelte';
+  import Chapters from '../parts/Chapters.svelte';
+  import PlaylistQueue from '../parts/PlaylistQueue.svelte';
+  import ConversionNotice from '../parts/ConversionNotice.svelte';
+  import { api, pollVideo } from '../lib/api.js';
+  import { filterUrl, query, route, setTitle } from '../lib/router.svelte.js';
+  import { attachPlayer, detachPlayer, player, seekTo } from '../lib/player.svelte.js';
+  import { ago, fullDate, people, bytes, views, likedBy } from '../lib/format.js';
+  import { saved } from '../lib/offline.svelte.js';
 
   let { id } = $props();
   let data = $state(null);
   let error = $state('');
   let slot = $state();
+  const listId = $derived((route.search, query().get('list')));
 
   $effect(() => {
     const want = id;
     data = null; error = '';
     api.video(want)
       .then((r) => { if (want === id) data = r; })
-      .catch((e) => (error = e.message));
+      .catch((e) => {
+        // Offline? Play the copy saved on this device, if there is one.
+        const copy = untrack(() => saved[want]);
+        if (copy) data = { video: copy.video, social: { views: 0, likes: [], liked: false, comments: 0 }, related: [] };
+        else error = e.message;
+      });
   });
 
   // Hand the shared player to this page; give it back to the mini dock on leave.
@@ -58,32 +61,6 @@
   });
 
   $effect(() => { if (data) setTitle(data.video.title); });
-
-  let guestOpen = $state(false);
-
-  // Family link: only works for people with an account.
-  function copyFamilyLink() {
-    copy(location.origin + location.pathname, 'Link copied (family members only)');
-  }
-
-  async function toggleLike() {
-    const s = data.social;
-    const want = !s.liked;
-    // Optimistic: update now, reconcile with the server's answer.
-    data.social = { ...s, liked: want, likes: want ? [...s.likes, 'You'] : s.likes.slice(0, -1) };
-    try {
-      data.social = { ...data.social, ...(await api.like(data.video.id, want)) };
-    } catch (e) {
-      data.social = s;
-      showToast(e.message);
-    }
-  }
-
-  function likedBy(names) {
-    if (!names.length) return 'Be the first to like this';
-    if (names.length <= 3) return 'Liked by ' + names.join(', ');
-    return `Liked by ${names.slice(0, 2).join(', ')} and ${names.length - 2} others`;
-  }
 </script>
 
 {#if error}
@@ -95,15 +72,7 @@
       {#if data}
         {@const v = data.video}
         <div class="details">
-          {#if v.transcode}
-            <div class="converting">
-              <p>
-                {#if v.transcode.state === 'failed'}This video couldn't be converted for this browser. Download it to watch, or try again from Edit.
-                {:else}Preparing a version that plays on every device{v.transcode.state === 'working' ? ` (${Math.floor((v.transcode.progress ?? 0) * 100)}%)` : ''}. If it doesn't play here yet, it will in a few minutes.{/if}
-              </p>
-              {#if v.transcode.state === 'working'}<ProgressBar value={v.transcode.progress ?? 0} />{/if}
-            </div>
-          {/if}
+          {#if v.transcode}<ConversionNotice status={v.transcode} />{/if}
           <h1>{v.title}</h1>
           <div class="row">
             <div class="who">
@@ -115,25 +84,9 @@
                 <div class="sub">{fullDate(v.date)}</div>
               </div>
             </div>
-            <div class="actions">
-              <Button icon={data.social.liked ? 'heart' : 'heart-outline'} onclick={toggleLike}
-              label={data.social.liked ? "Unlike" : "Like"} title={likedBy(data.social.likes)} pressed={data.social.liked}>
-              {data.social.likes.length || 'Like'}
-            </Button>
-            {#if isAdmin()}
-              <Menu>
-                {#snippet trigger({ toggle })}<Button icon="share" onclick={toggle}>Share</Button>{/snippet}
-                <MenuItem icon="link" onclick={copyFamilyLink}>Copy family link</MenuItem>
-                <MenuItem icon="lock" onclick={() => (guestOpen = true)}>Create guest link…</MenuItem>
-              </Menu>
-            {:else}
-              <Button icon="share" onclick={copyFamilyLink}>Share</Button>
-            {/if}
-              {#if isAdmin()}<Button icon="edit" href={editUrl(v.id)}>Edit</Button>{/if}
-            <Button icon="download" href={originalSrc(v.id)} download>Download</Button>
-            </div>
+            <VideoActions video={v} bind:social={data.social} />
           </div>
-          <ExpandableText text={v.description || 'No description yet.'}>
+          <ExpandableText text={v.description || 'No description yet.'} onseek={seekTo}>
             <p class="desc-head">
               {views(data.social.views)} · {ago(v.date)} · {fullDate(v.date)}
               {#each v.tags ?? [] as t}<a class="tag" href={filterUrl('tag', t)}>#{t}</a>{/each}
@@ -142,16 +95,17 @@
           <p class="file">
             {v.width && v.height ? `${v.width}×${v.height} · ` : ''}{bytes(v.size)} · <code>{v.path}/{v.video}</code>
           </p>
+          <Chapters video={v} />
           {#if data.social.likes.length}<p class="liked-by">{likedBy(data.social.likes)}</p>{/if}
           <Comments videoId={v.id} />
         </div>
-        <GuestLinkDialog bind:open={guestOpen} video={v} />
       {:else}
         <div class="sk-title"></div>
       {/if}
     </div>
 
     <aside class="secondary" aria-label="Up next">
+      {#if listId}<PlaylistQueue {listId} currentId={id} />{/if}
       {#if data}
         {#each data.related as r (r.id)}<VideoCard video={r} variant="compact" />{/each}
       {:else}
@@ -184,13 +138,11 @@
   .avatars :global(.avatar + .avatar) { margin-left: -12px; box-shadow: 0 0 0 2px var(--bg); }
   .names { font-size: var(--fs-md); font-weight: var(--fw-bold); }
   .sub { color: var(--text-2); font-size: var(--fs-xs); }
-  .actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 
   .desc-head { font-weight: var(--fw-bold); margin-bottom: var(--sp-1); }
   .tag { color: var(--focus); margin-left: 6px; font-weight: var(--fw-medium); }
   .file { margin-top: var(--sp-3); color: var(--text-2); font-size: var(--fs-xs); overflow-wrap: anywhere; }
   .file code { font-size: inherit; }
-  .converting { display: flex; flex-direction: column; gap: var(--sp-2); margin-top: var(--sp-3); padding: var(--sp-3); border-radius: var(--r-sm); background: var(--surface); color: var(--text-2); font-size: var(--fs-sm); }
   .liked-by { margin-top: var(--sp-2); color: var(--text-2); font-size: var(--fs-xs); }
 
   .secondary { display: flex; flex-direction: column; gap: var(--sp-2); }

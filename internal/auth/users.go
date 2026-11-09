@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"mitube/internal/usererr"
 )
 
 type User struct {
@@ -43,17 +45,17 @@ func (st *Store) userByName(name string) *User {
 func validName(name string) (string, error) {
 	name = strings.Join(strings.Fields(name), " ")
 	if n := utf8.RuneCountInString(name); n < 1 || n > 40 {
-		return "", UserError("Pick a name between 1 and 40 characters.")
+		return "", usererr.Error("Pick a name between 1 and 40 characters.")
 	}
 	return name, nil
 }
 
 func validPassword(p string) error {
 	if utf8.RuneCountInString(p) < 8 {
-		return UserError("Use a password of at least 8 characters.")
+		return usererr.Error("Use a password of at least 8 characters.")
 	}
 	if len(p) > 256 {
-		return UserError("That password is too long.")
+		return usererr.Error("That password is too long.")
 	}
 	return nil
 }
@@ -152,7 +154,7 @@ func (st *Store) addUser(name, password string, role Role) (*User, error) {
 		return nil, err
 	}
 	if st.userByName(name) != nil {
-		return nil, UserError("Someone already uses that name. Try adding an initial.")
+		return nil, usererr.Error("Someone already uses that name. Try adding an initial.")
 	}
 	u := &User{ID: newID("u_"), Name: name, Role: role, PassHash: hashSecret(password), Created: time.Now().UTC()}
 	st.s.Users = append(st.s.Users, u)
@@ -183,10 +185,10 @@ func (st *Store) RemoveUser(id string) error {
 	defer st.mu.Unlock()
 	u := st.userByID(id)
 	if u == nil {
-		return UserError("No such person.")
+		return usererr.Error("No such person.")
 	}
 	if u.Role == Admin && st.adminCount() == 1 {
-		return UserError("You can't remove the last admin.")
+		return usererr.Error("You can't remove the last admin.")
 	}
 	st.s.Users = slices.DeleteFunc(st.s.Users, func(x *User) bool { return x.ID == id })
 	st.signOut(id)

@@ -108,3 +108,9 @@ func (s *Server) continueWatching(w http.ResponseWriter, r *http.Request, u *aut
 	}
 	writeJSON(w, map[string]any{"items": s.cards(items)})
 }
+
+// memories: videos filmed on this day (the viewer's date) in earlier years.
+func (s *Server) memories(w http.ResponseWriter, r *http.Request, _ *auth.User) {
+	items, exact := s.lib.OnThisDay(r.URL.Query().Get("date"))
+	writeJSON(w, map[string]any{"items": s.cards(items), "exact": exact})
+}

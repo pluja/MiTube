@@ -23,9 +23,15 @@
   let el = $state();
   let picker = $state();
 
+  // The fields DetailsForm edits, as a fresh copy.
+  const editable = (v) => ({
+    title: v.title, description: v.description ?? '', date: v.date,
+    tags: [...(v.tags ?? [])], people: [...(v.people ?? [])], downloadable: !!v.downloadable,
+  });
+
   function setVideo(v) {
     video = v;
-    if (!details) details = { title: v.title, description: v.description ?? '', date: v.date, tags: [...(v.tags ?? [])], people: [...(v.people ?? [])] };
+    if (!details) details = editable(v);
   }
 
   // This page has its own player; don't leave the mini-player on top of it.
@@ -41,8 +47,7 @@
   });
 
 
-  const dirty = $derived(video && details && JSON.stringify(details) !== JSON.stringify({
-    title: video.title, description: video.description ?? '', date: video.date, tags: video.tags ?? [], people: video.people ?? [] }));
+  const dirty = $derived(video && details && JSON.stringify(details) !== JSON.stringify(editable(video)));
 
   async function save() {
     saving = true;

@@ -1,17 +1,11 @@
 // "Continue watching" positions. Saved on the server per person (so you can
 // switch devices) and mirrored in localStorage so thumbnails render instantly.
 import { api } from './api.js';
+import { load, store } from './storage.js';
 
-const KEY = 'mitube.progress';
-const cache = $state(read());
+const cache = $state(load('progress', {}));
 const lastSent = {};
-
-function read() {
-  try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; }
-}
-function persist() {
-  try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch {}
-}
+const persist = () => store('progress', cache);
 
 export function getProgress(id) {
   return cache[id] ?? 0;
@@ -41,5 +35,5 @@ export async function syncProgress() {
 
 export function clearProgress() {
   for (const k of Object.keys(cache)) delete cache[k];
-  try { localStorage.removeItem(KEY); } catch {}
+  store('progress', null);
 }

@@ -6,6 +6,7 @@
   import Avatar from '../ui/Avatar.svelte';
   import Button from '../ui/Button.svelte';
   import Icon from '../ui/Icon.svelte';
+  import TimeText from '../ui/TimeText.svelte';
   import CommentComposer from './CommentComposer.svelte';
   import { api } from '../lib/api.js';
   import { session, isAdmin } from '../lib/session.svelte.js';
@@ -54,20 +55,6 @@
       comments = comments.filter((x) => x.id !== c.id && x.parent !== c.id);
     } catch (e) { showToast(e.message); }
   }
-
-  // Split text into plain parts and clickable timestamps like 1:05 or 1:02:03.
-  const stamp = /\b(?:(\d{1,2}):)?([0-5]?\d):([0-5]\d)\b/g;
-  function parts(text) {
-    const out = [];
-    let last = 0;
-    for (const m of text.matchAll(stamp)) {
-      out.push({ text: text.slice(last, m.index) });
-      out.push({ text: m[0], t: (+(m[1] ?? 0)) * 3600 + +m[2] * 60 + +m[3] });
-      last = m.index + m[0].length;
-    }
-    out.push({ text: text.slice(last) });
-    return out;
-  }
 </script>
 
 {#snippet comment(c, reply)}
@@ -79,7 +66,7 @@
           onsubmit={(t) => edit(c, t)} oncancel={() => (editing = null)} />
       {:else}
         <p class="head"><b>{c.author}</b> <span>{relTime(c.created)}{c.edited ? ' (edited)' : ''}</span></p>
-        <p class="text">{#each parts(c.text) as p}{#if p.t != null}<button class="stamp" type="button" onclick={() => seekTo(p.t)}>{p.text}</button>{:else}{p.text}{/if}{/each}</p>
+        <p class="text"><TimeText text={c.text} onseek={seekTo} /></p>
         <div class="actions">
           <Button variant="ghost" size="sm" onclick={() => (replyTo = reply ? c.parent : c.id)}>Reply</Button>
           {#if c.authorId === session.user?.id}
@@ -131,7 +118,6 @@
   .head b { font-weight: var(--fw-medium); }
   .head span { color: var(--text-2); }
   .text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-sm); }
-  .stamp { border: 0; padding: 0; background: none; color: var(--focus); cursor: pointer; font: inherit; }
   .actions { display: flex; gap: var(--sp-1); margin: 2px 0 0 -12px; }
   .replies { margin-left: 56px; display: flex; flex-direction: column; gap: var(--sp-3); }
   .replies:empty { display: none; }

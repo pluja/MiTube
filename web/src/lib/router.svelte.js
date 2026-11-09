@@ -30,7 +30,9 @@ addEventListener('click', (e) => {
   navigate(a.href);
 });
 
-export const watchUrl = (id) => `/watch/${encodeURIComponent(id)}`;
+/** A video, optionally played as part of a playlist. */
+export const watchUrl = (id, list) => `/watch/${encodeURIComponent(id)}${list ? `?list=${encodeURIComponent(list)}` : ''}`;
+export const playlistUrl = (id) => `/playlist/${encodeURIComponent(id)}`;
 export const editUrl = (id) => `/edit/${encodeURIComponent(id)}`;
 /** Home page filtered by year, tag or person, e.g. filterUrl('tag', 'summer'). */
 export const filterUrl = (key, value) => `/?${key}=${encodeURIComponent(value)}`;

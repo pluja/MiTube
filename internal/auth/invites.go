@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 	"time"
+
+	"mitube/internal/usererr"
 )
 
 // Invite is a single-use link. With ResetUserID set it resets that
@@ -35,10 +37,10 @@ func (st *Store) CreateInvite(by *User, role Role, resetUserID string) (string, 
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	if role != Admin && role != Family {
-		return "", InviteInfo{}, UserError("Unknown role.")
+		return "", InviteInfo{}, usererr.Error("Unknown role.")
 	}
 	if resetUserID != "" && st.userByID(resetUserID) == nil {
-		return "", InviteInfo{}, UserError("No such person.")
+		return "", InviteInfo{}, usererr.Error("No such person.")
 	}
 	tok := newToken()
 	now := time.Now().UTC()

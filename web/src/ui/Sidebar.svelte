@@ -6,7 +6,8 @@
   import Avatar from './Avatar.svelte';
   import Button from './Button.svelte';
   import Logo from './Logo.svelte';
-  import { route, filterUrl } from '../lib/router.svelte.js';
+  import { route, filterUrl, playlistUrl } from '../lib/router.svelte.js';
+  import { offlineSupported } from '../lib/offline.svelte.js';
   import { store, rescan } from '../lib/store.svelte.js';
   import { showToast } from '../lib/toast.svelte.js';
   import { isAdmin } from '../lib/session.svelte.js';
@@ -50,6 +51,12 @@
         {@render item(filterUrl('person', p.value), p.value, '', true)}
       {/each}
     {/if}
+    {#if store.playlists.length}
+      <hr /><h4>Playlists</h4>
+      {#each store.playlists as p (p.id)}
+        {@render item(playlistUrl(p.id), p.title, 'playlist')}
+      {/each}
+    {/if}
     {#if store.facets.years.length}
       <hr /><h4>Years</h4>
       {#each store.facets.years as y (y.value)}
@@ -57,6 +64,7 @@
       {/each}
     {/if}
     <hr />
+    {#if offlineSupported}{@render item('/offline', 'Saved offline', 'offline')}{/if}
     {#if isAdmin()}
       {@render item('/admin', 'Family & sharing', 'group')}
     {/if}

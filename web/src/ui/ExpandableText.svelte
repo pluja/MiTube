@@ -1,6 +1,10 @@
-<!-- Clamped text with "…more" / "Show less", like YouTube's description box. -->
+<!--
+  Clamped text with "…more" / "Show less", like YouTube's description box.
+  With onseek, timestamps in the text become links.
+-->
 <script>
-  let { text = '', lines = 3, children } = $props();
+  import TimeText from './TimeText.svelte';
+  let { text = '', lines = 3, onseek, children } = $props();
   let open = $state(false);
   let el = $state();
   let overflowing = $state(false);
@@ -14,7 +18,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="box" class:open class:clickable={overflowing && !open} onclick={() => overflowing && (open = true)}>
   {@render children?.()}
-  <p bind:this={el} class="text" style:--lines={lines}>{text}</p>
+  <p bind:this={el} class="text" style:--lines={lines}><TimeText {text} {onseek} /></p>
   {#if overflowing && !open}
     <button class="more" type="button">…more</button>
   {:else if open}

@@ -1,7 +1,6 @@
 package library
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -10,22 +9,25 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"mitube/internal/usererr"
 )
 
-var ErrNotFound = errors.New("video not found")
-
-// InputError carries a message that is safe to show to the person.
-type InputError string
-
-func (e InputError) Error() string { return string(e) }
+var ErrNotFound = usererr.NotFound("Video not found.")
 
 // Details are the fields people edit.
 type Details struct {
-	Title       string   `json:"title"`
-	Description string   `json:"description"`
-	Date        string   `json:"date"`
-	Tags        []string `json:"tags"`
-	People      []string `json:"people"`
+	Title        string   `json:"title"`
+	Description  string   `json:"description"`
+	Date         string   `json:"date"`
+	Tags         []string `json:"tags"`
+	People       []string `json:"people"`
+	Downloadable bool     `json:"downloadable"`
+}
+
+func (d Details) apply(m *Meta) {
+	m.Title, m.Description, m.Date, m.Tags, m.People, m.Downloadable =
+		d.Title, d.Description, d.Date, d.Tags, d.People, d.Downloadable
 }
 
 // Clean trims and validates details; empty title/date are allowed here
@@ -36,13 +38,13 @@ func (d *Details) Clean() error {
 	d.Date = strings.TrimSpace(d.Date)
 	switch {
 	case utf8.RuneCountInString(d.Title) > 200:
-		return InputError("Keep the title under 200 characters.")
+		return usererr.Error("Keep the title under 200 characters.")
 	case utf8.RuneCountInString(d.Description) > 10000:
-		return InputError("The description is too long.")
+		return usererr.Error("The description is too long.")
 	}
 	if d.Date != "" {
 		if _, err := time.Parse(time.DateOnly, d.Date); err != nil {
-			return InputError("Use a date like 2026-07-14.")
+			return usererr.Error("Use a date like 2026-07-14.")
 		}
 	}
 	var err error
@@ -64,12 +66,12 @@ func cleanList(in []string, what string) ([]string, error) {
 			continue
 		}
 		if utf8.RuneCountInString(s) > 40 {
-			return nil, InputError(fmt.Sprintf("Keep each %s under 40 characters.", what))
+			return nil, usererr.Error(fmt.Sprintf("Keep each %s under 40 characters.", what))
 		}
 		out = append(out, s)
 	}
 	if len(out) > 30 {
-		return nil, InputError(fmt.Sprintf("That's a lot of %ss. Keep it to 30.", what))
+		return nil, usererr.Error(fmt.Sprintf("That's a lot of %ss. Keep it to 30.", what))
 	}
 	return out, nil
 }
@@ -133,13 +135,13 @@ func (l *Library) SetDetails(id string, d Details) (Video, error) {
 		return Video{}, err
 	}
 	if d.Title == "" {
-		return Video{}, InputError("Give the video a title.")
+		return Video{}, usererr.Error("Give the video a title.")
 	}
 	if d.Date == "" {
-		return Video{}, InputError("Pick the date it was filmed.")
+		return Video{}, usererr.Error("Pick the date it was filmed.")
 	}
 	return l.UpdateMeta(id, func(m *Meta) error {
-		m.Title, m.Description, m.Date, m.Tags, m.People = d.Title, d.Description, d.Date, d.Tags, d.People
+		d.apply(m)
 		return nil
 	})
 }
@@ -201,7 +203,7 @@ func (l *Library) ThumbFromImage(id string, r io.Reader) (Video, error) {
 		return Video{}, err
 	}
 	if err := imageToThumb(tmp.Name(), v.ThumbFile()); err != nil {
-		return Video{}, InputError("That file doesn't look like a picture.")
+		return Video{}, usererr.Error("That file doesn't look like a picture.")
 	}
 	return l.refreshed(id)
 }

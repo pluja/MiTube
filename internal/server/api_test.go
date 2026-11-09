@@ -15,6 +15,7 @@ import (
 
 	"mitube/internal/auth"
 	"mitube/internal/library"
+	"mitube/internal/playlists"
 	"mitube/internal/progress"
 )
 
@@ -66,7 +67,8 @@ func setupServer(t *testing.T) (*httptest.Server, *auth.Store) {
 	}
 	prog, _ := progress.Open(data)
 	web := fstest.MapFS{"index.html": {Data: []byte("<html>")}}
-	srv := httptest.NewServer(New(lib, st, prog, web, Options{}))
+	pls, _ := playlists.Open(root)
+	srv := httptest.NewServer(New(Deps{Library: lib, Auth: st, Progress: prog, Playlists: pls, Web: web}, Options{}))
 	t.Cleanup(srv.Close)
 	return srv, st
 }
@@ -272,5 +274,66 @@ func TestConsoleRecovery(t *testing.T) {
 	// The old session was signed out by the reset.
 	if code, _ := admin.do("GET", "/api/videos", nil); code != 401 {
 		t.Fatalf("old session still valid: %d", code)
+	}
+}
+
+// adminAndFamily signs in an admin and a family member.
+func adminAndFamily(t *testing.T) (admin, fam *client) {
+	t.Helper()
+	srv, st := setupServer(t)
+	admin = newClient(t, srv.URL)
+	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Niri", "password": "correct horse"})
+	_, inv := admin.do("POST", "/api/admin/invites", map[string]any{"role": "family"})
+	fam = newClient(t, srv.URL)
+	if code, _ := fam.do("POST", "/api/auth/join", map[string]string{"token": inv["token"].(string), "name": "Leo", "password": "dinosaurs"}); code != 200 {
+		t.Fatalf("join: %d", code)
+	}
+	return admin, fam
+}
+
+func TestDownloadIsAdminChoice(t *testing.T) {
+	admin, fam := adminAndFamily(t)
+	const original = "/media/2026-01-01_shared/original"
+	if code, _ := fam.do("GET", original, nil); code != 404 {
+		t.Fatalf("family download by default: %d, want 404", code)
+	}
+	if code, _ := admin.do("GET", original, nil); code != 200 {
+		t.Fatalf("admin download: %d", code)
+	}
+	admin.do("PATCH", "/api/admin/videos/2026-01-01_shared", map[string]any{"title": "Shared", "date": "2026-01-01", "downloadable": true})
+	if code, _ := fam.do("GET", original, nil); code != 200 {
+		t.Fatalf("family download after admin allowed it: %d", code)
+	}
+	if code, _ := fam.do("GET", "/media/2026-01-02_private/original", nil); code != 404 {
+		t.Fatalf("other video still not downloadable: %d", code)
+	}
+}
+
+func TestPlaylists(t *testing.T) {
+	admin, fam := adminAndFamily(t)
+	if code, _ := fam.do("POST", "/api/admin/playlists", map[string]any{"title": "Nope"}); code != 403 {
+		t.Fatalf("family create playlist: %d", code)
+	}
+	code, p := admin.do("POST", "/api/admin/playlists", map[string]any{"title": "Winter 2026"})
+	if code != 200 {
+		t.Fatalf("create: %d %v", code, p)
+	}
+	id := p["id"].(string)
+	admin.do("PUT", "/api/admin/playlists/"+id, map[string]any{"title": "Winter 2026",
+		"videos": []string{"2026-01-02_private", "gone-video", "2026-01-01_shared", "2026-01-02_private"}})
+
+	code, res := fam.do("GET", "/api/playlists/"+id, nil)
+	if code != 200 {
+		t.Fatalf("family read: %d", code)
+	}
+	items := res["items"].([]any)
+	if len(items) != 2 || items[0].(map[string]any)["id"] != "2026-01-02_private" {
+		t.Fatalf("items should keep order, drop duplicates and missing videos: %v", items)
+	}
+	if code, _ := admin.do("DELETE", "/api/admin/playlists/"+id, nil); code != 204 {
+		t.Fatalf("delete: %d", code)
+	}
+	if code, _ := fam.do("GET", "/api/playlists/"+id, nil); code != 404 {
+		t.Fatalf("deleted playlist: %d", code)
 	}
 }

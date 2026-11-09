@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"mitube/internal/usererr"
 )
 
 type GuestLink struct {
@@ -63,15 +65,15 @@ type NewGuestLink struct {
 func (st *Store) CreateGuestLink(by *User, n NewGuestLink) (string, GuestLinkInfo, error) {
 	label := strings.TrimSpace(n.Label)
 	if utf8.RuneCountInString(label) > 80 {
-		return "", GuestLinkInfo{}, UserError("Keep the label under 80 characters.")
+		return "", GuestLinkInfo{}, usererr.Error("Keep the label under 80 characters.")
 	}
 	if n.TTL < time.Hour || n.TTL > MaxGuestTTL {
-		return "", GuestLinkInfo{}, UserError("Links must expire within a year.")
+		return "", GuestLinkInfo{}, usererr.Error("Links must expire within a year.")
 	}
 	var pinHash string
 	if n.Pin != "" {
 		if len(n.Pin) < 4 || len(n.Pin) > 8 || strings.Trim(n.Pin, "0123456789") != "" {
-			return "", GuestLinkInfo{}, UserError("The PIN must be 4 to 8 digits.")
+			return "", GuestLinkInfo{}, usererr.Error("The PIN must be 4 to 8 digits.")
 		}
 		pinHash = hashSecret(n.Pin)
 	}
@@ -106,7 +108,7 @@ func (st *Store) RevokeGuestLink(id string) error {
 			return st.save()
 		}
 	}
-	return UserError("No such link.")
+	return usererr.Error("No such link.")
 }
 
 func (st *Store) guestByToken(tok string) *GuestLink {

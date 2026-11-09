@@ -49,6 +49,11 @@
     setProgress(v.id, el.currentTime, el.duration, sync);
   }
 
+  function ended() {
+    save();
+    if (player.next && !mini) navigate(player.next); // playlists play on
+  }
+
   const toggle = () => (el.paused ? el.play() : el.pause());
   const seek = (d) => (el.currentTime = Math.max(0, Math.min(el.duration || 0, el.currentTime + d)));
 
@@ -91,7 +96,7 @@
         onloadedmetadata={loaded}
         ontimeupdate={timeupdate}
         onpause={() => save()}
-        onended={() => save()}
+        onended={ended}
       ></video>
       {#if mini}
         <button class="expand-area" type="button" aria-label="Expand player" onclick={() => navigate(watchUrl(v.id))}></button>

@@ -4,6 +4,10 @@
   import VideoCard from '../ui/VideoCard.svelte';
   import EmptyState from '../ui/EmptyState.svelte';
   import Avatar from '../ui/Avatar.svelte';
+  import VideoRow from '../parts/VideoRow.svelte';
+  import Button from '../ui/Button.svelte';
+  import { session } from '../lib/session.svelte.js';
+  import { isoDate } from '../lib/format.js';
   import { api } from '../lib/api.js';
   import { route, query, setTitle, filterUrl } from '../lib/router.svelte.js';
   import { store } from '../lib/store.svelte.js';
@@ -22,10 +26,12 @@
   let sentinel = $state();
   let req = 0;
   let resume = $state([]);
+  let memories = $state({ items: [], exact: false });
 
   $effect(() => {
     store.version;
     api.continueWatching().then((r) => (resume = r.items)).catch(() => {});
+    api.memories(isoDate()).then((r) => (memories = r)).catch(() => {});
   });
 
   async function load(reset) {
@@ -87,7 +93,14 @@
   {/if}
 
   {#if error}
-    <EmptyState icon="refresh" title="Couldn't load videos">{error}</EmptyState>
+    {#if session.offline || !navigator.onLine}
+      <EmptyState icon="cloud-off" title="You're offline">
+        <p style="margin-bottom: 16px">Videos saved on this device still play.</p>
+        <Button href="/offline" variant="filled">Saved offline</Button>
+      </EmptyState>
+    {:else}
+      <EmptyState icon="refresh" title="Couldn't load videos">{error}</EmptyState>
+    {/if}
   {:else if !loading && items.length === 0}
     {#if none}
       <EmptyState title="Your library is empty">
@@ -102,11 +115,9 @@
       <EmptyState icon="search" title="Nothing here yet" />
     {/if}
   {:else}
-    {#if none && resume.length}
-      <section class="resume" aria-label="Continue watching">
-        <h2>Continue watching</h2>
-        <div class="row">{#each resume as v (v.id)}<VideoCard video={v} />{/each}</div>
-      </section>
+    {#if none}
+      <VideoRow title={memories.exact ? 'On this day' : 'This week, years ago'} items={memories.items} />
+      <VideoRow title="Continue watching" items={resume} />
     {/if}
     <div class="grid">
       {#each items as v (v.id)}<VideoCard video={v} />{/each}
@@ -123,13 +134,6 @@
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   }
   @media (max-width: 655px) { .grid { margin: 0 calc(var(--gutter) * -1); } .grid :global(.thumb) { border-radius: 0; } .grid :global(.info) { padding: 0 var(--gutter); } }
-  .resume { margin-bottom: var(--sp-6); padding-bottom: var(--sp-5); border-bottom: 1px solid var(--border); }
-  .resume h2 { font-size: var(--fs-lg); margin-bottom: var(--sp-4); }
-  .resume .row {
-    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(260px, calc((100% - 3 * var(--sp-4)) / 4));
-    gap: var(--sp-4); overflow-x: auto; scrollbar-width: thin; padding-bottom: var(--sp-2);
-  }
-  @media (max-width: 655px) { .resume .row { grid-auto-columns: 75%; } .resume :global(.thumb) { border-radius: var(--r-md) !important; } }
   .person { display: flex; align-items: center; gap: var(--sp-4); margin: var(--sp-4) 0 var(--sp-6); }
   .person h1 { font-size: var(--fs-2xl); }
   .person p { color: var(--text-2); }

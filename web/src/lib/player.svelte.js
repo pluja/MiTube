@@ -4,7 +4,8 @@
 import { mount } from 'svelte';
 import Player from '../ui/Player.svelte';
 
-export const player = $state({ video: null, mode: 'full', paused: true, time: 0, views: null });
+// next: URL to go to when the video ends (set by a playlist).
+export const player = $state({ video: null, mode: 'full', paused: true, time: 0, views: null, next: null });
 
 let host, dock, videoEl;
 let attached = false;

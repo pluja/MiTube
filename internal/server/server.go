@@ -13,6 +13,7 @@ import (
 
 	"mitube/internal/auth"
 	"mitube/internal/library"
+	"mitube/internal/playlists"
 	"mitube/internal/progress"
 	"mitube/internal/social"
 )
@@ -28,14 +29,24 @@ type Options struct {
 	TrustProxy bool
 }
 
+// Deps are the stores the server works with.
+type Deps struct {
+	Library   *library.Library
+	Auth      *auth.Store
+	Progress  *progress.Store
+	Playlists *playlists.Store
+	Web       fs.FS // the built frontend
+}
+
 type Server struct {
-	lib      *library.Library
-	auth     *auth.Store
-	social   *social.Store
-	progress *progress.Store
-	web      fs.FS
-	mux      *http.ServeMux
-	opt      Options
+	lib       *library.Library
+	auth      *auth.Store
+	social    *social.Store
+	progress  *progress.Store
+	playlists *playlists.Store
+	web       fs.FS
+	mux       *http.ServeMux
+	opt       Options
 
 	loginLimit *auth.Limiter // wrong passwords
 	tokenLimit *auth.Limiter // wrong invite/guest tokens and PINs
@@ -44,10 +55,10 @@ type Server struct {
 	views   map[string]time.Time // recent viewer+video, to count a view once
 }
 
-func New(lib *library.Library, st *auth.Store, prog *progress.Store, web fs.FS, opt Options) *Server {
+func New(d Deps, opt Options) *Server {
 	s := &Server{
-		lib: lib, auth: st, social: social.NewStore(), progress: prog, web: web,
-		mux: http.NewServeMux(), opt: opt,
+		lib: d.Library, auth: d.Auth, social: social.NewStore(), progress: d.Progress, playlists: d.Playlists,
+		web: d.Web, mux: http.NewServeMux(), opt: opt,
 		loginLimit: auth.NewLimiter(10, 15*time.Minute),
 		tokenLimit: auth.NewLimiter(20, 15*time.Minute),
 		views:      map[string]time.Time{},
@@ -72,6 +83,9 @@ func New(lib *library.Library, st *auth.Store, prog *progress.Store, web fs.FS, 
 	m.HandleFunc("GET /api/continue", s.user(s.continueWatching))
 	m.HandleFunc("GET /api/progress", s.user(s.getProgress))
 	m.HandleFunc("PUT /api/progress/{id}", s.user(s.putProgress))
+	m.HandleFunc("GET /api/memories", s.user(s.memories))
+	m.HandleFunc("GET /api/playlists", s.user(s.listPlaylists))
+	m.HandleFunc("GET /api/playlists/{id}", s.user(s.getPlaylist))
 
 	// Social (family)
 	m.HandleFunc("GET /api/videos/{id}/comments", s.user(s.listComments))
@@ -103,6 +117,9 @@ func New(lib *library.Library, st *auth.Store, prog *progress.Store, web fs.FS, 
 	m.HandleFunc("POST /api/admin/videos/{id}/thumbnail", s.admin(s.thumbFromFrame))
 	m.HandleFunc("PUT /api/admin/videos/{id}/thumbnail", s.admin(s.thumbFromImage))
 	m.HandleFunc("POST /api/admin/videos/{id}/web-copy", s.admin(s.retryWebCopy))
+	m.HandleFunc("POST /api/admin/playlists", s.admin(s.createPlaylist))
+	m.HandleFunc("PUT /api/admin/playlists/{id}", s.admin(s.updatePlaylist))
+	m.HandleFunc("DELETE /api/admin/playlists/{id}", s.admin(s.deletePlaylist))
 
 	// Media: family, or a guest whose link covers this video
 	m.HandleFunc("GET /media/{id}/video", s.videoFile)

@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"mitube/internal/atomicfile"
+	"mitube/internal/usererr"
 )
 
 // Uploads arrive in chunks so they survive flaky Wi-Fi and proxy body-size
@@ -44,10 +45,10 @@ func (l *Library) uploadPaths(id string) (part, state string, err error) {
 func (l *Library) StartUpload(name string, size int64) (Upload, error) {
 	name = filepath.Base(strings.ReplaceAll(name, "\\", "/"))
 	if !videoExts[strings.ToLower(filepath.Ext(name))] {
-		return Upload{}, InputError("That doesn't look like a video file.")
+		return Upload{}, usererr.Error("That doesn't look like a video file.")
 	}
 	if size <= 0 {
-		return Upload{}, InputError("The file is empty.")
+		return Upload{}, usererr.Error("The file is empty.")
 	}
 	if err := os.MkdirAll(l.uploadDir(), 0o755); err != nil {
 		return Upload{}, err
@@ -107,7 +108,7 @@ func (l *Library) UploadChunk(id string, offset int64, r io.Reader) (Upload, err
 	u.Offset += n
 	if u.Offset > u.Size {
 		os.Truncate(part, u.Size)
-		return u, InputError("The upload is bigger than announced.")
+		return u, usererr.Error("The upload is bigger than announced.")
 	}
 	if err == nil {
 		err = cerr
@@ -135,12 +136,12 @@ func (l *Library) FinishUpload(id string, d Details, dateAuto bool) (Video, erro
 		return Video{}, err
 	}
 	if u.Offset != u.Size {
-		return Video{}, InputError("The upload isn't complete yet.")
+		return Video{}, usererr.Error("The upload isn't complete yet.")
 	}
 	part, state, _ := l.uploadPaths(id)
 	p, err := probe(part)
 	if err != nil {
-		return Video{}, InputError("This file couldn't be read as a video.")
+		return Video{}, usererr.Error("This file couldn't be read as a video.")
 	}
 	if dateAuto && !p.Created.IsZero() && p.Created.Year() > 1990 {
 		d.Date = p.Created.Local().Format(time.DateOnly)
@@ -170,9 +171,9 @@ func (l *Library) FinishUpload(id string, d Details, dateAuto bool) (Video, erro
 		return Video{}, err
 	}
 	os.Remove(state)
-	m := Meta{Title: d.Title, Description: d.Description, Date: d.Date, Tags: d.Tags, People: d.People,
-		Video: file, Duration: p.Duration, Width: p.Width, Height: p.Height,
+	m := Meta{Video: file, Duration: p.Duration, Width: p.Width, Height: p.Height,
 		VideoCodec: p.VideoCodec, AudioCodec: p.AudioCodec, Added: time.Now().UTC().Format(time.RFC3339)}
+	d.apply(&m)
 	if err := writeMeta(dir, &m); err != nil {
 		return Video{}, err
 	}
