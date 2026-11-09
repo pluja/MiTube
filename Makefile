@@ -15,9 +15,11 @@ run: build          ## Build and serve $(LIBRARY) on :8080
 test:               ## Go tests (incl. guest-link security tests)
 	go test ./...
 
+# Ctrl-C stops both. Go code isn't hot-reloaded: restart `make dev` after
+# backend changes (the UI reloads by itself).
 dev:                ## Go API on :8080 + Vite hot reload on :5173
 	@test -f web/dist/index.html || $(MAKE) web
-	go run . -library $(LIBRARY) & cd web && npm run dev
+	@trap 'kill 0' INT TERM EXIT; go run . -library $(LIBRARY) & (cd web && npm run dev)
 
 sample:             ## Generate a fake library of test clips
 	scripts/make-sample-library.sh $(LIBRARY)
