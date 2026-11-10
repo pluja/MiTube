@@ -29,12 +29,18 @@ func (s *Server) listVideos(w http.ResponseWriter, r *http.Request, _ *auth.User
 	if limit <= 0 || limit > 200 {
 		limit = 60
 	}
-	items, total := s.lib.List(library.Query{
+	lq := libraryQuery(r)
+	lq.Offset, lq.Limit = offset, limit
+	items, total := s.lib.List(lq)
+	writeJSON(w, map[string]any{"items": s.cards(items), "total": total})
+}
+
+func libraryQuery(r *http.Request) library.Query {
+	q := r.URL.Query()
+	return library.Query{
 		Q: q.Get("q"), Tag: q.Get("tag"), Person: q.Get("person"), Year: q.Get("year"), Source: q.Get("source"),
 		Place: q.Get("place"), Camera: q.Get("camera"), From: q.Get("from"), To: q.Get("to"), Oldest: q.Get("order") == "oldest",
-		Offset: offset, Limit: limit,
-	})
-	writeJSON(w, map[string]any{"items": s.cards(items), "total": total})
+	}
 }
 
 type socialSummary struct {
@@ -80,7 +86,7 @@ func (s *Server) getEvent(w http.ResponseWriter, r *http.Request, _ *auth.User) 
 }
 
 func (s *Server) facets(w http.ResponseWriter, r *http.Request, _ *auth.User) {
-	writeJSON(w, s.lib.Facets())
+	writeJSON(w, s.lib.Facets(libraryQuery(r)))
 }
 
 func (s *Server) rescan(w http.ResponseWriter, r *http.Request, _ *auth.User) {

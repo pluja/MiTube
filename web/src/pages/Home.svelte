@@ -6,16 +6,8 @@
   import VideoGrid from '../parts/VideoGrid.svelte';
   import { isoDate } from '../lib/format.js';
   import { api } from '../lib/api.js';
-  import { route, query, setTitle, filterUrl } from '../lib/router.svelte.js';
+  import { setTitle, filterUrl } from '../lib/router.svelte.js';
   import { store } from '../lib/store.svelte.js';
-
-  const KEYS = ['year', 'tag', 'source', 'place', 'camera'];
-  const filters = $derived.by(() => {
-    route.search;
-    const q = query();
-    return Object.fromEntries(KEYS.map((k) => [k, q.get(k)]));
-  });
-  const none = $derived(KEYS.every((k) => !filters[k]));
 
   let resume = $state([]);
   let memories = $state({ items: [], exact: false, occasion: { items: [] } });
@@ -36,32 +28,23 @@
 
 <div class="home">
   <ChipBar>
-    <Chip href="/" selected={none}>All</Chip>
-    {#if filters.place || filters.camera}<Chip href="/" selected>{filters.place ?? filters.camera} ×</Chip>{/if}
-    {#each chips as c (c.key + c.value)}
-      <Chip href={filterUrl(c.key, c.value)} selected={filters[c.key] === c.value}>{c.label}</Chip>
-    {/each}
+    <Chip href="/" selected>All</Chip>
+    {#each chips as c (c.key + c.value)}<Chip href={filterUrl(c.key, c.value)}>{c.label}</Chip>{/each}
   </ChipBar>
 
-  <VideoGrid {filters}>
-    {#if none}
-      <VideoRow title="{memories.occasion.name} through the years" items={memories.occasion.items} />
-      <VideoRow title={memories.exact ? 'On this day' : 'This week, years ago'} items={memories.items} />
-      <VideoRow title="Continue watching" items={resume} />
-    {/if}
+  <VideoGrid>
+    <VideoRow title="{memories.occasion.name} through the years" items={memories.occasion.items} />
+    <VideoRow title={memories.exact ? 'On this day' : 'This week, years ago'} items={memories.items} />
+    <VideoRow title="Continue watching" items={resume} />
     {#snippet empty()}
-      {#if none}
-        <EmptyState title="Your library is empty">
-          <p>Put each video in its own folder inside the library, then press <b>Rescan library</b>:</p>
+      <EmptyState title="Your library is empty">
+        <p>Put each video in its own folder inside the library, then press <b>Rescan library</b> in the Inbox:</p>
           <pre>library/
   2026/
     2026-07-14_beach-day/
       video.mp4
       meta.json   (optional: created for you)</pre>
-        </EmptyState>
-      {:else}
-        <EmptyState icon="search" title="Nothing here yet" />
-      {/if}
+      </EmptyState>
     {/snippet}
   </VideoGrid>
 </div>

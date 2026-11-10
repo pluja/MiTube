@@ -11,10 +11,13 @@
 
   function submit(e) {
     e.preventDefault();
+    // A new search keeps the filters already chosen; an empty one lists them all.
+    const params = route.path === '/results' ? query() : new URLSearchParams();
     const q = value.trim();
-    if (!q) return;
+    if (q) params.set('q', q);
+    else params.delete('q');
     input.blur();
-    navigate(`/results?q=${encodeURIComponent(q)}`);
+    navigate(`/results?${params}`);
     onsubmit?.();
   }
 

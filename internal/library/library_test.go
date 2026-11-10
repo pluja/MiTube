@@ -371,7 +371,7 @@ func TestSources(t *testing.T) {
 	if _, n := lib.Inbox(true, 0, 10); n != 1 {
 		t.Errorf("hidden: %d", n)
 	}
-	if f := lib.Facets(); len(f.Sources) != 1 || f.Sources[0].Count != 1 {
+	if f := lib.Facets(Query{}); len(f.Sources) != 1 || f.Sources[0].Count != 1 {
 		t.Errorf("source facet: %+v", f.Sources)
 	}
 	lib.Decide(trip.ID, "")
@@ -528,6 +528,28 @@ func TestSearchByOccasion(t *testing.T) {
 	}
 	if name, _ := lib.Occasion("2004-03-03"); name != "" {
 		t.Errorf("no occasion on 3 March, got %q", name)
+	}
+}
+
+func TestFacetsIgnoreTheirOwnFilter(t *testing.T) {
+	root := t.TempDir()
+	for name, meta := range map[string]string{
+		"2020-07-01_beach": `"place":"Sitges, Spain","people":["Maya"]`,
+		"2021-07-01_beach": `"place":"Sitges, Spain","people":["Leo"]`,
+		"2021-12-24_eve":   `"place":"Funchal, Portugal","people":["Maya"]`,
+	} {
+		dir := filepath.Join(root, name)
+		os.MkdirAll(dir, 0o755)
+		os.WriteFile(filepath.Join(dir, "video.mp4"), []byte("x"), 0o644)
+		os.WriteFile(filepath.Join(dir, MetaFile), []byte(`{"title":"t","date":"`+name[:10]+`",`+meta+`,"video":"video.mp4","duration":1,"videoCodec":"h264","probed":99}`), 0o644)
+	}
+	lib := openLib(t, root, Options{})
+	lib.Scan()
+	f := lib.Facets(Query{Place: "Sitges, Spain", Person: "Maya"})
+	// Places for Maya; people in Sitges; years of Maya in Sitges.
+	if fmt.Sprint(f.Places) != "[{Funchal, Portugal 1} {Sitges, Spain 1}]" || fmt.Sprint(f.People) != "[{Leo 1} {Maya 1}]" ||
+		fmt.Sprint(f.Years) != "[{2020 1}]" {
+		t.Errorf("places %v, people %v, years %v", f.Places, f.People, f.Years)
 	}
 }
 

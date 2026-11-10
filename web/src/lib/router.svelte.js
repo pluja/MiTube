@@ -34,7 +34,7 @@ export const playlistUrl = (id) => `/playlist/${encodeURIComponent(id)}`;
 export const personUrl = (name) => `/person/${encodeURIComponent(name)}`;
 export const editUrl = (id) => `/edit/${encodeURIComponent(id)}`;
 export const eventUrl = (id) => `/event/${encodeURIComponent(id)}`;
-export const filterUrl = (key, value) => `/?${key}=${encodeURIComponent(value)}`;
+export const filterUrl = (key, value) => `/results?${key}=${encodeURIComponent(value)}`;
 
 export function setTitle(title) {
   document.title = title ? `${title} - MiTube` : 'MiTube';

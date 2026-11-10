@@ -1,32 +1,71 @@
 <script>
-  import VideoCard from '../ui/VideoCard.svelte';
+  import Chip from '../ui/Chip.svelte';
+  import ChipBar from '../ui/ChipBar.svelte';
+  import ChipSelect from '../ui/ChipSelect.svelte';
   import EmptyState from '../ui/EmptyState.svelte';
+  import VideoGrid from '../parts/VideoGrid.svelte';
   import { api } from '../lib/api.js';
-  import { route, query, setTitle } from '../lib/router.svelte.js';
+  import { route, query, navigate, setTitle } from '../lib/router.svelte.js';
+  import { store } from '../lib/store.svelte.js';
 
-  const q = $derived((route.search, query().get('q') ?? ''));
-  let res = $state(null);
+  const FILTERS = [
+    { key: 'year', facet: 'years', label: 'Year', any: 'Any year' },
+    { key: 'person', facet: 'people', label: 'People', any: 'Anyone' },
+    { key: 'place', facet: 'places', label: 'Place', any: 'Anywhere' },
+    { key: 'camera', facet: 'cameras', label: 'Camera', any: 'Any camera' },
+    { key: 'tag', facet: 'tags', label: 'Tag', any: 'Any tag' },
+    { key: 'source', facet: 'sources', label: 'Source', any: 'Any source' },
+  ];
+
+  const params = $derived((route.search, Object.fromEntries(query())));
+  const q = $derived(params.q ?? '');
+  const filtered = $derived(Object.keys(params).some((k) => k !== 'q'));
+  let total = $state(0);
+  let facets = $state({});
 
   $effect(() => {
-    const want = q;
-    res = null;
-    setTitle(want);
-    api.videos({ q: want, limit: 100 }).then((r) => { if (want === q) res = r; });
+    const want = params;
+    store.version;
+    setTitle(q || 'Browse');
+    api.facets(want).then((f) => { if (want === params) facets = f; }).catch(() => {});
   });
+
+  function set(changes) {
+    const p = query();
+    for (const [k, v] of Object.entries(changes)) v ? p.set(k, v) : p.delete(k);
+    navigate(`/results?${p}`);
+  }
+
+  const decade = (from, to) => from?.match(/^(\d{3})0-01-01$/) && to === `${from.slice(0, 3)}9-12-31` ? `${from.slice(0, 4)}s` : '';
+  const range = $derived(decade(params.from, params.to) || [params.from, params.to].filter(Boolean).join(' – '));
+  const clear = $derived(q ? `/results?q=${encodeURIComponent(q)}` : '/results');
 </script>
 
 <div class="results">
-  {#if !res}
-    {#each { length: 4 } as _}<VideoCard variant="row" />{/each}
-  {:else if res.items.length === 0}
-    <EmptyState icon="search" title="No results for “{q}”">Try a name, a place, or a tag.</EmptyState>
-  {:else}
-    <p class="count">{res.total} {res.total === 1 ? 'result' : 'results'}</p>
-    {#each res.items as v (v.id)}<VideoCard video={v} variant="row" />{/each}
-  {/if}
+  <ChipBar>
+    {#if range}<Chip selected onclick={() => set({ from: '', to: '' })}>{range} ×</Chip>{/if}
+    {#each FILTERS as f (f.key)}
+      {@const options = facets[f.facet] ?? []}
+      {#if params[f.key] || options.length > 1}
+        <ChipSelect label={f.label} any={f.any} value={params[f.key] ?? ''} {options} onchange={(v) => set({ [f.key]: v })} />
+      {/if}
+    {/each}
+    <ChipSelect label={q ? 'Best match' : 'Newest first'} any={q ? 'Best match' : 'Newest first'} value={params.order ?? ''}
+      options={[{ value: 'oldest', label: 'Oldest first' }]} onchange={(v) => set({ order: v })} />
+    {#if filtered}<Chip href={clear}>Clear filters</Chip>{/if}
+  </ChipBar>
+
+  <VideoGrid filters={params} variant="row" bind:total>
+    <p class="count">{total} {total === 1 ? 'video' : 'videos'}</p>
+    {#snippet empty()}
+      <EmptyState icon="search" title={q ? `No results for “${q}”` : 'No videos match'}>
+        {#if filtered}Try fewer filters.{:else}Try a name, a place, or a tag.{/if}
+      </EmptyState>
+    {/snippet}
+  </VideoGrid>
 </div>
 
 <style>
-  .results { display: flex; flex-direction: column; gap: var(--sp-4); max-width: 1096px; margin: 0 auto; padding: var(--sp-4) var(--gutter); }
-  .count { color: var(--text-2); }
+  .results { max-width: 1096px; margin: 0 auto; padding: 0 var(--gutter) var(--sp-6); }
+  .count { margin-bottom: var(--sp-4); color: var(--text-2); }
 </style>

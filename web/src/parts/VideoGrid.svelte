@@ -1,4 +1,7 @@
-<!-- children: shown above the grid, only once there are videos. -->
+<!--
+  children: shown above the grid, only once there are videos.
+  variant: grid | row (a list, as in search results)
+-->
 <script>
   import VideoCard from '../ui/VideoCard.svelte';
   import EmptyState from '../ui/EmptyState.svelte';
@@ -7,11 +10,10 @@
   import { session } from '../lib/session.svelte.js';
   import { store } from '../lib/store.svelte.js';
 
-  let { filters = {}, empty, children } = $props();
+  let { filters = {}, variant = 'grid', total = $bindable(0), empty, children } = $props();
 
   const PAGE = 36;
   let items = $state([]);
-  let total = $state(0);
   let loading = $state(true);
   let error = $state('');
   let sentinel = $state();
@@ -62,9 +64,9 @@
   {#if empty}{@render empty()}{:else}<EmptyState icon="search" title="Nothing here yet" />{/if}
 {:else}
   {@render children?.()}
-  <div class="grid">
-    {#each items as v (v.id)}<VideoCard video={v} />{/each}
-    {#if loading || store.facets.loading}{#each { length: items.length ? 4 : 12 } as _}<VideoCard />{/each}{/if}
+  <div class={variant}>
+    {#each items as v (v.id)}<VideoCard video={v} {variant} />{/each}
+    {#if loading || store.facets.loading}{#each { length: items.length ? 4 : 12 } as _}<VideoCard {variant} />{/each}{/if}
   </div>
   <div bind:this={sentinel}></div>
 {/if}
@@ -74,6 +76,7 @@
     display: grid; gap: 40px var(--sp-4);
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   }
+  .row { display: flex; flex-direction: column; gap: var(--sp-4); }
   @media (max-width: 655px) {
     .grid { margin: 0 calc(var(--gutter) * -1); }
     .grid :global(.thumb) { border-radius: 0; }

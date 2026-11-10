@@ -2,6 +2,7 @@
   import Page from '../ui/Page.svelte';
   import Button from '../ui/Button.svelte';
   import Chip from '../ui/Chip.svelte';
+  import ChipSelect from '../ui/ChipSelect.svelte';
   import Avatar from '../ui/Avatar.svelte';
   import Icon from '../ui/Icon.svelte';
   import VideoCard from '../ui/VideoCard.svelte';
@@ -27,6 +28,7 @@
   let video = $state(sample);
   api.videos({ limit: 1 }).then((r) => r.items[0] && (video = r.items[0])).catch(() => {});
   let chip = $state('All');
+  let year = $state('');
   let text = $state('');
   let pick = $state('7');
   let checked = $state(true);
@@ -79,6 +81,8 @@
       {#each ['All', '2026', '#holiday', '#milestones'] as c}
         <Chip selected={chip === c} onclick={() => (chip = c)}>{c}</Chip>
       {/each}
+      <ChipSelect label="Year" any="Any year" value={year} onchange={(v) => (year = v)}
+        options={[{ value: '2026', count: 12 }, { value: '2025', count: 30 }]} />
     </div>
   </section>
 

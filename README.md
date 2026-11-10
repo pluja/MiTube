@@ -192,6 +192,9 @@ Browsers stream `web.mp4`; *Download* always gives the original. `web.mp4` can b
   grouped into an event, a trip or a party, titled by its occasion or by town and dates
   (*Christmas 2009*, *Chaniá · 1–4 August 2026*). *Events* in the sidebar lists them; an event plays
   in the order it was filmed. Events aren't stored: they follow the dates, so edits regroup them.
+- **Filters** narrow any search, or the whole library: year, people, place, camera, tag and
+  source, newest or oldest first. Each list only offers what would still find something, with
+  counts. The sidebar's decades open the library at that time.
 - **Search understands time**, in English, Spanish, Catalan, Italian, French, German and
   Portuguese: *Christmas 2002*, *Semana Santa 2009*, *Nadal*, *Cap d'Any*, *Ferragosto*,
   *Oktoberfest 2023*, *verano 2015 playa*, *agosto 2015*. It finds what was filmed then (Christmas
@@ -360,7 +363,7 @@ accepts a guest session, but only for that guest's one video.
 | GET/POST/PATCH/DELETE | `/api/videos/{id}/comments[/{cid}]` | comments |
 | PUT | `/api/videos/{id}/like` · POST `/api/videos/{id}/view` | likes, views |
 | GET | `/api/continue` · GET `/api/progress` · PUT `/api/progress/{id}` | continue watching |
-| GET | `/api/facets` | years, tags, people with counts; `loading` while the first scan runs |
+| GET | `/api/facets?` same filters as `/api/videos` | years, tags, people, places, cameras, sources with counts, each among videos matching the other filters; `loading` while the first scan runs |
 | GET | `/api/memories?date=YYYY-MM-DD` | on this day in earlier years; this occasion through the years |
 | GET | `/api/events[/{id}]` | events (videos filmed close together), newest first; one event |
 | GET | `/api/people[/{name}[/comments]]` | people with video counts; one profile; their comments |

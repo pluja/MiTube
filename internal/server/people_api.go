@@ -37,7 +37,7 @@ func (s *Server) personView(p people.Person, videos int, u *auth.User) personVie
 func (s *Server) listPeople(w http.ResponseWriter, r *http.Request, u *auth.User) {
 	counts := map[string]int{}
 	var names []string
-	for _, f := range s.lib.Facets().People {
+	for _, f := range s.lib.Facets(library.Query{}).People {
 		counts[strings.ToLower(f.Value)] = f.Count
 		names = append(names, f.Value)
 	}

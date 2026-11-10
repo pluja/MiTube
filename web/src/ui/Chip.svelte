@@ -1,14 +1,14 @@
 <script>
-  let { selected = false, href, children, ...rest } = $props();
+  let { selected = false, href, tag = href ? 'a' : 'button', children, ...rest } = $props();
 </script>
 
 <svelte:element
-  this={href ? 'a' : 'button'}
+  this={tag}
   {href}
-  type={href ? undefined : 'button'}
+  type={tag === 'button' ? 'button' : undefined}
   class="chip"
   class:selected
-  aria-current={selected ? 'true' : undefined}
+  aria-current={selected && tag !== 'label' ? 'true' : undefined}
   {...rest}
 >
   {@render children()}
@@ -16,7 +16,7 @@
 
 <style>
   .chip {
-    display: inline-flex; align-items: center; flex: none;
+    position: relative; display: inline-flex; align-items: center; flex: none;
     height: 32px; padding: 0 var(--sp-3);
     border: 0; border-radius: var(--r-sm);
     background: var(--surface); cursor: pointer;
@@ -25,4 +25,5 @@
   }
   .chip:hover { background: var(--surface-hover); }
   .chip.selected { background: var(--text); color: var(--bg); }
+  .chip:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 </style>

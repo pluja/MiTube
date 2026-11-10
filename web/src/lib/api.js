@@ -38,7 +38,7 @@ export const api = {
 
   videos: (params = {}) => req('GET', `/api/videos?${qs(params)}`),
   video: (id) => req('GET', `/api/videos/${enc(id)}`),
-  facets: () => req('GET', '/api/facets'),
+  facets: (params = {}) => req('GET', `/api/facets?${qs(params)}`),
   continueWatching: () => req('GET', '/api/continue'),
   memories: (date) => req('GET', `/api/memories?date=${date}`),
   events: () => req('GET', '/api/events'),

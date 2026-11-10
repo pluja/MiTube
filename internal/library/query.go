@@ -17,35 +17,50 @@ type Query struct {
 	Offset, Limit                               int
 }
 
-// List puts videos whose title matches the search first. A search may name
-// a time ("Christmas 2002", "Semana Santa", "agosto 2015"): then a video
-// must be filmed then, or say so in its text.
-func (l *Library) List(q Query) (items []Video, total int) {
+// Filters a video can fail, as bits; facets count each one without its own.
+const (
+	byYear = 1 << iota
+	byTag
+	byPerson
+	byPlace
+	byCamera
+	bySource
+)
+
+func (q Query) misses(v *Video) int {
+	m := 0
+	fail := func(bit int, failed bool) {
+		if failed {
+			m |= bit
+		}
+	}
+	fail(byYear, q.Year != "" && !strings.HasPrefix(v.Date, q.Year))
+	fail(byTag, q.Tag != "" && !containsFold(v.Tags, q.Tag))
+	fail(byPerson, q.Person != "" && !containsFold(v.People, q.Person))
+	fail(byPlace, q.Place != "" && v.Place != q.Place)
+	fail(byCamera, q.Camera != "" && v.Camera != q.Camera)
+	fail(bySource, q.Source != "" && v.Source != q.Source)
+	return m
+}
+
+// A search may name a time ("Christmas 2002", "Semana Santa", "agosto
+// 2015"): then a video must be filmed then, or say so in its text.
+func (q Query) matcher() func(v *Video) (ok, inTitle bool) {
 	rest, phrases, when := calendar.Match(words.Fold(q.Q))
 	terms := strings.Fields(rest)
-	l.mu.RLock()
-	defer l.mu.RUnlock()
-	var titleHits, otherHits []Video
-	for _, v := range l.videos {
-		if q.Year != "" && !strings.HasPrefix(v.Date, q.Year) ||
-			q.Tag != "" && !containsFold(v.Tags, q.Tag) ||
-			q.Person != "" && !containsFold(v.People, q.Person) ||
-			q.Source != "" && v.Source != q.Source ||
-			q.Place != "" && v.Place != q.Place ||
-			q.Camera != "" && v.Camera != q.Camera ||
-			q.From != "" && v.Date < q.From || q.To != "" && v.Date > q.To {
-			continue
+	return func(v *Video) (bool, bool) {
+		if q.From != "" && v.Date < q.From || q.To != "" && v.Date > q.To {
+			return false, false
 		}
 		if len(terms) == 0 && when == nil {
-			otherHits = append(otherHits, *v)
-			continue
+			return true, false
 		}
 		title := words.Fold(v.Title)
 		hay := words.Fold(strings.Join([]string{v.Title, v.Description, strings.Join(v.Tags, " "), strings.Join(v.People, " "), v.Place, v.Camera}, " ")) + " " + v.transcript
 		if when != nil {
 			filmed, _ := time.Parse(time.DateOnly, v.Date)
 			if !when(filmed) && !hasAll(hay, phrases) {
-				continue
+				return false, false
 			}
 		}
 		all, inTitle := true, len(terms) > 0 || hasAll(title, phrases)
@@ -53,10 +68,24 @@ func (l *Library) List(q Query) (items []Video, total int) {
 			all = all && strings.Contains(hay, t)
 			inTitle = inTitle && strings.Contains(title, t)
 		}
-		switch {
-		case all && inTitle:
+		return all, all && inTitle
+	}
+}
+
+// List puts videos whose title matches the search first.
+func (l *Library) List(q Query) (items []Video, total int) {
+	match := q.matcher()
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	var titleHits, otherHits []Video
+	for _, v := range l.videos {
+		if q.misses(v) != 0 {
+			continue
+		}
+		switch ok, inTitle := match(v); {
+		case inTitle:
 			titleHits = append(titleHits, *v)
-		case all:
+		case ok:
 			otherHits = append(otherHits, *v)
 		}
 	}
@@ -118,44 +147,62 @@ type Facets struct {
 	Years   []Facet `json:"years"`
 	Tags    []Facet `json:"tags"`
 	People  []Facet `json:"people"`
+	Places  []Facet `json:"places"`
+	Cameras []Facet `json:"cameras"`
 	Sources []Facet `json:"sources"`
 	Loading bool    `json:"loading,omitempty"` // the first scan is still running
 }
 
-func (l *Library) Facets() Facets {
-	years, tags, people, sources := map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
+// Facets counts what each filter could be set to, among the videos that
+// match the rest of q, so choosing one never leads to an empty list.
+func (l *Library) Facets(q Query) Facets {
+	years, tags, people, places, cameras, sources := map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
+	match := q.matcher()
 	l.mu.RLock()
 	for _, v := range l.videos {
-		if len(v.Date) >= 4 {
-			years[v.Date[:4]]++
+		miss := q.misses(v)
+		if miss&(miss-1) != 0 { // fails two filters: every count excludes it
+			continue
 		}
-		for _, t := range v.Tags {
-			tags[t]++
+		if ok, _ := match(v); !ok {
+			continue
 		}
-		for _, p := range v.People {
-			people[p]++
+		add := func(bit int, m map[string]int, values ...string) {
+			if miss&^bit != 0 {
+				return
+			}
+			for _, x := range values {
+				if x != "" {
+					m[x]++
+				}
+			}
 		}
-		if v.Source != "" {
-			sources[v.Source]++
-		}
+		add(byYear, years, v.Date[:min(4, len(v.Date))])
+		add(byTag, tags, v.Tags...)
+		add(byPerson, people, v.People...)
+		add(byPlace, places, v.Place)
+		add(byCamera, cameras, v.Camera)
+		add(bySource, sources, v.Source)
 	}
 	l.mu.RUnlock()
-	byCount := func(m map[string]int) []Facet {
-		out := make([]Facet, 0, len(m))
-		for k, c := range m {
-			out = append(out, Facet{k, c})
-		}
-		slices.SortFunc(out, func(a, b Facet) int {
-			if a.Count != b.Count {
-				return b.Count - a.Count
-			}
-			return strings.Compare(a.Value, b.Value)
-		})
-		return out
-	}
 	ys := byCount(years)
 	slices.SortFunc(ys, func(a, b Facet) int { return strings.Compare(b.Value, a.Value) })
-	return Facets{Years: ys, Tags: byCount(tags), People: byCount(people), Sources: byCount(sources), Loading: l.Loading()}
+	return Facets{Years: ys, Tags: byCount(tags), People: byCount(people), Places: byCount(places),
+		Cameras: byCount(cameras), Sources: byCount(sources), Loading: l.Loading()}
+}
+
+func byCount(m map[string]int) []Facet {
+	out := make([]Facet, 0, len(m))
+	for k, c := range m {
+		out = append(out, Facet{k, c})
+	}
+	slices.SortFunc(out, func(a, b Facet) int {
+		if a.Count != b.Count {
+			return b.Count - a.Count
+		}
+		return strings.Compare(a.Value, b.Value)
+	})
+	return out
 }
 
 // OnThisDay takes today as YYYY-MM-DD in the viewer's time zone. With no
