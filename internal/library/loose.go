@@ -44,7 +44,7 @@ func (l *Library) Split(path string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	n := 0
+	n, failed := 0, false
 	for _, f := range videoFiles(entries) {
 		src := filepath.Join(dir, f)
 		fi, err := os.Stat(src)
@@ -52,14 +52,17 @@ func (l *Library) Split(path string) (int, error) {
 			return n, err
 		}
 		date, guessed := nameDate(f, fi.ModTime())
-		if _, err := l.placeVideo(src, parent, f, f, Details{Date: date}, guessed); err != nil {
+		if _, err := l.placeVideo(src, parent, f, f, Details{Date: date}, guessed, nil); err != nil {
 			log.Printf("library: split %s: %v", src, err)
-			continue // e.g. a broken file: leave it where it is
+			failed = true // e.g. a broken file: leave it where it is
+			continue
 		}
 		n++
 	}
-	l.mu.Lock()
-	l.loose = slices.DeleteFunc(l.loose, func(x Loose) bool { return x.Path == path })
-	l.mu.Unlock()
+	if !failed { // else the folder is still loose: with one file left, a scan would take it for a video
+		l.mu.Lock()
+		l.loose = slices.DeleteFunc(l.loose, func(x Loose) bool { return x.Path == path })
+		l.mu.Unlock()
+	}
 	return n, nil
 }

@@ -26,10 +26,8 @@ func (v *Video) SubtitleFile() string {
 // SetSubtitles saves "<video>.<lang>.vtt" next to the video (lang is
 // ISO 639-1), a name VLC and most players pick up by themselves.
 func (l *Library) SetSubtitles(id, lang string, cues []Cue) (Video, error) {
-	l.mu.RLock()
-	v := l.lookup(id)
-	l.mu.RUnlock()
-	if v == nil {
+	v, ok := l.Find(id)
+	if !ok {
 		return Video{}, ErrNotFound
 	}
 	if lang == "" || strings.ContainsAny(lang, `/\.`) {

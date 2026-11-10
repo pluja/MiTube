@@ -1,6 +1,7 @@
 package server
 
 import (
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -69,20 +70,20 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 
 func (s *Server) importVideo(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	id := r.PathValue("id")
-	from, ok := s.lib.Get(id)
-	if !ok {
-		from, _ = s.lib.Held(id)
-	}
+	from, _ := s.lib.Find(id)
 	v, err := s.lib.Import(id)
 	if err != nil {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
-	if err := s.social.Move(from.Dir(), v.Dir()); err != nil {
-		fail(w, http.StatusInternalServerError, err)
-		return
+	// The video is in the library now: what follows is tidying, which a
+	// failure mustn't report as a failed import.
+	if err := s.playlists.ReplaceVideo(id, v.ID); err != nil {
+		log.Printf("import %s: playlists: %v", id, err)
 	}
-	s.playlists.ReplaceVideo(id, v.ID)
+	if err := s.social.Move(from.Dir(), v.Dir()); err != nil {
+		log.Printf("import %s: comments: %v", id, err)
+	}
 	writeJSON(w, v)
 }
 

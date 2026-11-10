@@ -9,14 +9,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
-)
 
-type TranscodeStatus struct {
-	State    string  `json:"state"`              // queued | working | failed
-	Progress float64 `json:"progress,omitempty"` // 0..1 while working
-	Error    string  `json:"error,omitempty"`
-}
+	"mitube/internal/jobs"
+)
 
 // Codecs every current browser plays (Chrome, Firefox, Safari, Edge).
 var (
@@ -44,7 +39,8 @@ func plan(m Meta) string {
 }
 
 // maybeTranscode skips videos that aren't shown: one waiting in the Inbox
-// may never be published.
+// may never be published. A failed copy waits for RetryTranscode, or each
+// rescan would try again.
 func (l *Library) maybeTranscode(id string, m Meta) {
 	if !l.opt.Transcode || m.Web != "" || plan(m) == "" {
 		return
@@ -52,70 +48,39 @@ func (l *Library) maybeTranscode(id string, m Meta) {
 	if _, shown := l.Get(id); !shown {
 		return
 	}
-	l.tqMu.Lock()
-	if _, busy := l.tstatus[id]; busy {
-		l.tqMu.Unlock()
+	if st := l.webCopies.Status(id); st != nil && st.State == "failed" {
 		return
 	}
-	l.tstatus[id] = &TranscodeStatus{State: "queued"}
-	l.tqMu.Unlock()
-	l.tq <- id
+	l.webCopies.Add(id)
 }
 
-func (l *Library) transcodeStatus(id string) *TranscodeStatus {
-	l.tqMu.Lock()
-	defer l.tqMu.Unlock()
-	if s, ok := l.tstatus[id]; ok {
-		c := *s
-		return &c
+// transcodeStatus is nil once the copy is made.
+func (l *Library) transcodeStatus(id string) *jobs.Status {
+	if st := l.webCopies.Status(id); st != nil && st.State != "done" {
+		return st
 	}
 	return nil
 }
 
-func (l *Library) setStatus(id string, fn func(*TranscodeStatus)) {
-	l.tqMu.Lock()
-	defer l.tqMu.Unlock()
-	if s, ok := l.tstatus[id]; ok {
-		fn(s)
-	}
-}
-
 func (l *Library) RetryTranscode(id string) {
-	l.tqMu.Lock()
-	if s, ok := l.tstatus[id]; ok && s.State == "failed" {
-		delete(l.tstatus, id)
-	}
-	l.tqMu.Unlock()
+	l.webCopies.Forget(id)
 	if v, ok := l.Get(id); ok {
 		l.maybeTranscode(id, v.Meta)
 	}
 }
 
-// transcoder makes web copies one at a time, so a big import doesn't
-// swamp a small home server.
-func (l *Library) transcoder() {
-	for id := range l.tq {
-		v, ok := l.Get(id)
-		if !ok {
-			l.tqMu.Lock()
-			delete(l.tstatus, id)
-			l.tqMu.Unlock()
-			continue
-		}
-		l.setStatus(id, func(s *TranscodeStatus) { s.State = "working" })
-		start := time.Now()
-		err := l.makeWebCopy(v)
-		if err != nil {
-			log.Printf("library: web copy %s: %v", v.Path, err)
-			l.setStatus(id, func(s *TranscodeStatus) { s.State, s.Error = "failed", err.Error() })
-			continue
-		}
-		log.Printf("library: web copy %s ready in %s", v.Path, time.Since(start).Round(time.Second))
-		l.UpdateMeta(id, func(m *Meta) error { m.Web = WebFile; return nil })
-		l.tqMu.Lock()
-		delete(l.tstatus, id)
-		l.tqMu.Unlock()
+// makeWebCopyJob runs one at a time, so a big import doesn't swamp a small
+// home server.
+func (l *Library) makeWebCopyJob(id string) (any, error) {
+	v, ok := l.Get(id)
+	if !ok {
+		return nil, nil
 	}
+	if err := l.makeWebCopy(v); err != nil {
+		return nil, err
+	}
+	_, err := l.UpdateMeta(id, func(m *Meta) error { m.Web = WebFile; return nil })
+	return nil, err
 }
 
 func (l *Library) makeWebCopy(v Video) error {
@@ -174,7 +139,7 @@ func (l *Library) ffmpeg(v Video, p probeResult, args []string) error {
 		if us, ok := strings.CutPrefix(sc.Text(), "out_time_us="); ok && p.Duration > 0 {
 			if n, err := strconv.ParseFloat(us, 64); err == nil {
 				prog := max(0, min(1, n/1e6/p.Duration))
-				l.setStatus(v.ID, func(s *TranscodeStatus) { s.Progress = prog })
+				l.webCopies.Progress(v.ID, prog)
 			}
 		}
 	}

@@ -392,9 +392,14 @@ func TestSources(t *testing.T) {
 		t.Errorf("sources: %+v", src)
 	}
 
+	os.WriteFile(trip.ThumbFile(), []byte("picked"), 0o644) // what an admin chose
 	got, err := lib.Import(trip.ID)
 	if err != nil {
 		t.Fatal(err)
+	}
+	lib.Wait()
+	if b, _ := os.ReadFile(got.ThumbFile()); string(b) != "picked" {
+		t.Errorf("the imported video's thumbnail was made again: %q", b)
 	}
 	if got.Source != "" || got.Path != "2021/2021-05-05_trip" || got.Thumb == "" {
 		t.Errorf("imported: %+v", got)

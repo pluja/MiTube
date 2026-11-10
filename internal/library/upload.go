@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -73,7 +74,9 @@ func (l *Library) UploadStatus(id string) (Upload, error) {
 	if err != nil {
 		return Upload{}, ErrNotFound
 	}
-	json.Unmarshal(b, &u)
+	if err := json.Unmarshal(b, &u); err != nil {
+		return Upload{}, fmt.Errorf("upload %s: %w", id, err)
+	}
 	fi, err := os.Stat(part)
 	if err != nil {
 		return Upload{}, ErrNotFound
@@ -135,7 +138,7 @@ func (l *Library) FinishUpload(id string, d Details, dateAuto bool) (Video, erro
 		return Video{}, usererr.Error("The upload isn't complete yet.")
 	}
 	part, state, _ := l.uploadPaths(id)
-	v, err := l.placeVideo(part, "", "video"+strings.ToLower(filepath.Ext(u.Name)), u.Name, d, dateAuto)
+	v, err := l.placeVideo(part, "", "video"+strings.ToLower(filepath.Ext(u.Name)), u.Name, d, dateAuto, nil)
 	if err == nil {
 		os.Remove(state)
 	}
@@ -144,8 +147,10 @@ func (l *Library) FinishUpload(id string, d Details, dateAuto bool) (Video, erro
 
 // placeVideo moves src to parent/<date>_<slug>/file; parent "" means the
 // date's year folder. name is the original file name, for a made-up
-// title. With guessed, d.Date is only the file's age.
-func (l *Library) placeVideo(src, parent, file, name string, d Details, guessed bool) (Video, error) {
+// title. With guessed, d.Date is only the file's age. adjust, if given,
+// sees the new folder and its meta before the video is shown, so what it
+// adds is there from the start.
+func (l *Library) placeVideo(src, parent, file, name string, d Details, guessed bool, adjust func(dir string, m *Meta)) (Video, error) {
 	if err := d.Clean(); err != nil {
 		return Video{}, err
 	}
@@ -176,17 +181,11 @@ func (l *Library) placeVideo(src, parent, file, name string, d Details, guessed 
 		parent = filepath.Join(l.Root, d.Date[:4])
 	}
 
-	base := d.Date + "_" + slug
-	dir := filepath.Join(parent, base)
-	for i := 2; ; i++ {
-		if _, exists := l.Get(filepath.Base(dir)); !exists {
-			if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
-				break
-			}
-		}
-		dir = filepath.Join(parent, fmt.Sprintf("%s-%d", base, i))
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return Video{}, err
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	dir, err := newFolder(parent, d.Date+"_"+slug, func(id string) bool { _, used := l.Find(id); return used })
+	if err != nil {
 		return Video{}, err
 	}
 	if err := os.Rename(src, filepath.Join(dir, file)); err != nil {
@@ -197,10 +196,36 @@ func (l *Library) placeVideo(src, parent, file, name string, d Details, guessed 
 	applyProbe(&m, p)
 	d.apply(&m)
 	m.AutoTitle, m.DateGuessed = auto, guessed
+	if adjust != nil {
+		adjust(dir, &m)
+	}
 	if err := writeMeta(dir, &m); err != nil {
 		return Video{}, err
 	}
 	return l.AddFolder(dir)
+}
+
+// newFolder creates parent/base, or base-2, base-3… if the name is taken
+// (used says whether a video already has it). Mkdir fails on an existing
+// folder, so two placements at once can't pick the same one.
+func newFolder(parent, base string, used func(id string) bool) (string, error) {
+	for i := 1; ; i++ {
+		name := base
+		if i > 1 {
+			name = fmt.Sprintf("%s-%d", base, i)
+		}
+		if used(name) {
+			continue
+		}
+		dir := filepath.Join(parent, name)
+		err := os.Mkdir(dir, 0o755)
+		if err == nil {
+			return dir, nil
+		}
+		if !errors.Is(err, fs.ErrExist) {
+			return "", err
+		}
+	}
 }
 
 func (l *Library) CleanUploads() {

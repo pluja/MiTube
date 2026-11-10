@@ -252,10 +252,7 @@ func (l *Library) Decide(id, decision string) error {
 	if decision != Published && decision != Hidden && decision != "" {
 		return usererr.Error("Unknown decision.")
 	}
-	l.mu.RLock()
-	v := l.lookup(id)
-	l.mu.RUnlock()
-	if v == nil || v.Source == "" {
+	if v, ok := l.Find(id); !ok || v.Source == "" {
 		return ErrNotFound
 	}
 	_, err := l.UpdateMeta(id, func(m *Meta) error { m.Decision = decision; return nil })
@@ -293,16 +290,10 @@ func (l *Library) Held(id string) (Video, bool) {
 }
 
 // Import copies a source video into the library, leaving the source file
-// where it is. Comments are not moved along.
+// where it is. Comments are moved along by the caller.
 func (l *Library) Import(id string) (Video, error) {
-	l.mu.RLock()
-	src := l.lookup(id)
-	var v Video
-	if src != nil {
-		v = *src
-	}
-	l.mu.RUnlock()
-	if src == nil || v.Source == "" || v.Decision == Imported {
+	v, ok := l.Find(id)
+	if !ok || v.Source == "" || v.Decision == Imported {
 		return Video{}, ErrNotFound
 	}
 	if err := os.MkdirAll(l.uploadDir(), 0o755); err != nil {
@@ -314,30 +305,34 @@ func (l *Library) Import(id string) (Video, error) {
 		return Video{}, err
 	}
 	d := Details{Title: v.Title, Description: v.Description, Date: v.Date, Tags: v.Tags, People: v.People, Downloadable: v.Downloadable}
-	got, err := l.placeVideo(tmp, "", filepath.Base(v.Video), filepath.Base(v.Video), d, v.DateGuessed)
+	file := filepath.Base(v.Video)
+	// Everything the source has made comes along before the video is shown,
+	// or the thumbnail and web copy would be made all over again.
+	got, err := l.placeVideo(tmp, "", file, file, d, v.DateGuessed, func(dir string, m *Meta) {
+		m.AutoTitle = v.AutoTitle
+		if b, err := os.ReadFile(v.ThumbFile()); err == nil {
+			atomicfile.Write(filepath.Join(dir, ThumbFile), b, 0o644)
+		}
+		move := func(name string) bool { // keeps the name, so Meta.Web and Meta.Subtitles stay valid
+			return name != "" && atomicfile.Move(filepath.Join(v.dir, name), filepath.Join(dir, name)) == nil
+		}
+		if move(v.Web) {
+			m.Web = v.Web
+		}
+		if move(v.Subtitles) {
+			m.Subtitles = v.Subtitles
+		}
+		move(FacesFile)
+		move(FacesImage)
+	})
 	if err != nil {
 		os.Remove(tmp)
 		return Video{}, err
 	}
-	copyFile(v.ThumbFile(), got.ThumbFile())
-	move := func(name string) bool { // keeps the name, so Meta.Web and Meta.Subtitles stay valid
-		return name != "" && os.Rename(filepath.Join(v.dir, name), filepath.Join(got.Dir(), name)) == nil
+	if _, err := l.UpdateMeta(v.ID, func(m *Meta) error { m.Decision, m.Web, m.Subtitles = Imported, "", ""; return nil }); err != nil {
+		log.Printf("library: %s is imported, but couldn't be marked so: %v", v.ID, err)
 	}
-	webMoved, subsMoved := move(v.Web), move(v.Subtitles)
-	move(FacesFile)
-	move(FacesImage)
-	l.UpdateMeta(got.ID, func(m *Meta) error {
-		m.AutoTitle = v.AutoTitle
-		if webMoved {
-			m.Web = v.Web
-		}
-		if subsMoved {
-			m.Subtitles = v.Subtitles
-		}
-		return nil
-	})
-	l.UpdateMeta(v.ID, func(m *Meta) error { m.Decision, m.Web, m.Subtitles = Imported, "", ""; return nil })
-	return l.refreshed(got.ID)
+	return got, nil
 }
 
 func copyFile(from, to string) error {

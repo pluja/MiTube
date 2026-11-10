@@ -29,6 +29,7 @@ import (
 
 	"mitube/internal/atomicfile"
 	"mitube/internal/calendar"
+	"mitube/internal/jobs"
 )
 
 const (
@@ -83,11 +84,11 @@ type Video struct {
 	Size  int64  `json:"size"`
 	Thumb string `json:"thumb,omitempty"` // URL, empty if no thumbnail yet
 	// Transcode is nil unless a web copy is queued, in progress or failed.
-	Transcode  *TranscodeStatus `json:"transcode,omitempty"`
-	Captions   bool             `json:"captions,omitempty"` // the subtitles have words in them
-	transcript string           // the subtitles' plain text
-	dir        string           // the video's folder; for source videos, its folder in data/sources
-	file       string           // source videos: the video file, outside the library
+	Transcode  *jobs.Status `json:"transcode,omitempty"`
+	Captions   bool         `json:"captions,omitempty"` // the subtitles have words in them
+	transcript string       // the subtitles' plain text
+	dir        string       // the video's folder; for source videos, its folder in data/sources
+	file       string       // source videos: the video file, outside the library
 }
 
 func (v *Video) Dir() string { return v.dir }
@@ -131,13 +132,11 @@ type Library struct {
 	sources  []Source
 	settings map[string]SourceSettings // by source name
 	scanMu   sync.Mutex                // one scan at a time
+	touched  map[string]bool           // changed since the running scan began; nil between scans
 	scanned  atomic.Bool               // the first scan has finished
 
-	work    chan *Video // probing and thumbnails
-	pending sync.WaitGroup
-	tq      chan string // video IDs waiting for a web copy
-	tqMu    sync.Mutex
-	tstatus map[string]*TranscodeStatus
+	probes    *jobs.Queue // reading each file, and making thumbnails
+	webCopies *jobs.Queue
 
 	uploading sync.Map // upload IDs with a chunk in flight
 }
@@ -153,10 +152,9 @@ func Open(root string, opt Options) (*Library, error) {
 	if !slices.Contains(calendar.Languages, opt.Language) {
 		opt.Language = "en"
 	}
-	l := &Library{Root: abs, opt: opt, byID: map[string]*Video{}, held: map[string]*Video{}, work: make(chan *Video, 4096),
-		tq: make(chan string, 4096), tstatus: map[string]*TranscodeStatus{}}
-	go l.worker()
-	go l.transcoder()
+	l := &Library{Root: abs, opt: opt, byID: map[string]*Video{}, held: map[string]*Video{}}
+	l.probes = jobs.New("probe", l.probeJob)
+	l.webCopies = jobs.New("web copy", l.makeWebCopyJob)
 	return l, nil
 }
 
@@ -168,12 +166,21 @@ func (l *Library) Scan() error {
 	defer l.scanMu.Unlock()
 	defer l.scanned.Store(true)
 	start := time.Now()
+	l.mu.Lock()
+	l.touched = map[string]bool{}
+	l.mu.Unlock()
 	var found scanResult
 	if err := l.walk(l.Root, &found); err != nil {
+		l.mu.Lock()
+		l.touched = nil
+		l.mu.Unlock()
 		return err
 	}
 	settings := l.sourceSettings()
 	found.sources = l.walkSources(settings, &found)
+
+	l.mu.Lock()
+	found.videos = l.keepChanges(found.videos)
 	sortVideos(found.videos)
 	byID := make(map[string]*Video, len(found.videos))
 	held := map[string]*Video{}
@@ -194,8 +201,8 @@ func (l *Library) Scan() error {
 			held[v.ID] = v
 		}
 	}
-	l.mu.Lock()
 	l.videos, l.byID, l.held, l.loose, l.sources, l.settings = shown, byID, held, found.loose, found.sources, settings
+	l.touched = nil
 	l.mu.Unlock()
 	for _, v := range found.videos {
 		l.enqueue(v)
@@ -203,6 +210,22 @@ func (l *Library) Scan() error {
 	log.Printf("library: indexed %d videos (%d more from sources not shown) in %s",
 		len(shown), len(held), time.Since(start).Round(time.Millisecond))
 	return nil
+}
+
+// keepChanges swaps in the live version of videos edited, added or removed
+// while the walk was reading the disk: what it read of them is older.
+// Caller holds l.mu.
+func (l *Library) keepChanges(read []*Video) []*Video {
+	if len(l.touched) == 0 {
+		return read
+	}
+	out := slices.DeleteFunc(read, func(v *Video) bool { return l.touched[v.ID] })
+	for id := range l.touched {
+		if v := l.lookup(id); v != nil {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 func (l *Library) Language() string { return l.opt.Language }
@@ -235,6 +258,13 @@ func (l *Library) show(v *Video) {
 func (l *Library) unshow(v *Video) {
 	l.videos = slices.DeleteFunc(l.videos, func(x *Video) bool { return x == v })
 	delete(l.byID, v.ID)
+}
+
+// touch tells a running scan that the video changed. Caller holds l.mu.
+func (l *Library) touch(id string) {
+	if l.touched != nil {
+		l.touched[id] = true
+	}
 }
 
 // lookup: caller holds l.mu.
@@ -280,6 +310,18 @@ func videoFiles(entries []os.DirEntry) []string {
 	return out
 }
 
+// hasVideoFolders: dir holds folders of videos already, so its one file left
+// is something a split couldn't place, not a video of its own.
+func hasVideoFolders(dir string, entries []os.DirEntry) bool {
+	return slices.ContainsFunc(entries, func(e os.DirEntry) bool {
+		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+			return false
+		}
+		_, err := os.Stat(filepath.Join(dir, e.Name(), MetaFile))
+		return err == nil
+	})
+}
+
 // load returns the video in dir, nil if dir is not a video folder, or
 // errLoose if it holds videos that need folders of their own.
 func (l *Library) load(dir string, entries []os.DirEntry) (*Video, error) {
@@ -298,7 +340,7 @@ func (l *Library) load(dir string, entries []os.DirEntry) (*Video, error) {
 			return nil, fmt.Errorf("%s has no video file", MetaFile)
 		case len(files) == 0:
 			return nil, nil
-		case dir == l.Root || len(files) > 1 && !hasMeta:
+		case dir == l.Root || !hasMeta && (len(files) > 1 || hasVideoFolders(dir, entries)):
 			return nil, errLoose
 		}
 		m.Video = files[0]
@@ -370,41 +412,38 @@ func (l *Library) enqueue(v *Video) {
 		return
 	}
 	if needsProbe(v.Meta) || v.Thumb == "" {
-		l.pending.Add(1)
-		l.work <- v
+		l.probes.Add(v.ID)
 	}
 }
 
-// worker only touches the fields it owns, through UpdateMeta, so it can't
+// probeJob only touches the fields it owns, through UpdateMeta, so it can't
 // undo an edit or a finished web copy made meanwhile.
-func (l *Library) worker() {
-	for v := range l.work {
-		l.mu.RLock()
-		m, thumbMissing := v.Meta, v.Thumb == ""
-		l.mu.RUnlock()
-		p, err := probe(v.VideoFile())
-		if err != nil {
-			log.Printf("library: probe %s: %v", v.Path, err)
-		} else if needsProbe(m) {
-			updated, err := l.UpdateMeta(v.ID, func(mm *Meta) error {
-				applyProbe(mm, p)
-				l.refineTitle(v, mm)
-				return nil
-			})
-			if err == nil {
-				m = updated.Meta
-			}
-		}
-		if thumbMissing {
-			// 20% in is usually past fade-ins and titles.
-			if err := frameAt(v.VideoFile(), v.ThumbFile(), m.Duration*0.2, isHDR(p.Transfer)); err != nil {
-				log.Printf("library: thumbnail %s: %v", v.Path, err)
-			}
-			l.refreshed(v.ID)
-		}
-		l.maybeTranscode(v.ID, m)
-		l.pending.Done()
+func (l *Library) probeJob(id string) (any, error) {
+	v, ok := l.Find(id)
+	if !ok {
+		return nil, nil
 	}
+	p, err := probe(v.VideoFile())
+	if err != nil {
+		log.Printf("library: probe %s: %v", v.Path, err)
+	} else if needsProbe(v.Meta) {
+		if updated, err := l.UpdateMeta(id, func(m *Meta) error {
+			applyProbe(m, p)
+			l.refineTitle(&v, m)
+			return nil
+		}); err == nil {
+			v = updated
+		}
+	}
+	if v.Thumb == "" {
+		// 20% in is usually past fade-ins and titles.
+		if err := frameAt(v.VideoFile(), v.ThumbFile(), v.Duration*0.2, isHDR(p.Transfer)); err != nil {
+			log.Printf("library: thumbnail %s: %v", v.Path, err)
+		}
+		l.refreshed(id)
+	}
+	l.maybeTranscode(id, v.Meta)
+	return nil, nil
 }
 
 func (m Meta) filmed() string {
@@ -429,17 +468,29 @@ func applyProbe(m *Meta, p probeResult) {
 	m.Probed = probeVersion
 }
 
+// Get is a copy of a shown video, safe to read while others edit it.
 func (l *Library) Get(id string) (Video, bool) {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
-	v, ok := l.byID[id]
-	if !ok {
+	return l.copyOf(l.byID[id])
+}
+
+// Find is Get for held videos too: source videos waiting in the Inbox.
+func (l *Library) Find(id string) (Video, bool) {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	return l.copyOf(l.lookup(id))
+}
+
+// copyOf: caller holds l.mu.
+func (l *Library) copyOf(v *Video) (Video, bool) {
+	if v == nil {
 		return Video{}, false
 	}
 	c := *v
-	c.Transcode = l.transcodeStatus(id)
+	c.Transcode = l.transcodeStatus(v.ID)
 	return c, true
 }
 
 // Wait covers probing and thumbnails only; web copies may still be pending.
-func (l *Library) Wait() { l.pending.Wait() }
+func (l *Library) Wait() { l.probes.Wait() }

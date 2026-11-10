@@ -104,6 +104,7 @@ func (l *Library) AddFolder(dir string) (Video, error) {
 		return Video{}, fmt.Errorf("folder name %q already used", v.ID)
 	}
 	l.show(v)
+	l.touch(v.ID)
 	l.mu.Unlock()
 	l.enqueue(v)
 	got, _ := l.Get(v.ID)
@@ -129,6 +130,7 @@ func (l *Library) UpdateMeta(id string, fn func(*Meta) error) (Video, error) {
 		l.mu.Unlock()
 		return Video{}, err
 	}
+	l.touch(id)
 	// Re-place it: the date sets its position, and for source videos the
 	// decision (or a now-known length) can move it in or out of the library.
 	_, wasShown := l.byID[id]
@@ -145,7 +147,7 @@ func (l *Library) UpdateMeta(id string, fn func(*Meta) error) (Video, error) {
 	if nowShown && !wasShown {
 		l.maybeTranscode(id, m)
 	}
-	got, _ := l.Get(id)
+	got, _ := l.Find(id)
 	return got, nil
 }
 
@@ -192,6 +194,7 @@ func (l *Library) Trash(id string) error {
 		return err
 	}
 	l.unshow(v)
+	l.touch(id)
 	return nil
 }
 
@@ -230,6 +233,6 @@ func (l *Library) refreshed(id string) (Video, error) {
 		v.refreshThumb()
 	}
 	l.mu.Unlock()
-	v, _ := l.Get(id)
+	v, _ := l.Find(id)
 	return v, nil
 }
