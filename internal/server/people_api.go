@@ -9,27 +9,35 @@ import (
 	"strings"
 
 	"mitube/internal/auth"
+	"mitube/internal/faces"
 	"mitube/internal/library"
 	"mitube/internal/people"
 	"mitube/internal/social"
 )
 
 type personView struct {
-	Name        string `json:"name"`
-	Videos      int    `json:"videos"`
-	Photo       string `json:"photo,omitempty"` // URL
-	Bio         string `json:"bio,omitempty"`
-	Birthday    string `json:"birthday,omitempty"`
-	AccountID   string `json:"accountId,omitempty"`
-	AccountName string `json:"accountName,omitempty"`
-	CanEdit     bool   `json:"canEdit"`
+	Name   string `json:"name"`
+	Videos int    `json:"videos"`
+	Photo  string `json:"photo,omitempty"` // URL
+	// Photo is one of their faces in the videos: nobody has added a picture.
+	PhotoFromFaces bool   `json:"photoFromFaces,omitempty"`
+	Bio            string `json:"bio,omitempty"`
+	Birthday       string `json:"birthday,omitempty"`
+	AccountID      string `json:"accountId,omitempty"`
+	AccountName    string `json:"accountName,omitempty"`
+	CanEdit        bool   `json:"canEdit"`
 }
 
-func (s *Server) personView(p people.Person, videos int, u *auth.User) personView {
+func (s *Server) personView(p people.Person, videos int, u *auth.User, portraits faces.Portraits) personView {
 	pv := personView{Name: p.Name, Videos: videos, Bio: p.Bio, Birthday: p.Birthday,
 		AccountID: p.AccountID, AccountName: p.AccountName, CanEdit: p.EditableBy(u)}
-	if p.Photo != "" {
+	portrait, hasPortrait := portraits.Of(p.Name)
+	switch {
+	case p.Photo != "":
 		pv.Photo = fmt.Sprintf("/media/person/%s/photo?v=%d", url.PathEscape(p.Name), p.Updated.UnixMilli())
+	case hasPortrait:
+		pv.Photo = fmt.Sprintf("/media/person/%s/photo?v=%s-%d", url.PathEscape(p.Name), url.QueryEscape(portrait.Video), portrait.N)
+		pv.PhotoFromFaces = true
 	}
 	return pv
 }
@@ -46,9 +54,10 @@ func (s *Server) listPeople(w http.ResponseWriter, r *http.Request, u *auth.User
 			names = append(names, p.Name)
 		}
 	}
+	portraits := s.faces.Portraits()
 	out := make([]personView, len(names))
 	for i, n := range names {
-		out[i] = s.personView(s.people.Get(n), counts[strings.ToLower(n)], u)
+		out[i] = s.personView(s.people.Get(n), counts[strings.ToLower(n)], u, portraits)
 	}
 	slices.SortStableFunc(out, func(a, b personView) int {
 		if a.Videos != b.Videos {
@@ -62,7 +71,7 @@ func (s *Server) listPeople(w http.ResponseWriter, r *http.Request, u *auth.User
 func (s *Server) getPerson(w http.ResponseWriter, r *http.Request, u *auth.User) {
 	name := r.PathValue("name")
 	_, n := s.lib.List(library.Query{Person: name, Limit: 1})
-	writeJSON(w, s.personView(s.people.Get(name), n, u))
+	writeJSON(w, s.personView(s.people.Get(name), n, u, s.faces.Portraits()))
 }
 
 func (s *Server) setPersonProfile(w http.ResponseWriter, r *http.Request, u *auth.User) {
@@ -104,7 +113,7 @@ func (s *Server) writePerson(w http.ResponseWriter, u *auth.User, p people.Perso
 		return
 	}
 	_, n := s.lib.List(library.Query{Person: p.Name, Limit: 1})
-	writeJSON(w, s.personView(p, n, u))
+	writeJSON(w, s.personView(p, n, u, s.faces.Portraits()))
 }
 
 func (s *Server) personComments(w http.ResponseWriter, r *http.Request, _ *auth.User) {
@@ -125,11 +134,30 @@ func (s *Server) personComments(w http.ResponseWriter, r *http.Request, _ *auth.
 	writeJSON(w, out)
 }
 
+// personPhoto is the picture someone added or, failing that, their clearest
+// face in the videos.
 func (s *Server) personPhoto(w http.ResponseWriter, r *http.Request) {
-	file := s.people.PhotoFile(s.people.Get(r.PathValue("name")))
-	if s.currentUser(r) == nil || file == "" {
+	if s.currentUser(r) == nil {
 		http.NotFound(w, r)
 		return
 	}
-	serveFile(w, r, file, "private, max-age=31536000, immutable")
+	name := r.PathValue("name")
+	if file := s.people.PhotoFile(s.people.Get(name)); file != "" {
+		serveFile(w, r, file, "private, max-age=31536000, immutable")
+		return
+	}
+	portrait, ok := s.faces.Portraits().Of(name)
+	video, found := s.lib.Get(portrait.Video)
+	if !ok || !found {
+		http.NotFound(w, r)
+		return
+	}
+	picture, err := faces.Thumb(video.Dir(), portrait.N)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable") // the URL changes with the face
+	w.Write(picture)
 }

@@ -727,6 +727,19 @@ func TestFaces(t *testing.T) {
 		}
 	}
 
+	// Until a photo is added, a named person's clearest face is their picture.
+	_, maya := fam.do("GET", "/api/people/Maya", nil)
+	photo, _ := maya["photo"].(string)
+	if photo == "" || maya["photoFromFaces"] != true {
+		t.Fatalf("Maya should have a face as her picture: %v", maya)
+	}
+	if res, _ := fam.c.Get(srv.URL + photo); res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/jpeg" {
+		t.Errorf("portrait: %d %s", res.StatusCode, res.Header.Get("Content-Type"))
+	}
+	if res, _ := http.Get(srv.URL + photo); res.StatusCode != 404 {
+		t.Errorf("portrait without a session: %d", res.StatusCode)
+	}
+
 	res, _ := fam.c.Get(srv.URL + "/media/faces/2026-06-06_beach/0")
 	b, _ := io.ReadAll(res.Body)
 	res.Body.Close()
@@ -742,6 +755,9 @@ func TestFaces(t *testing.T) {
 	}
 	if _, r := fam.do("GET", "/api/videos/2026-06-06_beach", nil); r["video"].(map[string]any)["people"] != nil {
 		t.Errorf("undo should take the name off: %v", r["video"].(map[string]any)["people"])
+	}
+	if _, maya := fam.do("GET", "/api/people/Maya", nil); maya["photo"] != nil {
+		t.Errorf("undo should take her picture away too: %v", maya["photo"])
 	}
 }
 

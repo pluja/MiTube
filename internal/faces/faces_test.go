@@ -267,3 +267,19 @@ func TestOnlyDamagedVideosAreSkipped(t *testing.T) {
 		t.Errorf("missing on retry: %v", got)
 	}
 }
+
+func TestPortraitIsTheClearestConfirmedFace(t *testing.T) {
+	s, _ := newLibrary(t, map[string][]vector{
+		"2001-01-01_a": {face(0, 0)},
+		"2002-01-01_b": {face(0, 0.1)},
+	}, nil)
+	if _, found := s.Portraits().Of("Maya"); found {
+		t.Fatal("a portrait before anyone is named")
+	}
+	s.Name([]Ref{{"2002-01-01_b", 0}, {"2001-01-01_a", 0}}, "Maya")
+	s.idx.videos["2002-01-01_b"].entries[0].quality++ // clearer
+	portrait, found := s.Portraits().Of("MAYA")
+	if !found || portrait != (Portrait{"2002-01-01_b", 0}) {
+		t.Errorf("portrait: %+v, %v", portrait, found)
+	}
+}

@@ -60,7 +60,10 @@
   <form id="person-form" onsubmit={save}>
     <div class="photo">
       <Avatar name={person.name} photo={person.photo} size={88} />
-      <Button icon="image" disabled={busy} onclick={() => picker.click()}>{person.photo ? 'Change photo' : 'Add a photo'}</Button>
+      <div class="choose">
+        <Button icon="image" disabled={busy} onclick={() => picker.click()}>{person.photo ? 'Change photo' : 'Add a photo'}</Button>
+        {#if person.photoFromFaces}<p class="hint">Until you add one, this is {person.name}’s clearest face in the videos.</p>{/if}
+      </div>
       <input bind:this={picker} type="file" accept="image/*" hidden onchange={(e) => { photo(e.target.files[0]); e.target.value = ''; }} />
     </div>
     <TextField label="About" bind:value={bio} multiline maxlength="1000" placeholder="A few words: favourite things, nicknames, who they are to the family." />
@@ -83,6 +86,8 @@
 <style>
   form { display: flex; flex-direction: column; gap: var(--sp-4); }
   .photo { display: flex; align-items: center; gap: var(--sp-4); }
+  .choose { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
   .error { color: var(--brand); font-size: var(--fs-sm); }
-  .hint { color: var(--text-2); font-size: var(--fs-xs); margin-top: calc(var(--sp-3) * -1); }
+  .hint { color: var(--text-2); font-size: var(--fs-xs); }
+  form > .hint { margin-top: calc(var(--sp-3) * -1); }
 </style>
