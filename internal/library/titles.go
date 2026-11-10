@@ -95,7 +95,7 @@ var jargon = func() map[string]bool {
 	for _, w := range strings.Fields(`img vid mvi mov mpg mts avi dsc dscn dscf dji gopr gopro pxl mah sam imag pict cimg hpim sdc
 		rec cap trim pana apple media dcim camera cam roll video videos movie movies clip clips film films untitled new copy
 		final export exports edit edits render output recording recordings capture phone mobile backup backups dump import
-		imports misc files card library sources source download downloads private shared folder album screen record reel reels tape tapes
+		imports misc files card library sources source download downloads private shared folder album screen record reel reels tape tapes whatsapp telegram signal
 		digitized digitised scan scans box`) {
 		m[w] = true
 	}
