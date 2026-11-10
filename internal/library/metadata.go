@@ -15,7 +15,7 @@ import (
 
 // probeVersion goes up whenever probing learns something new, so videos
 // probed by an older MiTube are read once more (see Meta.Probed).
-const probeVersion = 2
+const probeVersion = 3
 
 // camera is what a camera records about the filming, beyond the picture.
 type camera struct {

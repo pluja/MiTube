@@ -532,3 +532,70 @@ func TestSearchByOccasion(t *testing.T) {
 		t.Errorf("no occasion on 3 March, got %q", name)
 	}
 }
+
+func TestMeaningfulNames(t *testing.T) {
+	for name, want := range map[string]string{
+		"2025-07-14_crete-beach-day": "Crete beach day",
+		"2009 Crete holidays":        "Crete holidays",
+		"Maya's 5th birthday.mov":    "Maya's 5th birthday",
+		"DS9100A0.MP4":               "",
+		"IMG_4821.MOV":               "",
+		"VID_20250714_101500.mp4":    "",
+		"PXL_20240101_120000.mp4":    "",
+		"GOPR0042.MP4":               "",
+		"20250714_101500.mp4":        "",
+		"DCIM":                       "",
+		"100APPLE":                   "",
+		"Camera roll":                "",
+		"2009":                       "",
+		"Video 3.mp4":                "",
+		"Crete final edit.mp4":       "Crete final edit",
+		"Nadal a casa l'àvia":        "Nadal a casa l'àvia",
+	} {
+		if got := meaningful(name); got != want {
+			t.Errorf("meaningful(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestGeneratedTitles(t *testing.T) {
+	for _, c := range []struct {
+		lang, date, place, want string
+	}{
+		{"en", "2002-12-24", "Sitges, Spain", "Christmas Eve 2002 · Sitges"},
+		{"es", "2009-04-10", "", "Semana Santa 2009"},
+		{"ca", "2009-08-14", "", "14 d'agost de 2009"},
+		{"de", "2009-08-14", "Chaniá, Greece", "14. August 2009 · Chaniá"},
+	} {
+		lib := openLib(t, t.TempDir(), Options{Language: c.lang})
+		if got, auto := lib.title([]string{"DS9100A0.MP4"}, "DCIM", c.date, c.place); got != c.want || !auto {
+			t.Errorf("%s %s: %q (auto %v), want %q", c.lang, c.date, got, auto, c.want)
+		}
+	}
+
+	// In a library: a camera file in a named folder takes the folder's name;
+	// one in a meaningless folder is titled by date once probed; an old
+	// "DS9100A0" title is upgraded; an edited title is left alone.
+	root := t.TempDir()
+	for _, dir := range []string{"2009 Crete holidays/DS9100A0", "2010/IMG_0002", "2011/DS9100A1", "2012/DS9100A2"} {
+		os.MkdirAll(filepath.Join(root, dir), 0o755)
+		makeClip(t, filepath.Join(root, dir, "clip.mp4"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+			"-metadata", "creation_time=2010-12-24T12:00:00Z")
+	}
+	os.WriteFile(filepath.Join(root, "2011/DS9100A1", MetaFile), []byte(`{"title":"DS9100A1","date":"2011-05-05","video":"clip.mp4"}`), 0o644)
+	os.WriteFile(filepath.Join(root, "2012/DS9100A2", MetaFile), []byte(`{"title":"Leo's first steps","date":"2012-05-05","video":"clip.mp4"}`), 0o644)
+	lib := openLib(t, root, Options{})
+	lib.Scan()
+	lib.Wait()
+	for id, want := range map[string]string{
+		"DS9100A0": "Crete holidays", "IMG_0002": "Christmas Eve 2010", "DS9100A1": "5 May 2011", "DS9100A2": "Leo's first steps",
+	} {
+		if v, _ := lib.Get(id); v.Title != want {
+			t.Errorf("%s: %q, want %q", id, v.Title, want)
+		}
+	}
+	v, _ := lib.SetDetails("IMG_0002", Details{Title: "Presents!", Date: "2010-12-24"})
+	if v.AutoTitle {
+		t.Error("an edited title must not stay automatic")
+	}
+}

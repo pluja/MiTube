@@ -15,7 +15,8 @@ export const busy = () => uploads.some(active);
 
 function titleFrom(name) {
   const base = name.replace(/\.[^.]+$/, '');
-  // Camera names like IMG_1234 / VID_20240505 make poor titles: leave blank.
+  // Camera names like IMG_1234 / VID_20240505 make poor titles: leave it
+  // blank, and the server makes one from the date and place.
   if (/^(img|vid|mov|dsc|pxl|gopr|dji|mvi)[_-]?\d/i.test(base)) return '';
   return base.replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 }

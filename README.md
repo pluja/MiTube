@@ -116,6 +116,12 @@ Admins can upload from the browser with the camera icon in the top bar, or drop 
   keep browsing; a small tray shows progress. Don't close the tab until uploads finish.
 - **Filming date:** if the camera recorded when a clip was filmed (phones do), that date is used
   unless you change it. The folder becomes `library/<year>/<date>_<title>/`.
+- **Titles nobody typed** come from the file or folder name when it's made of real words. Camera
+  names like `DS9100A0`, `IMG_4821` or `VID_20250714_101500` say nothing, so MiTube uses the
+  folder the video is in ("2009 Crete holidays" → *Crete holidays*), or else when and where it was
+  filmed: *Christmas Eve 2002 · Sitges*, *Semana Santa 2009*, *14 July 2009*, in `MITUBE_LANGUAGE`.
+  Such titles are marked `"autoTitle": true` and improve once the camera's date and place are
+  known; editing the title ends that. Existing libraries are re-titled the same way once.
 - **Editing** (*Edit* on any video) changes `meta.json` only. The folder keeps its name, so links,
   comments and guest links keep working. You can pick the thumbnail from any frame, or upload a
   picture.

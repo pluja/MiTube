@@ -135,11 +135,8 @@ func (l *Library) FinishUpload(id string, d Details, dateAuto bool) (Video, erro
 	if u.Offset != u.Size {
 		return Video{}, usererr.Error("The upload isn't complete yet.")
 	}
-	if strings.TrimSpace(d.Title) == "" {
-		d.Title = strings.TrimSuffix(u.Name, filepath.Ext(u.Name))
-	}
 	part, state, _ := l.uploadPaths(id)
-	v, err := l.placeVideo(part, "", "video"+strings.ToLower(filepath.Ext(u.Name)), d, dateAuto)
+	v, err := l.placeVideo(part, "", "video"+strings.ToLower(filepath.Ext(u.Name)), u.Name, d, dateAuto)
 	if err == nil {
 		os.Remove(state)
 	}
@@ -148,8 +145,9 @@ func (l *Library) FinishUpload(id string, d Details, dateAuto bool) (Video, erro
 
 // placeVideo moves the video file src into a new folder named after its
 // date and title, inside parent ("" means the date's year folder), saved
-// as file next to a fresh meta.json, and adds it to the index.
-func (l *Library) placeVideo(src, parent, file string, d Details, dateAuto bool) (Video, error) {
+// as file next to a fresh meta.json, and adds it to the index. Without a
+// title, one is made from name (the original file name) and the rest.
+func (l *Library) placeVideo(src, parent, file, name string, d Details, dateAuto bool) (Video, error) {
 	if err := d.Clean(); err != nil {
 		return Video{}, err
 	}
@@ -163,11 +161,20 @@ func (l *Library) placeVideo(src, parent, file string, d Details, dateAuto bool)
 	if d.Date == "" {
 		d.Date = time.Now().Format(time.DateOnly)
 	}
+	auto, slug := false, Slug(d.Title)
+	if d.Title == "" {
+		folder := ""
+		if parent != "" {
+			folder = filepath.Base(parent)
+		}
+		d.Title, auto = l.title([]string{name}, folder, d.Date, p.Place)
+		slug = Slug(cleanName(name)) // the folder keeps the camera's name, not the date twice
+	}
 	if parent == "" {
 		parent = filepath.Join(l.Root, d.Date[:4])
 	}
 
-	base := d.Date + "_" + Slug(d.Title)
+	base := d.Date + "_" + slug
 	dir := filepath.Join(parent, base)
 	for i := 2; ; i++ {
 		if _, exists := l.Get(filepath.Base(dir)); !exists {
@@ -187,6 +194,7 @@ func (l *Library) placeVideo(src, parent, file string, d Details, dateAuto bool)
 	m := Meta{Video: file, Added: time.Now().UTC().Format(time.RFC3339)}
 	applyProbe(&m, p, false)
 	d.apply(&m)
+	m.AutoTitle = auto
 	if err := writeMeta(dir, &m); err != nil {
 		return Video{}, err
 	}

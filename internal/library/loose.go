@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"mitube/internal/usererr"
 )
@@ -53,8 +52,8 @@ func (l *Library) Split(path string) (int, error) {
 		if err != nil {
 			return n, err
 		}
-		date, title := parseFolderName(strings.TrimSuffix(f, filepath.Ext(f)), fi.ModTime())
-		if _, err := l.placeVideo(src, parent, f, Details{Title: title, Date: date}, true); err != nil {
+		date, _ := nameDate(f, fi.ModTime())
+		if _, err := l.placeVideo(src, parent, f, f, Details{Date: date}, true); err != nil {
 			log.Printf("library: split %s: %v", src, err)
 			continue // e.g. a broken file: leave it where it is
 		}

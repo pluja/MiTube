@@ -148,6 +148,9 @@ func (l *Library) SetDetails(id string, d Details) (Video, error) {
 		return Video{}, usererr.Error("Pick the date it was filmed.")
 	}
 	return l.UpdateMeta(id, func(m *Meta) error {
+		if d.Title != m.Title {
+			m.AutoTitle = false // someone named it: MiTube leaves it alone now
+		}
 		d.apply(m)
 		return nil
 	})

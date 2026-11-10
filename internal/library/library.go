@@ -27,7 +27,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"unicode"
 
 	"mitube/internal/atomicfile"
 	"mitube/internal/calendar"
@@ -46,6 +45,7 @@ var videoExts = map[string]bool{".mp4": true, ".m4v": true, ".webm": true, ".mov
 // it must remain readable decades from now without this app.
 type Meta struct {
 	Title       string   `json:"title"`
+	AutoTitle   bool     `json:"autoTitle,omitempty"` // made up by MiTube (titles.go); it may improve it
 	Description string   `json:"description,omitempty"`
 	Date        string   `json:"date"` // YYYY-MM-DD, when it was filmed
 	Tags        []string `json:"tags,omitempty"`
@@ -81,6 +81,9 @@ type Video struct {
 	Transcode *TranscodeStatus `json:"transcode,omitempty"`
 	dir       string           // the video's folder; for source videos, its folder in data/sources
 	file      string           // source videos: the video file, outside the library
+	// dateGuessed: MiTube just made up the date from the file's age; the
+	// camera's date replaces it when probing finds one.
+	dateGuessed bool
 }
 
 func (v *Video) Dir() string { return v.dir }
@@ -307,8 +310,12 @@ func (l *Library) load(dir string, entries []os.DirEntry) (*Video, error) {
 	}
 
 	name := filepath.Base(dir)
+	rel, _ := filepath.Rel(l.Root, dir)
+	v := &Video{ID: name, Path: filepath.ToSlash(rel), Meta: m, Size: fi.Size(), dir: dir}
 	if !hasMeta {
-		m.Date, m.Title = parseFolderName(name, fi.ModTime())
+		m.Date, v.dateGuessed = nameDate(name, fi.ModTime())
+		names, folder := v.titleNames()
+		m.Title, m.AutoTitle = l.title(names, folder, m.Date, "")
 		m.Added = time.Now().UTC().Format(time.RFC3339)
 		if err := writeMeta(dir, &m); err != nil {
 			return nil, err
@@ -325,8 +332,7 @@ func (l *Library) load(dir string, entries []os.DirEntry) (*Video, error) {
 			m.Web = "" // web copy was deleted; it will be re-created if needed
 		}
 	}
-	rel, _ := filepath.Rel(l.Root, dir)
-	v := &Video{ID: name, Path: filepath.ToSlash(rel), Meta: m, Size: fi.Size(), dir: dir}
+	v.Meta = m
 	v.refreshThumb()
 	return v, nil
 }
@@ -338,24 +344,17 @@ func (v *Video) refreshThumb() {
 	}
 }
 
-var datePrefix = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})[ _-]*(.*)$`)
+var datePrefix = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})`)
 
-// parseFolderName turns "2025-07-14_crete-beach-day" into
-// ("2025-07-14", "Crete beach day").
-func parseFolderName(name string, fallback time.Time) (date, title string) {
-	date, rest := fallback.Format(time.DateOnly), name
+// nameDate is the date a name starts with ("2025-07-14_crete" →
+// "2025-07-14"), or else the fallback's, with guessed true.
+func nameDate(name string, fallback time.Time) (date string, guessed bool) {
 	if m := datePrefix.FindStringSubmatch(name); m != nil {
 		if _, err := time.Parse(time.DateOnly, m[1]); err == nil {
-			date, rest = m[1], m[2]
+			return m[1], false
 		}
 	}
-	title = strings.Join(strings.FieldsFunc(rest, func(r rune) bool { return r == '-' || r == '_' || r == ' ' }), " ")
-	if title == "" {
-		return date, name
-	}
-	r := []rune(title)
-	r[0] = unicode.ToUpper(r[0])
-	return date, string(r)
+	return fallback.Format(time.DateOnly), true
 }
 
 func writeMeta(dir string, m *Meta) error {
@@ -389,7 +388,8 @@ func (l *Library) worker() {
 			log.Printf("library: probe %s: %v", v.Path, err)
 		} else if needsProbe(m) {
 			updated, err := l.UpdateMeta(v.ID, func(mm *Meta) error {
-				applyProbe(mm, p, v.dateFromCamera())
+				applyProbe(mm, p, v.dateGuessed)
+				l.refineTitle(v, mm)
 				return nil
 			})
 			if err == nil {
@@ -409,11 +409,10 @@ func (l *Library) worker() {
 
 func needsProbe(m Meta) bool { return m.Duration == 0 || m.VideoCodec == "" || m.Probed < probeVersion }
 
-// applyProbe stores what probing found. The filming date is only taken
-// from the camera the first time, and only when the name didn't give one;
-// what someone typed is never overwritten.
-func applyProbe(m *Meta, p probeResult, dateFromCamera bool) {
-	if dateFromCamera && m.Duration == 0 && p.Date != "" {
+// applyProbe stores what probing found. The camera's filming date only
+// replaces a date MiTube guessed; what someone wrote is never overwritten.
+func applyProbe(m *Meta, p probeResult, dateGuessed bool) {
+	if dateGuessed && p.Date != "" {
 		m.Date = p.Date
 	}
 	m.Duration, m.Width, m.Height = p.Duration, p.Width, p.Height
@@ -421,15 +420,6 @@ func applyProbe(m *Meta, p probeResult, dateFromCamera bool) {
 	m.Camera, m.Location = cmp.Or(m.Camera, p.Camera), cmp.Or(m.Location, p.Location)
 	m.Place = cmp.Or(m.Place, p.Place)
 	m.Probed = probeVersion
-}
-
-// dateFromCamera: the name (folder, or file for a source video) has no date in it.
-func (v *Video) dateFromCamera() bool {
-	name := filepath.Base(v.dir)
-	if v.file != "" {
-		name = filepath.Base(v.file)
-	}
-	return !datePrefix.MatchString(name)
 }
 
 func (l *Library) Get(id string) (Video, bool) {

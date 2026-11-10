@@ -45,7 +45,7 @@
         <Button href={editUrl(u.video.id)} variant="ghost" icon="edit" label="Edit" />
       </div>
     {:else}
-      <DetailsForm bind:details={u.details} ondatechange={() => (u.dateAuto = false)}
+      <DetailsForm bind:details={u.details} titleHint="Leave empty for one made from the date and place" ondatechange={() => (u.dateAuto = false)}
         dateHint={u.dateAuto ? "If the camera recorded when it was filmed, that date is used." : ''} />
     {/if}
 

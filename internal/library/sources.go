@@ -226,6 +226,7 @@ func (l *Library) loadSourceVideo(source, root, rel string) (*Video, error) {
 	id := sourceID(source, rel)
 	dir := filepath.Join(l.sidecarDir(), id)
 	var m Meta
+	guessed := false
 	b, err := os.ReadFile(filepath.Join(dir, MetaFile))
 	switch {
 	case err == nil:
@@ -233,9 +234,11 @@ func (l *Library) loadSourceVideo(source, root, rel string) (*Video, error) {
 			return nil, err
 		}
 	case errors.Is(err, os.ErrNotExist):
-		m.Date, m.Title = parseFolderName(strings.TrimSuffix(filepath.Base(rel), filepath.Ext(rel)), fi.ModTime())
-		m.Added = time.Now().UTC().Format(time.RFC3339)
 		m.Source, m.Video = source, filepath.ToSlash(rel)
+		m.Date, guessed = nameDate(filepath.Base(rel), fi.ModTime())
+		names, folder := (&Video{Meta: m, file: file}).titleNames()
+		m.Title, m.AutoTitle = l.title(names, folder, m.Date, "")
+		m.Added = time.Now().UTC().Format(time.RFC3339)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return nil, err
 		}
@@ -251,7 +254,7 @@ func (l *Library) loadSourceVideo(source, root, rel string) (*Video, error) {
 			m.Web = ""
 		}
 	}
-	v := &Video{ID: id, Path: source + "/" + filepath.ToSlash(rel), Meta: m, Size: fi.Size(), dir: dir, file: file}
+	v := &Video{ID: id, Path: source + "/" + filepath.ToSlash(rel), Meta: m, Size: fi.Size(), dir: dir, file: file, dateGuessed: guessed}
 	v.refreshThumb()
 	return v, nil
 }
@@ -327,16 +330,21 @@ func (l *Library) Import(id string) (Video, error) {
 		return Video{}, err
 	}
 	d := Details{Title: v.Title, Description: v.Description, Date: v.Date, Tags: v.Tags, People: v.People, Downloadable: v.Downloadable}
-	got, err := l.placeVideo(tmp, "", filepath.Base(v.Video), d, false)
+	got, err := l.placeVideo(tmp, "", filepath.Base(v.Video), filepath.Base(v.Video), d, false)
 	if err != nil {
 		os.Remove(tmp)
 		return Video{}, err
 	}
 	// Bring along what MiTube made for it.
 	copyFile(v.ThumbFile(), got.ThumbFile())
-	if v.Web != "" && os.Rename(filepath.Join(v.dir, v.Web), filepath.Join(got.Dir(), WebFile)) == nil {
-		l.UpdateMeta(got.ID, func(m *Meta) error { m.Web = WebFile; return nil })
-	}
+	moved := v.Web != "" && os.Rename(filepath.Join(v.dir, v.Web), filepath.Join(got.Dir(), WebFile)) == nil
+	l.UpdateMeta(got.ID, func(m *Meta) error {
+		m.AutoTitle = v.AutoTitle
+		if moved {
+			m.Web = WebFile
+		}
+		return nil
+	})
 	l.UpdateMeta(v.ID, func(m *Meta) error { m.Decision, m.Web = Imported, ""; return nil })
 	return l.refreshed(got.ID)
 }
