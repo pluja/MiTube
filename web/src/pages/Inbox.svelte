@@ -16,6 +16,7 @@
   import { store, libraryChanged } from '../lib/store.svelte.js';
   import { showToast } from '../lib/toast.svelte.js';
   import { duration } from '../lib/format.js';
+  import { every } from '../lib/jobs.js';
 
   let data = $state(null); // { loose, sources, items, total, hidden }
   let showHidden = $state(false);
@@ -61,11 +62,14 @@
   let subs = $state(null); // { missing, pending }
   const loadSubs = () => api.subtitles().then((r) => (subs = r)).catch(() => {});
   $effect(() => { store.version; if (isAdmin() && session.features.subtitles) loadSubs(); });
-  $effect(() => {
-    if (!subs?.pending) return;
-    const t = setInterval(loadSubs, 5000);
-    return () => clearInterval(t);
-  });
+  $effect(() => every(subs?.pending, loadSubs, 5000));
+  // AI titles for videos whose title MiTube made up from the date.
+  let titles = $state(null); // { untitled, pending }
+  const loadTitles = () => api.suggestions().then((r) => (titles = r)).catch(() => {});
+  $effect(() => { store.version; if (isAdmin() && session.features.aiTitles) loadTitles(); });
+  $effect(() => every(titles?.pending, loadTitles, 5000));
+  const titleAll = () => run(() => api.requestAllSuggestions().then(loadTitles), () => 'Titling in the background');
+
   const transcribeAll = () => run(() => api.requestAllSubtitles().then(loadSubs), () => 'Transcribing in the background');
 
   const where = (path) => (path === '.' ? 'The library folder itself' : path);
@@ -146,6 +150,20 @@
               Subtitles make what's said searchable. The sound is sent to <b>{session.features.subtitlesHost}</b>.</p>
           </div>
           {#if !subs.pending}<Button variant="filled" disabled={busy} onclick={transcribeAll}>Transcribe {videos(subs.missing)}</Button>{/if}
+        </header>
+      </section>
+    {/if}
+
+    {#if titles && (titles.untitled || titles.pending)}
+      <section>
+        <header>
+          <div>
+            <h2>Titles</h2>
+            <p>{titles.pending ? `Titling ${videos(titles.pending)}…` : `${videos(titles.untitled)} ${titles.untitled === 1 ? 'has a title' : 'have titles'} MiTube made up from the date and place.`}
+              An AI model can look at each one and do better; titles someone wrote are never touched. A few frames
+              of each go to <b>{session.features.aiTitlesHost}</b>.</p>
+          </div>
+          {#if !titles.pending}<Button variant="filled" disabled={busy} onclick={titleAll}>Title {videos(titles.untitled)}</Button>{/if}
         </header>
       </section>
     {/if}

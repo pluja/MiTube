@@ -45,7 +45,8 @@ var videoExts = map[string]bool{".mp4": true, ".m4v": true, ".webm": true, ".mov
 // it must remain readable decades from now without this app.
 type Meta struct {
 	Title       string   `json:"title"`
-	AutoTitle   bool     `json:"autoTitle,omitempty"` // made up by MiTube (titles.go); it may improve it
+	AutoTitle   bool     `json:"autoTitle,omitempty"`  // made up by MiTube (titles.go); it may improve it
+	TitleModel  string   `json:"titleModel,omitempty"` // the AI model that wrote the title and description
 	Description string   `json:"description,omitempty"`
 	Date        string   `json:"date"` // YYYY-MM-DD, when it was filmed
 	Tags        []string `json:"tags,omitempty"`
@@ -207,6 +208,9 @@ func (l *Library) Scan() error {
 		len(shown), len(held), time.Since(start).Round(time.Millisecond))
 	return nil
 }
+
+// Language generated titles and occasions are written in (Options.Language).
+func (l *Library) Language() string { return l.opt.Language }
 
 // Loading reports that the first scan hasn't finished yet.
 func (l *Library) Loading() bool { return !l.scanned.Load() }

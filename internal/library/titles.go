@@ -56,7 +56,7 @@ func (l *Library) title(names []string, folder, date, place string) (title strin
 // meta being updated.
 func (l *Library) refineTitle(v *Video, m *Meta) {
 	names, folder := v.titleNames()
-	if m.AutoTitle || m.Title == cleanName(names[0]) {
+	if m.TitleModel == "" && (m.AutoTitle || m.Title == cleanName(names[0])) { // an AI's title is better than a date
 		m.Title, m.AutoTitle = l.title(names, folder, m.Date, m.Place)
 	}
 }

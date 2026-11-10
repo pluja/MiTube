@@ -228,6 +228,25 @@ MITUBE_TRANSCRIPTION_API_MODEL=whisper-1                    # the default; e.g. 
   `--inference-path /v1/audio/transcriptions --convert`, LocalAI, or OpenAI itself with `whisper-1`.
   The service must support `response_format=verbose_json` (timings).
 
+### Suggested titles and descriptions
+
+```sh
+MITUBE_LLM_ENDPOINT=http://ollama:11434/v1   # where /chat/completions lives
+MITUBE_LLM_KEY=…                             # if the service needs one
+MITUBE_LLM_MODEL=qwen2.5vl:7b                # must understand images: qwen2.5vl, gemma3, llava, gpt-4o-mini…
+```
+
+- The model gets four small frames from the video and what MiTube knows: the date and occasion, the
+  place, who's tagged, the tags, the description and what's said (from the subtitles). It answers
+  with a title, a description and tags, in `MITUBE_LANGUAGE`.
+- On a video's edit page, *Suggest a title with AI* shows a suggestion; *Use all*, *Use title* or
+  *Use description* fill in the form, and nothing changes until you save.
+- In the Inbox, *Title … videos* does every video whose title MiTube made up from its date. Titles
+  someone wrote are never touched, a description is only added where there was none, and
+  `"titleModel"` in `meta.json` records which model wrote it.
+- Frames and facts go to the configured service; the edit page and Inbox name it. With a cloud
+  service, that means pictures from your videos leave your server.
+
 ## Family & guests
 
 - **Family accounts:** an admin creates an invite link (*Family & sharing → Invite*). It works once
@@ -347,5 +366,6 @@ accepts a guest session, but only for that guest's one video.
 | POST | `/api/admin/videos/{id}/import` | copy a source video into the library (admin) |
 | GET | `/media/{id}/video` · `/original` · `/thumb` · `/subtitles` | stream (web copy if any), original download, thumbnail, WebVTT subtitles |
 | GET/POST | `/api/admin/videos/{id}/subtitles` · `/api/admin/subtitles` | subtitles: status / make them for one video; how many are missing / make them for all (admin) |
+| GET/POST | `/api/admin/videos/{id}/suggest` · `/api/admin/suggest` | AI title: the suggestion / ask for one; how many titles are made up / title them all (admin) |
 | GET | `/media/person/{name}/photo` | profile photo (family only) |
 | GET | `/media/inbox/{id}/video` · `/thumb` | preview a source video that isn't published (admins only) |

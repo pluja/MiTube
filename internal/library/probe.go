@@ -1,6 +1,7 @@
 package library
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -8,7 +9,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 
+	"mitube/internal/atomicfile"
 	"mitube/internal/usererr"
 )
 
@@ -75,24 +78,56 @@ const toneMap = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709," +
 // frameAt saves the frame at `at` seconds as a JPEG thumbnail. New
 // thumbnails are taken 20% in, which is usually past fade-ins and titles.
 func frameAt(video, thumb string, at float64, hdr bool) error {
-	vf := "scale='min(1280,iw)':-2"
+	b, err := grab(video, at, Wide, hdr)
+	if err != nil {
+		return err
+	}
+	return atomicfile.Write(thumb, b, 0o644)
+}
+
+// grab returns the frame at `at` seconds as a JPEG, shaped by vf.
+func grab(video string, at float64, vf string, hdr bool) ([]byte, error) {
 	if hdr {
 		vf = toneMap + vf
 	}
-	tmp := thumb + ".tmp.jpg"
-	cmd := exec.Command("ffmpeg", "-v", "error", "-y", "-ss", strconv.FormatFloat(at, 'f', 2, 64), "-i", video,
-		"-frames:v", "1", "-vf", vf, "-q:v", "3", tmp)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		os.Remove(tmp)
-		if hdr { // odd HDR metadata: a plain frame beats no thumbnail
-			return frameAt(video, thumb, at, false)
+	var stderr bytes.Buffer
+	cmd := exec.Command("ffmpeg", "-v", "error", "-ss", strconv.FormatFloat(at, 'f', 2, 64), "-i", video,
+		"-frames:v", "1", "-vf", vf, "-q:v", "3", "-f", "image2pipe", "-c:v", "mjpeg", "-")
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil || len(out) == 0 {
+		if hdr { // odd HDR metadata: a plain frame beats none
+			return grab(video, at, strings.TrimPrefix(vf, toneMap), false)
 		}
-		return fmt.Errorf("ffmpeg: %w: %s", err, out)
+		return nil, fmt.Errorf("ffmpeg: %v: %s", err, stderr.Bytes())
 	}
-	return os.Rename(tmp, thumb)
+	return out, nil
 }
 
-// Image shapes for SaveImage.
+// Frames returns n small JPEG stills spread through a video, for an AI
+// service to look at.
+func (l *Library) Frames(id string, n int) ([][]byte, error) {
+	v, ok := l.Get(id)
+	if !ok {
+		return nil, ErrNotFound
+	}
+	src, hdr := v.PlayFile(), false
+	if v.Web == "" { // the web copy is already tone-mapped; the original may be HDR
+		p, _ := probe(src)
+		hdr = isHDR(p.Transfer)
+	}
+	var frames [][]byte
+	for i := range n {
+		at := v.Duration * (0.1 + 0.8*float64(i)/float64(max(1, n-1)))
+		b, err := grab(src, at, "scale='min(512,iw)':-2", hdr)
+		if err != nil {
+			return nil, err
+		}
+		frames = append(frames, b)
+	}
+	return frames, nil
+}
+
 const (
 	Wide   = "scale='min(1280,iw)':-2"                                          // thumbnails
 	Square = "crop='min(iw,ih)':'min(iw,ih)',scale='min(512,iw)':'min(512,ih)'" // profile photos

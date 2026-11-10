@@ -19,6 +19,7 @@ import (
 	"mitube/internal/progress"
 	"mitube/internal/social"
 	"mitube/internal/subtitles"
+	"mitube/internal/suggest"
 )
 
 const (
@@ -39,8 +40,9 @@ type Deps struct {
 	Progress  *progress.Store
 	Playlists *playlists.Store
 	People    *people.Store
-	Subtitles *subtitles.Service // optional AI: works only if configured
-	Web       fs.FS              // the built frontend
+	Subtitles *subtitles.Service // optional AI: each works only if configured
+	Suggest   *suggest.Service
+	Web       fs.FS // the built frontend
 }
 
 type Server struct {
@@ -51,6 +53,7 @@ type Server struct {
 	playlists *playlists.Store
 	people    *people.Store
 	subtitles *subtitles.Service
+	suggest   *suggest.Service
 	web       fs.FS
 	mux       *http.ServeMux
 	opt       Options
@@ -65,14 +68,17 @@ type Server struct {
 func New(d Deps, opt Options) *Server {
 	s := &Server{
 		lib: d.Library, auth: d.Auth, social: social.NewStore(), progress: d.Progress, playlists: d.Playlists, people: d.People,
-		subtitles: d.Subtitles,
-		web:       d.Web, mux: http.NewServeMux(), opt: opt,
+		subtitles: d.Subtitles, suggest: d.Suggest,
+		web: d.Web, mux: http.NewServeMux(), opt: opt,
 		loginLimit: auth.NewLimiter(10, 15*time.Minute),
 		tokenLimit: auth.NewLimiter(20, 15*time.Minute),
 		views:      map[string]time.Time{},
 	}
-	if s.subtitles == nil {
-		s.subtitles = subtitles.New(d.Library, ai.Endpoint{}) // switched off
+	if s.subtitles == nil { // switched off
+		s.subtitles = subtitles.New(d.Library, ai.Endpoint{})
+	}
+	if s.suggest == nil {
+		s.suggest = suggest.New(d.Library, ai.Endpoint{}, "en")
 	}
 	m := s.mux
 
@@ -144,6 +150,10 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("POST /api/admin/videos/{id}/subtitles", s.admin(s.requestSubtitles))
 	m.HandleFunc("GET /api/admin/subtitles", s.admin(s.subtitlesOverview))
 	m.HandleFunc("POST /api/admin/subtitles", s.admin(s.requestAllSubtitles))
+	m.HandleFunc("GET /api/admin/videos/{id}/suggest", s.admin(s.suggestStatus))
+	m.HandleFunc("POST /api/admin/videos/{id}/suggest", s.admin(s.requestSuggestion))
+	m.HandleFunc("GET /api/admin/suggest", s.admin(s.suggestOverview))
+	m.HandleFunc("POST /api/admin/suggest", s.admin(s.requestAllSuggestions))
 
 	// Inbox and sources (admin)
 	m.HandleFunc("GET /api/admin/inbox", s.admin(s.inbox))

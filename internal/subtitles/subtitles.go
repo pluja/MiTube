@@ -6,13 +6,12 @@ package subtitles
 import (
 	"context"
 	"fmt"
-	"log"
 	"os"
 	"os/exec"
-	"sync"
 	"time"
 
 	"mitube/internal/ai"
+	"mitube/internal/jobs"
 	"mitube/internal/library"
 	"mitube/internal/usererr"
 )
@@ -20,26 +19,16 @@ import (
 // maxDuration: longer audio is too big for the API's 25 MB upload limit.
 const maxDuration = 3 * time.Hour
 
-// Status of a video's subtitles while they're being made.
-type Status struct {
-	State string `json:"state"` // queued | working | failed
-	Error string `json:"error,omitempty"`
-}
-
 type Service struct {
-	lib   *library.Library
-	api   ai.Endpoint
-	queue chan string
-	mu    sync.Mutex
-	jobs  map[string]*Status
+	lib  *library.Library
+	api  ai.Endpoint
+	jobs *jobs.Queue
 }
 
 // New starts the service; with a disabled endpoint it does nothing.
 func New(lib *library.Library, api ai.Endpoint) *Service {
-	s := &Service{lib: lib, api: api, queue: make(chan string, 1<<16), jobs: map[string]*Status{}}
-	if api.Enabled() {
-		go s.worker()
-	}
+	s := &Service{lib: lib, api: api}
+	s.jobs = jobs.New("subtitles", func(id string) (any, error) { return nil, s.transcribe(id) })
 	return s
 }
 
@@ -60,13 +49,7 @@ func (s *Service) Request(id string) error {
 	if v.AudioCodec == "" {
 		return usererr.Error("This video has no sound.")
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if st := s.jobs[id]; st != nil && st.State != "failed" {
-		return nil // already on it
-	}
-	s.jobs[id] = &Status{State: "queued"}
-	s.queue <- id
+	s.jobs.Add(id)
 	return nil
 }
 
@@ -93,78 +76,41 @@ func (s *Service) RequestAll() int {
 	return n
 }
 
-// Status of a queued or failed video; nil when there's nothing going on.
-func (s *Service) Status(id string) *Status {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if st := s.jobs[id]; st != nil {
-		c := *st
-		return &c
+// Status of a video's subtitles while they're made (or if that failed);
+// nil when there's nothing going on.
+func (s *Service) Status(id string) *jobs.Status {
+	if st := s.jobs.Status(id); st != nil && st.State != "done" {
+		return st
 	}
 	return nil
 }
 
 // Pending counts videos queued or being transcribed.
-func (s *Service) Pending() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	n := 0
-	for _, st := range s.jobs {
-		if st.State != "failed" {
-			n++
-		}
-	}
-	return n
-}
+func (s *Service) Pending() int { return s.jobs.Pending() }
 
-func (s *Service) set(id string, st *Status) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if st == nil {
-		delete(s.jobs, id)
-	} else {
-		s.jobs[id] = st
-	}
-}
-
-func (s *Service) worker() {
-	for id := range s.queue {
-		s.set(id, &Status{State: "working"})
-		start := time.Now()
-		lang, n, err := s.transcribe(id)
-		if err != nil {
-			log.Printf("subtitles: %s: %v", id, err)
-			s.set(id, &Status{State: "failed", Error: err.Error()})
-			continue
-		}
-		log.Printf("subtitles: %s: %d lines in %s (%s)", id, n, lang, time.Since(start).Round(time.Second))
-		s.set(id, nil)
-	}
-}
-
-func (s *Service) transcribe(id string) (lang string, lines int, err error) {
+func (s *Service) transcribe(id string) error {
 	v, ok := s.lib.Get(id)
 	if !ok {
-		return "", 0, library.ErrNotFound
+		return library.ErrNotFound
 	}
 	if time.Duration(v.Duration*float64(time.Second)) > maxDuration {
-		return "", 0, fmt.Errorf("longer than %s", maxDuration)
+		return fmt.Errorf("longer than %s", maxDuration)
 	}
 	audio, err := extractAudio(v.VideoFile())
 	if err != nil {
-		return "", 0, err
+		return err
 	}
 	defer os.Remove(audio)
 	t, err := s.api.Transcribe(context.Background(), audio)
 	if err != nil {
-		return "", 0, err
+		return err
 	}
 	cues := make([]library.Cue, len(t.Segments))
 	for i, seg := range t.Segments {
 		cues[i] = library.Cue{Start: seg.Start, End: seg.End, Text: seg.Text}
 	}
 	_, err = s.lib.SetSubtitles(id, t.Language, cues)
-	return t.Language, len(cues), err
+	return err
 }
 
 // extractAudio makes a small speech-quality copy of the sound: mono,

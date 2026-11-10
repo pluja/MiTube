@@ -66,16 +66,11 @@ func vttTime(sec float64) string {
 	return fmt.Sprintf("%02d:%02d:%02d.%03d", ms/3600000, ms/60000%60, ms/1000%60, ms%1000)
 }
 
-// loadTranscript reads the subtitles' text, for search and to know whether
-// there's anything to show. Caller holds l.mu (or owns v).
-func (v *Video) loadTranscript() {
-	v.transcript, v.Captions = "", false
+// SubtitleText is everything said in the video, as written in its subtitles.
+func (v *Video) SubtitleText() string {
 	b, err := os.ReadFile(v.SubtitleFile())
 	if v.Subtitles == "" || err != nil {
-		if err != nil {
-			v.Subtitles = ""
-		}
-		return
+		return ""
 	}
 	var lines []string
 	for _, block := range strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n\n") {
@@ -87,6 +82,16 @@ func (v *Video) loadTranscript() {
 			}
 		}
 	}
-	v.transcript = words.Fold(strings.Join(lines, " ")) // folded once, searched often
-	v.Captions = v.transcript != ""
+	return strings.Join(lines, " ")
+}
+
+// loadTranscript reads the subtitles' text, for search and to know whether
+// there's anything to show. Caller holds l.mu (or owns v).
+func (v *Video) loadTranscript() {
+	if _, err := os.Stat(v.SubtitleFile()); v.Subtitles != "" && err != nil {
+		v.Subtitles = "" // deleted by hand
+	}
+	text := v.SubtitleText()
+	v.transcript = words.Fold(text) // folded once, searched often
+	v.Captions = text != ""
 }

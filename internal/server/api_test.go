@@ -22,6 +22,7 @@ import (
 	"mitube/internal/playlists"
 	"mitube/internal/progress"
 	"mitube/internal/subtitles"
+	"mitube/internal/suggest"
 )
 
 type client struct {
@@ -675,5 +676,91 @@ func TestSubtitles(t *testing.T) {
 	}
 	if _, r := fam.do("GET", "/api/videos?q=cumpleanos", nil); r["total"] != 1.0 {
 		t.Errorf("search should find words said in the video: %v", r["total"])
+	}
+}
+
+func TestAITitles(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	// A stand-in for an OpenAI-compatible vision model.
+	var asked struct {
+		model, facts string
+		images       int
+	}
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Model    string
+			Messages []struct {
+				Content json.RawMessage
+			}
+		}
+		json.NewDecoder(r.Body).Decode(&req)
+		var parts []struct {
+			Type     string
+			Text     string
+			ImageURL struct{ URL string } `json:"image_url"`
+		}
+		json.Unmarshal(req.Messages[1].Content, &parts)
+		asked.model, asked.facts, asked.images = req.Model, parts[0].Text, 0
+		for _, p := range parts {
+			if p.Type == "image_url" && strings.HasPrefix(p.ImageURL.URL, "data:image/jpeg;base64,") {
+				asked.images++
+			}
+		}
+		answer := "Here you go:\n```json\n{\"title\": \"Maya blows out the candles\", \"description\": \"A cake, a song, and a lot of smoke.\", \"tags\": [\"birthday\", \"cake\"]}\n```"
+		json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": answer}}}})
+	}))
+	defer fake.Close()
+
+	srv, st := setupServerWith(t, library.Options{}, func(d *Deps) {
+		for _, dir := range []string{"2025/IMG_0001", "2025/2025-05-05_maya-turns-five"} { // a made-up title, and a real one
+			os.MkdirAll(filepath.Join(d.Library.Root, dir), 0o755)
+			if out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=duration=2", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+				"-metadata", "creation_time=2025-05-05T12:00:00Z", filepath.Join(d.Library.Root, dir, "video.mp4")).CombinedOutput(); err != nil {
+				t.Fatalf("ffmpeg: %v %s", err, out)
+			}
+		}
+		d.Suggest = suggest.New(d.Library, ai.Endpoint{URL: fake.URL + "/v1", Model: "qwen2.5vl:7b"}, "en")
+	})
+	admin, fam := adminAndFamilyOn(t, srv, st)
+
+	if code, _ := fam.do("POST", "/api/admin/videos/IMG_0001/suggest", nil); code != 403 {
+		t.Errorf("family asks for a title: %d", code)
+	}
+	// One video: a suggestion, nothing changed.
+	admin.do("POST", "/api/admin/videos/2025-05-05_maya-turns-five/suggest", nil)
+	var status map[string]any
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if _, r := admin.do("GET", "/api/admin/videos/2025-05-05_maya-turns-five/suggest", nil); r["status"] != nil {
+			if status = r["status"].(map[string]any); status["state"] == "done" || status["state"] == "failed" {
+				break
+			}
+		}
+	}
+	if status["state"] != "done" || status["result"].(map[string]any)["title"] != "Maya blows out the candles" {
+		t.Fatalf("suggestion: %v", status)
+	}
+	if asked.model != "qwen2.5vl:7b" || asked.images != 4 || !strings.Contains(asked.facts, "Filmed on 5 May 2025") ||
+		!strings.Contains(asked.facts, "Its current title: Maya turns five") {
+		t.Errorf("what the model was sent: %+v", asked)
+	}
+	if _, v := fam.do("GET", "/api/videos/2025-05-05_maya-turns-five", nil); v["video"].(map[string]any)["title"] != "Maya turns five" {
+		t.Error("a suggestion must not change the video")
+	}
+
+	// All videos: only the made-up title is replaced.
+	if code, r := admin.do("POST", "/api/admin/suggest", nil); code != 200 || r["queued"] != 1.0 {
+		t.Fatalf("title all: %d %v", code, r)
+	}
+	var v map[string]any
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if _, r := fam.do("GET", "/api/videos/IMG_0001", nil); r["video"].(map[string]any)["titleModel"] != nil {
+			v = r["video"].(map[string]any)
+			break
+		}
+	}
+	if v["title"] != "Maya blows out the candles" || v["description"] != "A cake, a song, and a lot of smoke." || v["titleModel"] != "qwen2.5vl:7b" {
+		t.Errorf("AI-titled video: %v", v)
 	}
 }

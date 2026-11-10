@@ -12,6 +12,7 @@
   import { showToast } from '../lib/toast.svelte.js';
   import { player, closePlayer } from '../lib/player.svelte.js';
   import { bytes, duration, languageName } from '../lib/format.js';
+  import { every, working } from '../lib/jobs.js';
 
   let { id } = $props();
 
@@ -85,14 +86,18 @@
     if (!session.features.subtitles) return;
     api.subtitleStatus(id).then((r) => (subs = r.status));
   });
-  $effect(() => {
-    if (subs?.state !== 'queued' && subs?.state !== 'working') return;
-    const t = setInterval(async () => {
-      subs = (await api.subtitleStatus(id)).status;
-      if (!subs) video = (await api.video(id)).video;
-    }, 3000);
-    return () => clearInterval(t);
-  });
+  $effect(() => every(working(subs), async () => {
+    subs = (await api.subtitleStatus(id)).status;
+    if (!subs) video = (await api.video(id)).video;
+  }));
+  // AI suggestion for the title, description and tags; the admin picks what to use.
+  let ai = $state(null); // job status; result: { title, description, tags }
+  $effect(() => every(working(ai), async () => (ai = (await api.suggestion(id)).status)));
+  async function suggest() {
+    try { ai = (await api.requestSuggestion(id)).status; } catch (e) { showToast(e.message); }
+  }
+  const useTags = (tags) => (details.tags = [...new Set([...details.tags, ...tags.map((t) => t.toLowerCase())])]);
+
   async function makeSubtitles() {
     try { subs = (await api.requestSubtitles(id)).status; } catch (e) { showToast(e.message); }
   }
@@ -149,7 +154,36 @@
     {/snippet}
 
     <div class="grid">
-      <section class="form"><DetailsForm bind:details /></section>
+      <section class="form">
+        {#if session.features.aiTitles}
+          <div class="card card-body ai">
+            {#if working(ai)}
+              <p class="hint">Looking at the video{ai.state === 'queued' ? ' (waiting for the model)' : ''}…</p>
+              <ProgressBar />
+            {:else if ai?.state === 'done'}
+              {@const s = ai.result}
+              <h2>Suggested</h2>
+              <p><b>{s.title}</b></p>
+              {#if s.description}<p class="hint">{s.description}</p>{/if}
+              {#if s.tags?.length}<p class="hint">{s.tags.map((t) => '#' + t).join(' ')}</p>{/if}
+              <div class="row">
+                <Button size="sm" variant="filled" onclick={() => { details.title = s.title; if (s.description) details.description = s.description; useTags(s.tags ?? []); }}>Use all</Button>
+                <Button size="sm" onclick={() => (details.title = s.title)}>Use title</Button>
+                {#if s.description}<Button size="sm" onclick={() => (details.description = s.description)}>Use description</Button>{/if}
+                <Button size="sm" variant="ghost" icon="refresh" onclick={suggest}>Try again</Button>
+              </div>
+            {:else}
+              {#if ai?.state === 'failed'}<p class="hint err">{ai.error}</p>{/if}
+              <div class="row">
+                <Button icon="edit" onclick={suggest}>Suggest a title with AI</Button>
+                <span class="hint">A few frames and what MiTube knows go to <b>{session.features.aiTitlesHost}</b>.
+                  {#if video.titleModel}The current title is by {video.titleModel}.{/if}</span>
+              </div>
+            {/if}
+          </div>
+        {/if}
+        <DetailsForm bind:details />
+      </section>
 
       <aside>
         <div class="card">
@@ -192,7 +226,7 @@
         {#if session.features.subtitles}
           <div class="card card-body">
             <h2>Subtitles</h2>
-            {#if subs?.state === 'queued' || subs?.state === 'working'}
+            {#if working(subs)}
               <p class="hint">{subs.state === 'queued' ? 'Waiting for the transcription service…' : 'Listening… this takes a moment.'}</p>
               <ProgressBar />
             {:else}
@@ -231,6 +265,8 @@
 {/if}
 
 <style>
+  .ai { margin-bottom: var(--sp-5); }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
   .back { color: var(--text-2); font-size: var(--fs-sm); }
   .back:hover { color: var(--text); }
   .grid { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: var(--sp-6); align-items: start; }

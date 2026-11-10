@@ -95,6 +95,10 @@ export const api = {
   requestSubtitles: (id) => req('POST', `/api/admin/videos/${enc(id)}/subtitles`),
   subtitles: () => req('GET', '/api/admin/subtitles'),
   requestAllSubtitles: () => req('POST', '/api/admin/subtitles'),
+  suggestion: (id) => req('GET', `/api/admin/videos/${enc(id)}/suggest`),
+  requestSuggestion: (id) => req('POST', `/api/admin/videos/${enc(id)}/suggest`),
+  suggestions: () => req('GET', '/api/admin/suggest'),
+  requestAllSuggestions: () => req('POST', '/api/admin/suggest'),
   inbox: (params = {}) => req('GET', `/api/admin/inbox?${qs(params)}`),
   /** { ids, decision } or { all: true, decision }; decision: published | hidden | '' (put back) */
   decide: (body) => req('POST', '/api/admin/inbox/decide', body),
