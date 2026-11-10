@@ -1,12 +1,11 @@
-// Package people keeps profiles for the people in the videos (the names in
-// meta.json "people"): a photo, a short bio and a birthday. They live in the
-// library so they are archived with the memories:
+// Package people keeps profiles for the names in meta.json "people". They
+// live in the library so they are archived with the videos:
 //
 //	library/people.json        profiles, by name
 //	library/people/maya.jpg    photos
 //
-// A profile can be linked to a family account, so that person's comments
-// and likes show their photo, and they can edit their own profile.
+// A profile linked to a family account shows its photo on that account's
+// comments and likes, and its owner may edit it.
 package people
 
 import (
@@ -39,7 +38,6 @@ type Person struct {
 	Updated     time.Time `json:"updated"`
 }
 
-// EditableBy: admins edit anyone; people edit their own linked profile.
 func (p Person) EditableBy(u *auth.User) bool {
 	return u.IsAdmin() || p.AccountID != "" && p.AccountID == u.ID
 }
@@ -68,8 +66,8 @@ func (st *Store) All() []Person {
 	return slices.Clone(st.list)
 }
 
-// Get finds a profile by name (case-insensitive, like tags). A person
-// without a profile yet comes back empty but named.
+// Names match case-insensitively, like tags. A person without a profile
+// yet comes back empty but named.
 func (st *Store) Get(name string) Person {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -79,7 +77,6 @@ func (st *Store) Get(name string) Person {
 	return Person{Name: name}
 }
 
-// PhotoFile is the absolute path of a person's photo, or "".
 func (st *Store) PhotoFile(p Person) string {
 	if p.Photo == "" {
 		return ""
@@ -87,7 +84,6 @@ func (st *Store) PhotoFile(p Person) string {
 	return filepath.Join(st.root, p.Photo)
 }
 
-// Profile is what people can change about themselves.
 type Profile struct {
 	Bio      string `json:"bio"`
 	Birthday string `json:"birthday"`
@@ -110,7 +106,6 @@ func (st *Store) SetProfile(name string, pr Profile, u *auth.User) (Person, erro
 	})
 }
 
-// SetPhoto stores an uploaded picture as a square JPEG.
 func (st *Store) SetPhoto(name string, r io.Reader, u *auth.User) (Person, error) {
 	return st.update(name, u, func(p *Person) error {
 		dir := filepath.Join(st.root, "people")
@@ -126,8 +121,7 @@ func (st *Store) SetPhoto(name string, r io.Reader, u *auth.User) (Person, error
 	})
 }
 
-// Link connects a person to a family account (admins only). An account
-// belongs to at most one person; accountID "" unlinks.
+// An account belongs to at most one person; accountID "" unlinks.
 func (st *Store) Link(name, accountID, accountName string, u *auth.User) (Person, error) {
 	if !u.IsAdmin() {
 		return Person{}, usererr.Forbidden("Only admins can link accounts.")
@@ -145,7 +139,7 @@ func (st *Store) Link(name, accountID, accountName string, u *auth.User) (Person
 	})
 }
 
-// update applies fn to a profile (created on first edit) if v may edit it.
+// The profile is created on first edit.
 func (st *Store) update(name string, u *auth.User, fn func(*Person) error) (Person, error) {
 	name = strings.Join(strings.Fields(name), " ")
 	if name == "" {

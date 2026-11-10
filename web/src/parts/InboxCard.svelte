@@ -1,8 +1,3 @@
-<!--
-  A source video waiting for review: thumbnail (click to preview), where it
-  came from, and Publish · Hide · Import. With `hidden`, just "Put back".
-  ondecide(video, decision) and onimport(video) do the work.
--->
 <script>
   import Thumbnail from '../ui/Thumbnail.svelte';
   import Button from '../ui/Button.svelte';

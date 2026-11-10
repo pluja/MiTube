@@ -1,7 +1,3 @@
-<!--
-  Title / description / date / people / tags: shared by Upload and Edit.
-  titleHint: placeholder for the title (Upload: an empty title is made up).
--->
 <script>
   import TextField from '../ui/TextField.svelte';
   import TagInput from '../ui/TagInput.svelte';

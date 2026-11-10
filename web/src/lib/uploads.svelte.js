@@ -1,6 +1,5 @@
-// Upload manager. Lives outside any page, so uploads keep going while you
-// browse. Files go up in 8 MB chunks; a failed chunk is retried with
-// backoff, and the server tells us where to resume.
+// Module state, not page state, so uploads keep going while you browse.
+// A failed chunk is retried; the server says where to resume.
 import { api, send } from './api.js';
 import { libraryChanged } from './store.svelte.js';
 import { isoDate } from './format.js';

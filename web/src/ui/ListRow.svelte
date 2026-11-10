@@ -1,8 +1,6 @@
 <!--
-  One row of a settings-style list (put rows in a <ul class="rows">… or any
-  list): something leading, a title with a muted line under it, then
-  trailing badges and buttons.
-  icon: leading icon in a circle (or pass the `lead` snippet, e.g. an Avatar)
+  Renders an <li>, so put it in a list such as <ul class="rows">.
+  icon: leading icon in a circle (or pass the `lead` snippet instead)
   title, meta: snippets; children: trailing content
   dim: faded (expired, switched off)
 -->

@@ -1,4 +1,3 @@
-<!-- Name, describe and choose who sees a playlist: "New playlist" and "Edit". -->
 <script>
   import Dialog from '../ui/Dialog.svelte';
   import Button from '../ui/Button.svelte';

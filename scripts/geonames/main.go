@@ -1,7 +1,6 @@
-// Geonames rebuilds internal/places/places.tsv.gz, the offline list of
-// towns MiTube uses to name where a video was filmed, from GeoNames
-// (https://www.geonames.org, CC BY 4.0): every town over 15,000 people,
-// leaving out city districts.
+// Geonames rebuilds internal/places/places.tsv.gz, the offline town list,
+// from GeoNames (https://www.geonames.org, CC BY 4.0): every town over
+// 15,000 people, leaving out city districts.
 //
 //	go run ./scripts/geonames
 package main

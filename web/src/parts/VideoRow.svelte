@@ -1,4 +1,3 @@
-<!-- A titled, horizontally scrolling row of video cards (home page shelves). -->
 <script>
   import VideoCard from '../ui/VideoCard.svelte';
   let { title, items } = $props();

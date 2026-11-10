@@ -17,16 +17,9 @@ import (
 	"mitube/internal/usererr"
 )
 
-// Sources are folders MiTube reads but never writes: a NAS share, a USB
-// disk, a video editor's export folder. Every subfolder of the sources
-// folder (Options.Sources; /sources in the container) is one source, named
-// after it, so adding one is just mounting it there.
-//
-// Each video file in a source is one video, whatever the folder layout.
-// MiTube keeps its own files for it (meta.json, thumbnail, web copy,
-// comments) in data/sources/<video id>/. A source either shows its videos
-// right away, or (the default) holds new ones in the admin's Inbox until
-// they're published, hidden or imported into the library.
+// Sources are folders MiTube reads but never writes (a NAS share, a USB
+// disk), so each video file in one is a video whatever the folder layout,
+// and MiTube keeps its own files for it in data/sources/<video id>/.
 
 // Decisions an admin makes about a source video.
 const (
@@ -35,27 +28,25 @@ const (
 	Imported  = "imported" // copied into the library; the copy is the video now
 )
 
-// SourceSettings are what an admin chooses per source.
 type SourceSettings struct {
 	Auto       bool     `json:"auto,omitempty"`       // show new videos without review
 	MinSeconds float64  `json:"minSeconds,omitempty"` // ignore shorter videos
 	Folders    []string `json:"folders,omitempty"`    // only these subfolders (empty: all)
 }
 
-// Source is a source as the admin sees it.
 type Source struct {
 	Name string `json:"name"`
 	SourceSettings
 	Missing bool `json:"missing"` // folder gone or empty: a disk not mounted?
-	Shown   int  `json:"shown"`   // videos in the library
-	Waiting int  `json:"waiting"` // videos in the Inbox
+	Shown   int  `json:"shown"`
+	Waiting int  `json:"waiting"` // for review in the Inbox
 }
 
 const sourcesFile = "sources.json"
 
 func (l *Library) sidecarDir() string { return filepath.Join(l.opt.Data, "sources") }
 
-// sourceSettings reads data/sources.json (name → settings).
+// sourceSettings is keyed by source name.
 func (l *Library) sourceSettings() map[string]SourceSettings {
 	out := map[string]SourceSettings{}
 	if l.opt.Data == "" {
@@ -69,7 +60,6 @@ func (l *Library) sourceSettings() map[string]SourceSettings {
 	return out
 }
 
-// SetSource saves a source's settings and rescans.
 func (l *Library) SetSource(name string, s SourceSettings) error {
 	if !slices.ContainsFunc(l.Sources(), func(x Source) bool { return x.Name == name }) {
 		return usererr.NotFound("No source with that name.")
@@ -87,7 +77,6 @@ func (l *Library) SetSource(name string, s SourceSettings) error {
 	return l.Scan()
 }
 
-// Sources lists the sources found by the last scan, with their counts.
 func (l *Library) Sources() []Source {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
@@ -133,8 +122,8 @@ func placeOf(v *Video, settings map[string]SourceSettings) place {
 	return inInbox
 }
 
-// place puts v where it belongs, shown or held, and reports whether it's
-// shown. Caller holds l.mu and has unshown v if it was shown.
+// place reports whether v ends up shown. Caller holds l.mu and has
+// unshown v if it was shown.
 func (l *Library) place(v *Video) bool {
 	delete(l.held, v.ID)
 	if placeOf(v, l.settings) == inLibrary {
@@ -145,8 +134,7 @@ func (l *Library) place(v *Video) bool {
 	return false
 }
 
-// walkSources indexes every source's video files into found and returns
-// the sources (including ones that are configured but gone).
+// walkSources also returns sources that are configured but gone.
 func (l *Library) walkSources(settings map[string]SourceSettings, found *scanResult) []Source {
 	var sources []Source
 	if l.opt.Sources != "" && l.opt.Data != "" {
@@ -259,8 +247,7 @@ func (l *Library) loadSourceVideo(source, root, rel string) (*Video, error) {
 	return v, nil
 }
 
-// Decide records an admin's decision about a source video: Published,
-// Hidden, or "" to put a hidden one back up for review.
+// Decide with "" puts a hidden source video back up for review.
 func (l *Library) Decide(id, decision string) error {
 	if decision != Published && decision != Hidden && decision != "" {
 		return usererr.Error("Unknown decision.")
@@ -275,8 +262,8 @@ func (l *Library) Decide(id, decision string) error {
 	return err
 }
 
-// Inbox lists source videos waiting for review (or, with hidden, the
-// hidden ones), newest first.
+// Inbox lists source videos waiting for review or, with hidden, the
+// hidden ones.
 func (l *Library) Inbox(hidden bool, offset, limit int) (items []Video, total int) {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
@@ -295,7 +282,6 @@ func (l *Library) Inbox(hidden bool, offset, limit int) (items []Video, total in
 	return items, total
 }
 
-// Held returns a source video that isn't shown (for the admin's preview).
 func (l *Library) Held(id string) (Video, bool) {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
@@ -306,10 +292,8 @@ func (l *Library) Held(id string) (Video, bool) {
 	return *v, true
 }
 
-// Import copies a source video into the library as an ordinary video
-// folder, bringing its details, thumbnail, web copy and subtitles along (comments are
-// the caller's to move). The source file stays where it is; MiTube shows
-// the copy from now on.
+// Import copies a source video into the library, leaving the source file
+// where it is. Comments are not moved along.
 func (l *Library) Import(id string) (Video, error) {
 	l.mu.RLock()
 	src := l.lookup(id)
@@ -335,9 +319,8 @@ func (l *Library) Import(id string) (Video, error) {
 		os.Remove(tmp)
 		return Video{}, err
 	}
-	// Bring along what MiTube made for it.
 	copyFile(v.ThumbFile(), got.ThumbFile())
-	move := func(name string) bool { // the file keeps its name (the video's does too)
+	move := func(name string) bool { // keeps the name, so Meta.Web and Meta.Subtitles stay valid
 		return name != "" && os.Rename(filepath.Join(v.dir, name), filepath.Join(got.Dir(), name)) == nil
 	}
 	webMoved, subsMoved := move(v.Web), move(v.Subtitles)

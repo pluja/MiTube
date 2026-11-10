@@ -9,10 +9,8 @@ import (
 	"strings"
 )
 
-// Ask sends instructions, a question and pictures (JPEGs) to a vision
-// language model through POST {endpoint}/chat/completions, the API that
-// OpenAI, Ollama, LM Studio, vLLM and LocalAI all speak, and returns its
-// answer.
+// Ask uses POST {endpoint}/chat/completions, which OpenAI, Ollama, LM Studio,
+// vLLM and LocalAI all speak. Pictures are JPEGs.
 func (e Endpoint) Ask(ctx context.Context, instructions, question string, images [][]byte) (string, error) {
 	content := []map[string]any{{"type": "text", "text": question}}
 	for _, img := range images {
@@ -42,8 +40,8 @@ func (e Endpoint) Ask(ctx context.Context, instructions, question string, images
 	return r.Choices[0].Message.Content, nil
 }
 
-// JSONIn decodes the first JSON object in a model's answer into out:
-// models like to wrap it in ```json fences or a sentence.
+// JSONIn takes the first JSON object in the answer: models like to wrap it
+// in ```json fences or a sentence.
 func JSONIn(answer string, out any) error {
 	start, end := strings.Index(answer, "{"), strings.LastIndex(answer, "}")
 	if start < 0 || end < start {

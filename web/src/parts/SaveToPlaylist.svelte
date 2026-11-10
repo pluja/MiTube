@@ -1,4 +1,3 @@
-<!-- "Save" menu on the watch page: tick your playlists, or start a new one. -->
 <script>
   import Menu from '../ui/Menu.svelte';
   import MenuItem from '../ui/MenuItem.svelte';

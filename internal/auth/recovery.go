@@ -11,11 +11,9 @@ import (
 	"mitube/internal/atomicfile"
 )
 
-// Console recovery for when nobody can sign in (e.g. the only admin forgot
-// their password): `mitube reset-password NAME` writes a one-hour reset
-// token (hashed) to data/recovery.json. The running server accepts it like
-// a reset invite, then deletes the file. Needs shell access to the server,
-// which is exactly the right person.
+// Console recovery for when nobody can sign in: `mitube reset-password NAME`
+// writes a hashed one-hour reset token to data/recovery.json, which the server
+// accepts once like a reset invite. Shell access is the authorization.
 
 const recoveryTTL = time.Hour
 
@@ -27,7 +25,6 @@ type recovery struct {
 
 func recoveryPath(dataDir string) string { return filepath.Join(dataDir, "recovery.json") }
 
-// CreateRecovery returns a reset token for the named person.
 func CreateRecovery(dataDir, name string) (string, error) {
 	b, err := os.ReadFile(filepath.Join(dataDir, "auth.json"))
 	if err != nil {
@@ -51,7 +48,7 @@ func CreateRecovery(dataDir, name string) (string, error) {
 	return "", errors.New("no one called " + name + " (accounts: " + strings.Join(names, ", ") + ")")
 }
 
-// recoveryInvite checks the console recovery token. Caller holds st.mu.
+// Caller holds st.mu.
 func (st *Store) recoveryInvite(tok string) *Invite {
 	b, err := os.ReadFile(recoveryPath(filepath.Dir(st.path)))
 	if err != nil {

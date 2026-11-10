@@ -8,7 +8,6 @@ import "time"
 var occasions = append(fixed, months()...)
 
 var fixed = []occasion{
-	// Christmas to Epiphany
 	{rank: 0, spans: day(time.December, 24), names: map[string][]string{
 		"en": {"Christmas Eve"}, "es": {"Nochebuena"}, "ca": {"Nit de Nadal"}, "it": {"Vigilia di Natale"},
 		"fr": {"Réveillon de Noël", "Veille de Noël"}, "de": {"Heiligabend", "Weihnachtsabend"}, "pt": {"Véspera de Natal", "Consoada"}}},
@@ -31,7 +30,6 @@ var fixed = []occasion{
 		"it": {"Epifania", "Befana"}, "fr": {"Épiphanie", "Fête des Rois"}, "de": {"Heilige Drei Könige", "Dreikönigstag"},
 		"pt": {"Dia de Reis"}}},
 
-	// Winter and spring
 	{rank: 0, spans: day(time.February, 14), names: map[string][]string{
 		"en": {"Valentine's Day"}, "es": {"San Valentín"}, "ca": {"Sant Valentí"}, "it": {"San Valentino"},
 		"fr": {"Saint-Valentin"}, "de": {"Valentinstag"}, "pt": {"Dia dos Namorados", "São Valentim"}}},
@@ -52,7 +50,6 @@ var fixed = []occasion{
 		"en": {"Pentecost", "Whitsun"}, "es": {"Pentecostés"}, "ca": {"Pasqua Granada", "Pentecosta"}, "it": {"Pentecoste"},
 		"fr": {"Pentecôte"}, "de": {"Pfingsten"}, "pt": {"Pentecostes"}}},
 
-	// Summer
 	{rank: 0, spans: days(time.June, 23, time.June, 24), local: []string{"es", "ca", "pt"}, names: map[string][]string{
 		"en": {"Midsummer", "St John's Eve"}, "es": {"San Juan", "Noche de San Juan"}, "ca": {"Sant Joan", "Revetlla de Sant Joan"},
 		"it": {"San Giovanni"}, "fr": {"Saint-Jean", "Fête de la Saint-Jean"}, "de": {"Johannistag", "Johannisnacht"},
@@ -65,7 +62,6 @@ var fixed = []occasion{
 		"en": {"Assumption"}, "es": {"Asunción"}, "ca": {"Mare de Déu d'Agost", "l'Assumpció"}, "it": {"Ferragosto"},
 		"fr": {"Assomption"}, "de": {"Mariä Himmelfahrt"}, "pt": {"Assunção"}}},
 
-	// Autumn
 	{rank: 0, spans: day(time.September, 11), local: []string{"ca"}, names: map[string][]string{
 		"en": {"Diada"}, "ca": {"Diada", "Diada Nacional de Catalunya"}}},
 	{rank: 2, spans: oktoberfest, local: []string{"de"}, names: map[string][]string{
@@ -83,7 +79,6 @@ var fixed = []occasion{
 	{rank: 0, spans: day(time.December, 6), local: []string{"de", "fr"}, names: map[string][]string{
 		"en": {"St Nicholas Day"}, "it": {"San Nicola"}, "fr": {"Saint-Nicolas"}, "de": {"Nikolaus", "Nikolaustag"}}},
 
-	// Seasons (search only)
 	{rank: 3, spans: season([2]int{3, 20}, [2]int{6, 20}), names: map[string][]string{
 		"en": {"spring"}, "es": {"primavera"}, "ca": {"primavera"}, "it": {"primavera"}, "fr": {"printemps"}, "de": {"Frühling"}, "pt": {"primavera"}}},
 	{rank: 3, spans: season([2]int{6, 21}, [2]int{9, 22}), names: map[string][]string{
@@ -94,7 +89,7 @@ var fixed = []occasion{
 		"en": {"winter"}, "es": {"invierno"}, "ca": {"hivern"}, "it": {"inverno"}, "fr": {"hiver"}, "de": {"Winter"}, "pt": {"inverno"}}},
 }
 
-// monthNames per language; the first name is used in dates.
+// The first name is used in dates.
 var monthNames = map[string][12][]string{
 	"en": {{"January"}, {"February"}, {"March"}, {"April"}, {"May"}, {"June"}, {"July"}, {"August"}, {"September"}, {"October"}, {"November"}, {"December"}},
 	"es": {{"enero"}, {"febrero"}, {"marzo"}, {"abril"}, {"mayo"}, {"junio"}, {"julio"}, {"agosto"}, {"septiembre", "setiembre"}, {"octubre"}, {"noviembre"}, {"diciembre"}},

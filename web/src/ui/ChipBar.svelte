@@ -1,4 +1,3 @@
-<!-- Horizontally scrolling chip row that sticks under the top bar. -->
 <script>
   let { children } = $props();
 </script>

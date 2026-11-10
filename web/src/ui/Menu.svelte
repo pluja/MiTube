@@ -1,7 +1,4 @@
-<!--
-  Dropdown menu. `trigger` is a snippet receiving { toggle, open }.
-  Put <MenuItem> children inside; the menu closes after a click.
--->
+<!-- trigger: snippet receiving { toggle, open } -->
 <script>
   let { trigger, children, align = 'right' } = $props();
   let open = $state(false);

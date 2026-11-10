@@ -9,8 +9,6 @@ import (
 	"mitube/internal/library"
 )
 
-// The admin's Inbox: folders holding several videos, sources and their
-// settings, and source videos waiting for a decision (or hidden ones).
 func (s *Server) inbox(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	q := r.URL.Query()
 	offset, _ := strconv.Atoi(q.Get("offset"))
@@ -45,8 +43,6 @@ func (s *Server) splitFolder(w http.ResponseWriter, r *http.Request, _ *auth.Use
 	writeJSON(w, map[string]int{"videos": n})
 }
 
-// decide publishes, hides or un-hides source videos: the given ones, or
-// with all, everything waiting.
 func (s *Server) decide(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	var body struct {
 		IDs      []string
@@ -71,8 +67,6 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	writeJSON(w, map[string]int{"videos": len(body.IDs)})
 }
 
-// importVideo copies a source video into the library. Its comments and
-// playlist places move to the copy.
 func (s *Server) importVideo(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	id := r.PathValue("id")
 	from, ok := s.lib.Get(id)
@@ -104,7 +98,6 @@ func (s *Server) setSource(w http.ResponseWriter, r *http.Request, _ *auth.User)
 	writeJSON(w, s.lib.Sources())
 }
 
-// inboxMedia lets admins preview a video that isn't in the library yet.
 func (s *Server) inboxMedia(w http.ResponseWriter, r *http.Request) {
 	v, ok := s.lib.Held(r.PathValue("id"))
 	if u := s.currentUser(r); u == nil || !u.IsAdmin() || !ok {

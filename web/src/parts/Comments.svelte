@@ -1,7 +1,3 @@
-<!--
-  YouTube-style comments: newest first, one level of replies, edit/delete
-  your own (admins can delete any). "2:15" in a comment jumps the video.
--->
 <script>
   import Avatar from '../ui/Avatar.svelte';
   import Button from '../ui/Button.svelte';

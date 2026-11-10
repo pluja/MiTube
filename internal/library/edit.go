@@ -15,7 +15,6 @@ import (
 
 var ErrNotFound = usererr.NotFound("Video not found.")
 
-// Details are the fields people edit.
 type Details struct {
 	Title        string   `json:"title"`
 	Description  string   `json:"description"`
@@ -30,8 +29,7 @@ func (d Details) apply(m *Meta) {
 		d.Title, d.Description, d.Date, d.Tags, d.People, d.Downloadable
 }
 
-// Clean trims and validates details; empty title/date are allowed here
-// (callers fill defaults).
+// Clean allows an empty title and date.
 func (d *Details) Clean() error {
 	d.Title = strings.Join(strings.Fields(d.Title), " ")
 	d.Description = strings.TrimSpace(strings.ReplaceAll(d.Description, "\r\n", "\n"))
@@ -76,7 +74,6 @@ func cleanList(in []string, what string) ([]string, error) {
 	return out, nil
 }
 
-// AddFolder indexes one new video folder (after an upload).
 func (l *Library) AddFolder(dir string) (Video, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -101,8 +98,8 @@ func (l *Library) AddFolder(dir string) (Video, error) {
 	return got, nil
 }
 
-// UpdateMeta changes meta.json for one video. The folder keeps its name, so
-// links, comments and guest links keep working.
+// UpdateMeta never renames the folder, so links, comments and guest links
+// keep working.
 func (l *Library) UpdateMeta(id string, fn func(*Meta) error) (Video, error) {
 	l.mu.Lock()
 	v := l.lookup(id)
@@ -140,7 +137,6 @@ func (l *Library) UpdateMeta(id string, fn func(*Meta) error) (Video, error) {
 	return got, nil
 }
 
-// SetDetails applies edited details.
 func (l *Library) SetDetails(id string, d Details) (Video, error) {
 	if err := d.Clean(); err != nil {
 		return Video{}, err
@@ -163,9 +159,8 @@ func (l *Library) SetDetails(id string, d Details) (Video, error) {
 	})
 }
 
-// Trash moves a video folder to library/.trash/. Nothing is ever deleted
-// by MiTube; empty the trash folder yourself when you're sure. A source
-// video is hidden instead: its file isn't MiTube's to move.
+// Trash never deletes: emptying library/.trash/ is left to people. A
+// source video is hidden instead, as its file isn't MiTube's to move.
 func (l *Library) Trash(id string) error {
 	if v, ok := l.Get(id); ok && v.Source != "" {
 		return l.Decide(id, Hidden)
@@ -188,7 +183,7 @@ func (l *Library) Trash(id string) error {
 	return nil
 }
 
-// ThumbFromFrame uses the frame at `at` seconds as the thumbnail.
+// ThumbFromFrame: at is in seconds.
 func (l *Library) ThumbFromFrame(id string, at float64) (Video, error) {
 	v, ok := l.Get(id)
 	if !ok {
@@ -206,7 +201,6 @@ func (l *Library) ThumbFromFrame(id string, at float64) (Video, error) {
 	return l.refreshed(id)
 }
 
-// ThumbFromImage replaces the thumbnail with an uploaded picture.
 func (l *Library) ThumbFromImage(id string, r io.Reader) (Video, error) {
 	v, ok := l.Get(id)
 	if !ok {

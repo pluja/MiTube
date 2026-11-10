@@ -1,4 +1,3 @@
-<!-- Chapters from description lines like "0:00 Arrival"; follows playback. -->
 <script>
   import { chapters, duration } from '../lib/format.js';
   import { player, seekTo } from '../lib/player.svelte.js';

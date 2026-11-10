@@ -103,8 +103,7 @@ func (st *Store) GuestLinks() []GuestLinkInfo {
 	return out
 }
 
-// RevokeGuestLink disables a link immediately, including for guests
-// already watching.
+// Revoking also cuts off guests who are already watching.
 func (st *Store) RevokeGuestLink(id string) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -127,7 +126,6 @@ func (st *Store) guestByToken(tok string) *GuestLink {
 	return nil
 }
 
-// GuestSession is what a guest gets after opening a link.
 type GuestSession struct {
 	Link    GuestLinkInfo
 	Token   string // cookie value
@@ -135,9 +133,7 @@ type GuestSession struct {
 	New     bool // false when the guest's existing session was reused
 }
 
-// OpenGuestLink validates a guest link (and PIN) and starts a short guest
-// session scoped to that one video. A guest who already entered the PIN
-// (existing session) can reload the page without retyping it.
+// A guest with an existing session can reload without retyping the PIN.
 func (st *Store) OpenGuestLink(tok, pin, existing string) (GuestSession, error) {
 	g, reused, err := st.findGuestLink(tok, existing)
 	switch {
@@ -152,8 +148,6 @@ func (st *Store) OpenGuestLink(tok, pin, existing string) (GuestSession, error) 
 	return st.startGuestSession(g)
 }
 
-// findGuestLink returns the active link for tok, plus the guest's existing
-// session if it is still valid for that link.
 func (st *Store) findGuestLink(tok, existing string) (*GuestLink, *GuestSession, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -216,15 +210,12 @@ func (st *Store) startGuestSession(g *GuestLink) (GuestSession, error) {
 	return s, st.save()
 }
 
-// Grant is what a guest session may access: one video, or one playlist's
-// videos (whatever the playlist holds at the moment of each request).
+// A playlist grant covers whatever the playlist holds at each request.
 type Grant struct {
 	VideoID, PlaylistID string
 	AllowDownload       bool
 }
 
-// GuestGrant returns what a guest session may access, or false if the
-// session (or its link) is no longer valid. Checked on every request.
 func (st *Store) GuestGrant(sess string) (Grant, bool) {
 	if sess == "" {
 		return Grant{}, false

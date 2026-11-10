@@ -10,11 +10,7 @@ import (
 	"mitube/internal/words"
 )
 
-// Subtitles are a WebVTT file next to the video, "<video>.<language>.vtt"
-// (e.g. "video.es.vtt"), which VLC and most players pick up by themselves.
-// Their text is also searchable.
-
-// Cue is one subtitle: from, to (seconds) and what was said.
+// Cue times are in seconds.
 type Cue struct {
 	Start, End float64
 	Text       string
@@ -27,7 +23,8 @@ func (v *Video) SubtitleFile() string {
 	return filepath.Join(v.dir, v.Subtitles)
 }
 
-// SetSubtitles saves a video's subtitles in a language (ISO 639-1).
+// SetSubtitles saves "<video>.<lang>.vtt" next to the video (lang is
+// ISO 639-1), a name VLC and most players pick up by themselves.
 func (l *Library) SetSubtitles(id, lang string, cues []Cue) (Video, error) {
 	l.mu.RLock()
 	v := l.lookup(id)
@@ -66,7 +63,6 @@ func vttTime(sec float64) string {
 	return fmt.Sprintf("%02d:%02d:%02d.%03d", ms/3600000, ms/60000%60, ms/1000%60, ms%1000)
 }
 
-// SubtitleText is everything said in the video, as written in its subtitles.
 func (v *Video) SubtitleText() string {
 	b, err := os.ReadFile(v.SubtitleFile())
 	if v.Subtitles == "" || err != nil {
@@ -85,8 +81,7 @@ func (v *Video) SubtitleText() string {
 	return strings.Join(lines, " ")
 }
 
-// loadTranscript reads the subtitles' text, for search and to know whether
-// there's anything to show. Caller holds l.mu (or owns v).
+// loadTranscript: caller holds l.mu or owns v.
 func (v *Video) loadTranscript() {
 	if _, err := os.Stat(v.SubtitleFile()); v.Subtitles != "" && err != nil {
 		v.Subtitles = "" // deleted by hand

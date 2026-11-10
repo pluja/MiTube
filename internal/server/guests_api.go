@@ -9,8 +9,8 @@ import (
 	"mitube/internal/social"
 )
 
-// guestVideo is the deliberately small view a guest gets: no people, tags,
-// paths, comments or anything about the rest of the library.
+// Deliberately minimal: guests learn nothing about people, tags, paths,
+// comments or the rest of the library.
 type guestVideo struct {
 	ID          string  `json:"id"`
 	Title       string  `json:"title"`
@@ -68,8 +68,8 @@ func (s *Server) guestOpen(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// guestContent is what a link shares: one video, or a playlist's current
-// videos. ok is false if it's gone (or the playlist is empty).
+// A playlist link shares the playlist's current videos. ok is false once
+// nothing is left to share.
 func (s *Server) guestContent(l auth.GuestLinkInfo) (playlistTitle string, videos []guestVideo, ok bool) {
 	ids := []string{l.VideoID}
 	if l.PlaylistID != "" {
@@ -86,8 +86,6 @@ func (s *Server) guestContent(l auth.GuestLinkInfo) (playlistTitle string, video
 	}
 	return playlistTitle, videos, len(videos) > 0
 }
-
-// ---- admin: guest links
 
 type guestLinkRow struct {
 	auth.GuestLinkInfo

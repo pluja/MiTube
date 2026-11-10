@@ -101,12 +101,10 @@ func (st *Store) save() error {
 			delete(st.s.GuestSessions, k)
 		}
 	}
-	// Forget used or expired invites after a month, expired guest links after a year.
 	st.s.Invites = slices.DeleteFunc(st.s.Invites, func(i *Invite) bool { return now.Sub(i.Expires) > 30*24*time.Hour })
 	st.s.GuestLinks = slices.DeleteFunc(st.s.GuestLinks, func(g *GuestLink) bool { return now.Sub(g.Expires) > 365*24*time.Hour })
 
 	return atomicfile.WriteJSON(st.path, &st.s, 0o600)
 }
 
-// Path is the location of auth.json (for backups and tests).
 func (st *Store) Path() string { return st.path }

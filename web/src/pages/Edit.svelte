@@ -24,7 +24,7 @@
   let el = $state();
   let picker = $state();
 
-  // The fields DetailsForm edits, as a fresh copy.
+  // Copies the arrays, so editing never mutates `video`.
   const editable = (v) => ({
     title: v.title, description: v.description ?? '', date: v.date,
     tags: [...(v.tags ?? [])], people: [...(v.people ?? [])], downloadable: !!v.downloadable,
@@ -42,7 +42,6 @@
     api.video(id).then((r) => setVideo(r.video)).catch((e) => (error = e.message));
   });
 
-  // While a web copy is being made, check on it every few seconds.
   $effect(() => {
     if (video?.transcode) return pollVideo(id, (v) => (video = v));
   });
@@ -80,7 +79,6 @@
     thumbBusy = false;
   }
 
-  // Subtitles: ask for them, then check every few seconds until they're done.
   let subs = $state(null); // { state, error } while queued, working or failed
   $effect(() => {
     if (!session.features.subtitles) return;
@@ -90,7 +88,6 @@
     subs = (await api.subtitleStatus(id)).status;
     if (!subs) video = (await api.video(id)).video;
   }));
-  // AI suggestion for the title, description and tags; the admin picks what to use.
   let ai = $state(null); // job status; result: { title, description, tags }
   $effect(() => every(working(ai), async () => (ai = (await api.suggestion(id)).status)));
   async function suggest() {

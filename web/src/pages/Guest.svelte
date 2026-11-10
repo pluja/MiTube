@@ -1,8 +1,4 @@
-<!--
-  What a guest sees: one video, or one playlist's videos, nothing else. No
-  sidebar, no search, no people or comments. Works only while the link is
-  valid.
--->
+<!-- A guest sees only what the link shares: no sidebar, search, people or comments. -->
 <script>
   import Panel from '../ui/Panel.svelte';
   import TextField from '../ui/TextField.svelte';
@@ -49,7 +45,6 @@
 
   $effect(() => { open(); });
 
-  // Playlists play on to the next video.
   function ended() {
     if (current < data.videos.length - 1) current++;
   }

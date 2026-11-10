@@ -52,7 +52,7 @@ func (s *Store) All(user string) map[string]Entry {
 	return out
 }
 
-// Set records a position; positions near the start or end clear it.
+// Positions near the start or end clear the entry.
 func (s *Store) Set(user, video string, t, d float64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -65,7 +65,7 @@ func (s *Store) Set(user, video string, t, d float64) error {
 	return atomicfile.WriteJSON(filepath.Join(s.dir, user+".json"), m, 0o600)
 }
 
-// Recent returns video IDs with an unfinished position, newest first.
+// Newest first.
 func (s *Store) Recent(user string, n int) []string {
 	all := s.All(user)
 	ids := make([]string, 0, len(all))

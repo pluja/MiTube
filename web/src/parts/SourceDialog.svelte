@@ -1,4 +1,3 @@
-<!-- A source's settings: review or not, minimum length, which folders. -->
 <script>
   import Dialog from '../ui/Dialog.svelte';
   import Button from '../ui/Button.svelte';
@@ -6,7 +5,7 @@
   import TagInput from '../ui/TagInput.svelte';
 
   let { source, onclose, onsave } = $props();
-  // Copies of the settings, edited here (selects bind to strings).
+  // Strings, because selects bind to strings.
   let auto = $state(String(!!source.auto));
   let minSeconds = $state(String(source.minSeconds ?? 0));
   let folders = $state([...(source.folders ?? [])]);

@@ -14,10 +14,9 @@ import (
 )
 
 // probeVersion goes up whenever probing learns something new, so videos
-// probed by an older MiTube are read once more (see Meta.Probed).
+// probed by an older MiTube are read once more.
 const probeVersion = 3
 
-// camera is what a camera records about the filming, beyond the picture.
 type camera struct {
 	Date     string // YYYY-MM-DD in the camera's own time zone, "" if unknown
 	Camera   string // "Apple iPhone 15 Pro", "GoPro", "Sony"
@@ -43,9 +42,9 @@ func cameraInfo(tags map[string]string, file string) camera {
 	return c
 }
 
-// filmedOn is the filming date. Apple stores it in local time with its
-// time zone, which is better than the UTC creation_time: a clip filmed at
-// 23:30 belongs to that day, wherever the server is.
+// filmedOn prefers Apple's date, stored in local time with its time zone,
+// over the UTC creation_time: a clip filmed at 23:30 belongs to that day,
+// wherever the server is.
 func filmedOn(tags map[string]string) string {
 	if t, err := time.Parse("2006-01-02T15:04:05-0700", tags["com.apple.quicktime.creationdate"]); err == nil {
 		return plausible(t)

@@ -1,6 +1,4 @@
-<!--
-  variant: full (desktop panel) | rail (icon strip) | drawer (overlay)
--->
+<!-- variant: full (desktop panel) | rail (icon strip) | drawer (overlay) -->
 <script>
   import Icon from './Icon.svelte';
   import Avatar from './Avatar.svelte';

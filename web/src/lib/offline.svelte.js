@@ -1,6 +1,5 @@
-// "Save for offline": the video file goes into the browser's Cache Storage,
-// and the service worker (public/sw.js) plays it from there, seeking
-// included. Needs HTTPS (or localhost), like every service-worker feature.
+// The service worker (public/sw.js) plays saved videos from Cache Storage,
+// seeking included. Needs HTTPS (or localhost), like every service-worker feature.
 import { videoSrc } from './api.js';
 import { load, store } from './storage.js';
 
@@ -8,9 +7,9 @@ const CACHE = 'mitube-offline'; // keep in sync with public/sw.js
 
 export const offlineSupported = typeof caches !== 'undefined' && 'serviceWorker' in navigator && isSecureContext;
 
-/** Saved videos by id: { video, size, saved }. Remembered on this device. */
+/** By id: { video, size, saved } */
 export const saved = $state(load('offline', {}));
-/** Saves in progress by id: 0..1. */
+/** By id: fraction done, 0..1 */
 export const saving = $state({});
 
 const persist = () => store('offline', saved);
@@ -40,7 +39,7 @@ export async function saveOffline(video) {
     await stored;
     if (video.thumb) await cache.add(video.thumb).catch(() => {});
     warmAppShell();
-    navigator.storage?.persist?.(); // ask the browser not to evict it
+    navigator.storage?.persist?.();
     saved[id] = { video: $state.snapshot(video), size: got, saved: new Date().toISOString() };
     persist();
   } finally {
@@ -48,8 +47,8 @@ export async function saveOffline(video) {
   }
 }
 
-// Fetch the app's own scripts and styles through the service worker, which
-// caches them, so the app can start offline even right after a first visit.
+// The service worker caches what it fetches, so the app can start offline
+// even right after a first visit.
 function warmAppShell() {
   for (const el of document.querySelectorAll('script[src], link[rel="stylesheet"]')) {
     fetch(el.src || el.href).catch(() => {});
@@ -64,7 +63,6 @@ export async function removeOffline(id) {
   persist();
 }
 
-/** Forget everything (on sign-out). */
 export async function clearOffline() {
   await caches.delete(CACHE).catch(() => {});
   for (const id of Object.keys(saved)) delete saved[id];

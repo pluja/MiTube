@@ -1,5 +1,5 @@
 <!--
-  variant: grid (home) | compact (up next) | row (search results)
+  variant: grid | compact (small thumb left) | row (big thumb left)
   Omit `video` to render a loading skeleton of the same shape.
 -->
 <script>
@@ -8,7 +8,6 @@
   import { ago, people, views } from '../lib/format.js';
   import { watchUrl } from '../lib/router.svelte.js';
 
-  // href defaults to the video's watch page (playlists pass their own).
   let { video, variant = 'grid', href } = $props();
   const when = $derived(video ? (video.views ? `${views(video.views)} · ` : '') + ago(video.date) : '');
 </script>
@@ -52,13 +51,11 @@
   .meta { color: var(--text-2); font-size: var(--fs-sm); }
   .card:hover .title { color: var(--text); }
 
-  /* compact: small thumb left, used in "up next" */
   .compact { flex-direction: row; gap: var(--sp-2); }
   .compact > :global(.thumb), .compact .sk-thumb { width: 168px; flex: none; }
   .compact .title { font-size: var(--fs-sm); line-height: 20px; margin-bottom: 4px; }
   .compact .meta { font-size: var(--fs-xs); }
 
-  /* row: big thumb left, used in search results */
   .row { flex-direction: row; gap: var(--sp-4); }
   .row > :global(.thumb), .row .sk-thumb { width: min(500px, 45%); flex: none; }
   .row .title { font-size: 18px; line-height: 26px; font-weight: 400; }
@@ -70,7 +67,6 @@
     .row > :global(.thumb), .row .sk-thumb { width: 100%; }
   }
 
-  /* skeleton */
   .sk-thumb, .sk-avatar, .sk-line { background: var(--surface); animation: pulse 1.4s ease-in-out infinite; }
   .sk-thumb { aspect-ratio: 16 / 9; border-radius: var(--r-md); }
   .sk-avatar { width: 36px; height: 36px; border-radius: 50%; flex: none; }

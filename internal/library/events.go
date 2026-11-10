@@ -10,9 +10,9 @@ import (
 	"mitube/internal/calendar"
 )
 
-// Event is a run of videos filmed close together: a trip, a party, a
-// Christmas. Events aren't stored; they're worked out from the dates (and
-// countries) whenever they're asked for, so they follow every edit.
+// Event is a run of videos filmed close together. Events aren't stored;
+// they're worked out from dates and countries on every request, so they
+// follow every edit.
 type Event struct {
 	ID     string   `json:"id"` // "2009-08-02_2009-08-09"
 	Title  string   `json:"title"`
@@ -29,7 +29,6 @@ const (
 	eventMin     = 3              // fewer videos aren't an event
 )
 
-// Events lists the events, newest first.
 func (l *Library) Events() []Event {
 	l.mu.RLock()
 	defer l.mu.RUnlock()
@@ -51,7 +50,6 @@ func (l *Library) Events() []Event {
 	return out
 }
 
-// Event finds one event by its ID.
 func (l *Library) Event(id string) (Event, bool) {
 	events := l.Events()
 	i := slices.IndexFunc(events, func(e Event) bool { return e.ID == id })
@@ -61,7 +59,7 @@ func (l *Library) Event(id string) (Event, bool) {
 	return events[i], true
 }
 
-// sameEvent: v (older) continues the run (newest first).
+// sameEvent: run is newest first and v is older than all of it.
 func sameEvent(run []*Video, v *Video) bool {
 	prev, first := day(run[len(run)-1].Date), day(run[0].Date)
 	if prev.Sub(day(v.Date)) > eventGap || first.Sub(day(v.Date)) > eventMaxDays*24*time.Hour {
@@ -78,7 +76,7 @@ func country(place string) string {
 	return c
 }
 
-// event describes a run of videos (newest first). Caller holds l.mu.
+// event: run is newest first. Caller holds l.mu.
 func (l *Library) event(run []*Video) Event {
 	from, to := run[len(run)-1].Date, run[0].Date
 	e := Event{ID: from + "_" + to, From: from, To: to, Count: len(run)}

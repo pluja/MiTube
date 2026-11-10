@@ -4,7 +4,7 @@
 import { mount } from 'svelte';
 import Player from '../ui/Player.svelte';
 
-// next: URL to go to when the video ends (set by a playlist).
+// next: URL to go to when the video ends
 export const player = $state({ video: null, mode: 'full', paused: true, time: 0, views: null, next: null });
 
 let host, dock, videoEl;
@@ -23,7 +23,6 @@ export function setDock(el) {
   dock = el;
 }
 
-/** Watch page: show `video` inline inside `slot`. */
 export function attachPlayer(slot, video) {
   if (player.video?.id !== video.id) {
     player.video = video;
@@ -34,7 +33,6 @@ export function attachPlayer(slot, video) {
   slot.appendChild(ensureHost());
 }
 
-/** Leaving the watch page: keep playing in the mini-player, or close if nothing started. */
 export function detachPlayer() {
   // The page's DOM may already be gone here; the move below happens in the
   // same task, so the browser never pauses the video.
@@ -56,7 +54,6 @@ export function registerVideo(el) {
   videoEl = el;
 }
 
-/** Jump to a time (used by "2:15" links in comments). */
 export function seekTo(seconds) {
   if (!videoEl) return;
   videoEl.currentTime = seconds;

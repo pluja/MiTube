@@ -20,7 +20,7 @@ type probeResult struct {
 	Width, Height          int
 	VideoCodec, AudioCodec string
 	Transfer               string // color transfer, e.g. "arib-std-b67" (HLG) or "smpte2084" (PQ) for HDR
-	camera                        // what the camera recorded about the filming (metadata.go)
+	camera
 }
 
 func probe(file string) (probeResult, error) {
@@ -75,8 +75,6 @@ func isHDR(transfer string) bool { return transfer == "arib-std-b67" || transfer
 const toneMap = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709," +
 	"tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,"
 
-// frameAt saves the frame at `at` seconds as a JPEG thumbnail. New
-// thumbnails are taken 20% in, which is usually past fade-ins and titles.
 func frameAt(video, thumb string, at float64, hdr bool) error {
 	b, err := grab(video, at, Wide, hdr)
 	if err != nil {
@@ -85,7 +83,6 @@ func frameAt(video, thumb string, at float64, hdr bool) error {
 	return atomicfile.Write(thumb, b, 0o644)
 }
 
-// grab returns the frame at `at` seconds as a JPEG, shaped by vf.
 func grab(video string, at float64, vf string, hdr bool) ([]byte, error) {
 	if hdr {
 		vf = toneMap + vf
@@ -104,8 +101,6 @@ func grab(video string, at float64, vf string, hdr bool) ([]byte, error) {
 	return out, nil
 }
 
-// Frames returns n small JPEG stills spread through a video, for an AI
-// service to look at.
 func (l *Library) Frames(id string, n int) ([][]byte, error) {
 	v, ok := l.Get(id)
 	if !ok {
@@ -133,9 +128,8 @@ const (
 	Square = "crop='min(iw,ih)':'min(iw,ih)',scale='min(512,iw)':'min(512,ih)'" // profile photos
 )
 
-// SaveImage converts an uploaded picture (any format ffmpeg reads) into a
-// JPEG at dest, shaped by vf (Wide or Square). Going through ffmpeg also
-// guarantees the result really is an image.
+// SaveImage accepts any picture format ffmpeg reads; going through ffmpeg
+// also guarantees the result really is an image.
 func SaveImage(r io.Reader, dest, vf string) error {
 	src, err := os.CreateTemp(filepath.Dir(dest), ".upload-*")
 	if err != nil {

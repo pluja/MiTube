@@ -1,8 +1,5 @@
-// Seed builds a demo MiTube (library + data) for trying the UI by hand:
-// sample clips, a phone dump to split, a read-only source with videos to
-// review, family accounts, profiles with photos, playlists, comments, likes
-// and a guest link. It uses MiTube's
-// own packages, so the result is exactly what the app would have written.
+// Seed builds a demo MiTube for trying the UI by hand. It writes through
+// MiTube's own packages, so the result is exactly what the app would write.
 //
 //	go run ./scripts/seed                 # → seed/library, seed/data, seed/sources
 //	go run ./scripts/seed -bulk 20000     # plus 20,000 extra videos (hard links, ~no disk)
@@ -102,7 +99,6 @@ func main() {
 	comment("2025-12-24_christmas-eve", grandma, "Best paper hats yet.", 300*time.Hour)
 	comment("2026-03-14_maya-first-bike-ride", leo, "I want a bike too", 2*time.Hour)
 
-	// Chapters and a downloadable video.
 	get(lib.UpdateMeta("2026-08-02_crete-beach-day", func(m *library.Meta) error {
 		m.Description = "Sand everywhere, a jellyfish scare, and Leo refusing to leave the water.\n\n0:00 Arrival\n0:08 Swimming\n0:16 Ice cream"
 		m.Downloadable = true
@@ -127,8 +123,8 @@ Seeded %s, %s and %s.
 `, *libDir, *dataDir, *srcDir, password, guestTok)
 }
 
-// extraClips adds what the sample library lacks: an iPhone-style HEVC/HDR
-// clip (shows the web-copy conversion) and one filmed "on this day".
+// An iPhone-style HEVC/HDR clip exercises web copies; the other is filmed
+// "on this day".
 func extraClips() {
 	clip := func(folder, file string, meta string, args ...string) {
 		dir := filepath.Join(*libDir, folder[:4], folder)
@@ -154,8 +150,7 @@ func extraClips() {
 		"-t", "10", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest")
 }
 
-// creteTrip adds a few days in Crete around the beach day, so there's an
-// event to see (Events in the sidebar).
+// A few days around the beach day, so they group into an event.
 func creteTrip() {
 	clips, _ := filepath.Glob(filepath.Join(*libDir, "*", "*", "*.mp4"))
 	for i, c := range []struct{ folder, title string }{
@@ -170,8 +165,7 @@ func creteTrip() {
 	}
 }
 
-// phoneDump copies a few clips into one folder, as a copied phone backup
-// would be. MiTube lists it in the admin's Inbox, to be split.
+// Several clips in one folder, like a copied phone backup, to be split.
 func phoneDump() {
 	clips, _ := filepath.Glob(filepath.Join(*libDir, "*", "*", "*.mp4"))
 	dir := filepath.Join(*libDir, "Phone dump")
@@ -181,8 +175,7 @@ func phoneDump() {
 	}
 }
 
-// cameraRoll fills a read-only source, "Camera roll", laid out the way a
-// phone backup is. Its videos wait in the Inbox for review.
+// Laid out the way a phone backup is; its videos wait for review.
 func cameraRoll() {
 	clips, _ := filepath.Glob(filepath.Join(*libDir, "*", "*", "*.mp4"))
 	for i, name := range []string{"2025/07/VID_20250714_101500.mp4", "2025/08/VID_20250802_183000.mp4", "Edits/2025-12-31 New Year.mp4", "Edits/Summer recap.mp4"} {
@@ -192,8 +185,7 @@ func cameraRoll() {
 	}
 }
 
-// bulkCopies adds n videos as hard links to the sample clips (and their
-// thumbnails), so they play but take almost no disk space.
+// Hard links, so the copies play but take almost no disk space.
 func bulkCopies(lib *library.Library, n int) {
 	srcs, _ := lib.List(library.Query{})
 	tags := []string{"holiday", "birthday", "school", "summer", "winter", "daily", "park", "trip"}
@@ -216,7 +208,6 @@ func bulkCopies(lib *library.Library, n int) {
 	log.Printf("added %d bulk videos", n)
 }
 
-// photo renders a small gradient JPEG to use as a profile picture.
 func photo(color string) []byte {
 	out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi",
 		"-i", "gradients=size=400x400:c0="+color+":c1=0x5a3d8a:seed=3", "-frames:v", "1", "-f", "image2pipe", "-c:v", "mjpeg", "-").Output()

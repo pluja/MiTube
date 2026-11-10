@@ -1,7 +1,6 @@
 <!--
-  One button for everything.
   variant: tonal (default) | filled | ghost | brand      size: sm | md | lg
-  pressed: toggle state (e.g. Like); tints the icon and sets aria-pressed.
+  pressed: toggle state; sets aria-pressed.
   Without children it becomes a round icon button; pass `label` for a11y.
 -->
 <script>

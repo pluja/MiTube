@@ -1,7 +1,6 @@
 <!--
-  Create a guest link for one video or one playlist: expiring (required),
-  optional PIN, optional download. The link and PIN are shown once, then
-  only hashes remain. target: { videoId | playlistId, title }
+  The link and PIN are shown once; the server keeps only hashes.
+  target: { videoId | playlistId, title }
 -->
 <script>
   import Dialog from '../ui/Dialog.svelte';
@@ -36,7 +35,6 @@
     return String(n).padStart(6, '0');
   }
 
-  // Fresh form each time the dialog opens.
   $effect(() => {
     if (open) { label = ''; days = 7; usePin = true; pin = randomPin(); allowDownload = false; error = ''; result = null; }
   });

@@ -1,5 +1,5 @@
-// Package jobs runs slow work, like asking an AI service about a video,
-// one item at a time in the background, and tells how each one is doing.
+// Package jobs runs slow work one item at a time in the background and
+// reports how each item is doing.
 package jobs
 
 import (
@@ -8,7 +8,6 @@ import (
 	"time"
 )
 
-// Status of an item: queued, working, failed, or done (with a result).
 type Status struct {
 	State  string `json:"state"` // queued | working | failed | done
 	Error  string `json:"error,omitempty"`
@@ -23,14 +22,13 @@ type Queue struct {
 	status map[string]*Status
 }
 
-// New starts a queue that calls run for each item added, one at a time.
 func New(name string, run func(id string) (any, error)) *Queue {
 	q := &Queue{name: name, run: run, ch: make(chan string, 1<<16), status: map[string]*Status{}}
 	go q.worker()
 	return q
 }
 
-// Add queues an item; false if it's already queued or being worked on.
+// Add returns false if the item is already queued or being worked on.
 func (q *Queue) Add(id string) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -42,7 +40,7 @@ func (q *Queue) Add(id string) bool {
 	return true
 }
 
-// Status of an item; nil if it was never added (or was forgotten).
+// Status is nil for items never added or already forgotten.
 func (q *Queue) Status(id string) *Status {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -53,7 +51,6 @@ func (q *Queue) Status(id string) *Status {
 	return nil
 }
 
-// Forget drops an item's finished status.
 func (q *Queue) Forget(id string) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -62,7 +59,6 @@ func (q *Queue) Forget(id string) {
 	}
 }
 
-// Pending counts items queued or being worked on.
 func (q *Queue) Pending() int {
 	q.mu.Lock()
 	defer q.mu.Unlock()

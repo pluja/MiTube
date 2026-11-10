@@ -1,5 +1,5 @@
-// "Continue watching" positions. Saved on the server per person (so you can
-// switch devices) and mirrored in localStorage so thumbnails render instantly.
+// Saved on the server so positions follow the person across devices, and
+// mirrored in localStorage so thumbnails render instantly.
 import { api } from './api.js';
 import { load, store } from './storage.js';
 
@@ -11,7 +11,6 @@ export function getProgress(id) {
   return cache[id] ?? 0;
 }
 
-/** Record a position. Pass sync=true to push to the server immediately. */
 export function setProgress(id, time, duration, sync = false) {
   // Near the start or end counts as "not started" / "finished".
   if (!duration || time < 5 || time > duration - 5) delete cache[id];

@@ -28,12 +28,11 @@ const (
 )
 
 type Options struct {
-	// TrustProxy: honour X-Forwarded-For / X-Forwarded-Proto. Only enable
-	// behind a reverse proxy, otherwise clients can spoof their IP.
+	// Honours X-Forwarded-For/-Proto: only enable behind a reverse proxy,
+	// or clients can spoof their IP.
 	TrustProxy bool
 }
 
-// Deps are the stores the server works with.
 type Deps struct {
 	Library   *library.Library
 	Auth      *auth.Store
@@ -74,7 +73,7 @@ func New(d Deps, opt Options) *Server {
 		tokenLimit: auth.NewLimiter(20, 15*time.Minute),
 		views:      map[string]time.Time{},
 	}
-	if s.subtitles == nil { // switched off
+	if s.subtitles == nil {
 		s.subtitles = subtitles.New(d.Library, ai.Endpoint{})
 	}
 	if s.suggest == nil {
@@ -82,7 +81,6 @@ func New(d Deps, opt Options) *Server {
 	}
 	m := s.mux
 
-	// Accounts
 	m.HandleFunc("GET /api/auth/me", s.me)
 	m.HandleFunc("POST /api/auth/login", s.login)
 	m.HandleFunc("POST /api/auth/logout", s.logout)
@@ -90,10 +88,8 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("GET /api/auth/invite/{token}", s.checkInvite)
 	m.HandleFunc("POST /api/auth/join", s.join)
 
-	// Guests
 	m.HandleFunc("POST /api/guest/open", s.guestOpen)
 
-	// Library (family)
 	m.HandleFunc("GET /api/videos", s.user(s.listVideos))
 	m.HandleFunc("GET /api/videos/{id}", s.user(s.getVideo))
 	m.HandleFunc("GET /api/facets", s.user(s.facets))
@@ -115,7 +111,6 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("PUT /api/playlists/{id}", s.user(s.updatePlaylist))
 	m.HandleFunc("DELETE /api/playlists/{id}", s.user(s.deletePlaylist))
 
-	// Social (family)
 	m.HandleFunc("GET /api/videos/{id}/comments", s.user(s.listComments))
 	m.HandleFunc("POST /api/videos/{id}/comments", s.user(s.addComment))
 	m.HandleFunc("PATCH /api/videos/{id}/comments/{cid}", s.user(s.editComment))
@@ -123,7 +118,6 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("PUT /api/videos/{id}/like", s.user(s.setLike))
 	m.HandleFunc("POST /api/videos/{id}/view", s.user(s.addView))
 
-	// Admin
 	m.HandleFunc("POST /api/rescan", s.admin(s.rescan))
 	m.HandleFunc("GET /api/admin/users", s.admin(s.listUsers))
 	m.HandleFunc("DELETE /api/admin/users/{id}", s.admin(s.removeUser))
@@ -134,7 +128,6 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("POST /api/admin/guest-links", s.admin(s.createGuestLink))
 	m.HandleFunc("DELETE /api/admin/guest-links/{id}", s.admin(s.revokeGuestLink))
 
-	// Authoring (admin)
 	m.HandleFunc("POST /api/admin/uploads", s.admin(s.startUpload))
 	m.HandleFunc("GET /api/admin/uploads/{id}", s.admin(s.uploadStatus))
 	m.HandleFunc("PUT /api/admin/uploads/{id}", s.admin(s.uploadChunk))
@@ -155,13 +148,12 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("GET /api/admin/suggest", s.admin(s.suggestOverview))
 	m.HandleFunc("POST /api/admin/suggest", s.admin(s.requestAllSuggestions))
 
-	// Inbox and sources (admin)
 	m.HandleFunc("GET /api/admin/inbox", s.admin(s.inbox))
 	m.HandleFunc("POST /api/admin/inbox/split", s.admin(s.splitFolder))
 	m.HandleFunc("POST /api/admin/inbox/decide", s.admin(s.decide))
 	m.HandleFunc("PUT /api/admin/sources/{name}", s.admin(s.setSource))
 
-	// Media: family, or a guest whose link covers this video (or its playlist)
+	// No s.user wrapper: guests may reach some media, so each handler checks access.
 	m.HandleFunc("GET /media/{id}/video", s.videoFile)
 	m.HandleFunc("GET /media/{id}/original", s.originalFile)
 	m.HandleFunc("GET /media/{id}/thumb", s.thumbFile)

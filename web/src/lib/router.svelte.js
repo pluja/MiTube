@@ -1,4 +1,3 @@
-// A ~40-line client router: History API plus global link interception.
 export const route = $state({ path: location.pathname, search: location.search });
 
 export function query() {
@@ -30,16 +29,13 @@ addEventListener('click', (e) => {
   navigate(a.href);
 });
 
-/** A video, optionally played as part of a playlist. */
 export const watchUrl = (id, list) => `/watch/${encodeURIComponent(id)}${list ? `?list=${encodeURIComponent(list)}` : ''}`;
 export const playlistUrl = (id) => `/playlist/${encodeURIComponent(id)}`;
 export const personUrl = (name) => `/person/${encodeURIComponent(name)}`;
 export const editUrl = (id) => `/edit/${encodeURIComponent(id)}`;
 export const eventUrl = (id) => `/event/${encodeURIComponent(id)}`;
-/** Home page filtered by year, tag, person or source, e.g. filterUrl('tag', 'summer'). */
 export const filterUrl = (key, value) => `/?${key}=${encodeURIComponent(value)}`;
 
-/** Browser tab title: "Something - MiTube", or just "MiTube". */
 export function setTitle(title) {
   document.title = title ? `${title} - MiTube` : 'MiTube';
 }

@@ -35,8 +35,7 @@
       });
   });
 
-  // Hand the shared player to this page; give it back to the mini dock on leave.
-  // (untracked: the player's own state must not re-trigger this effect)
+  // untracked: the player's own state must not re-trigger this effect.
   $effect(() => {
     if (!slot || !data) return;
     const video = data.video;
@@ -44,8 +43,7 @@
     return () => untrack(detachPlayer);
   });
 
-  // While a browser-friendly copy is being made, check on it; once ready,
-  // hand the new version to the player (it resumes where you were).
+  // Handing the player the web copy keeps the playback position.
   $effect(() => {
     if (!data?.video.transcode) return;
     return pollVideo(id, (v) => {

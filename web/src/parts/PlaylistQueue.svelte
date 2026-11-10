@@ -1,7 +1,3 @@
-<!--
-  The playlist panel beside the player (/watch/…?list=…). Tells the player
-  which video comes next, so it plays on automatically.
--->
 <script>
   import Icon from '../ui/Icon.svelte';
   import VideoCard from '../ui/VideoCard.svelte';

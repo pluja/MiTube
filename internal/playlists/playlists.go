@@ -1,10 +1,9 @@
-// Package playlists keeps playlists ("Summer 2026", "Leo's favourites") in
-// one readable file, library/playlists.json, so they are archived with the
-// videos. Videos are referenced by folder name.
+// Package playlists keeps playlists in one readable file,
+// library/playlists.json, so they are archived with the videos they
+// reference by folder name.
 //
-// Anyone can make playlists. A playlist is private (only its owner sees
-// it) or family (everyone signed in sees it). Owners edit their own; admins
-// may also edit family playlists, but never see someone's private ones.
+// A private playlist is seen only by its owner, a family one by everyone
+// signed in. Admins may edit family playlists but never see private ones.
 package playlists
 
 import (
@@ -81,7 +80,6 @@ func Open(libraryRoot string) (*Store, error) {
 	return st, nil
 }
 
-// Visible lists the playlists v may see: their own, then family ones.
 func (st *Store) Visible(u *auth.User) []Playlist {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -97,7 +95,7 @@ func (st *Store) Visible(u *auth.User) []Playlist {
 	return out
 }
 
-// Get returns a playlist regardless of who asks (e.g. for guest links).
+// Get ignores visibility; GetFor applies it.
 func (st *Store) Get(id string) (Playlist, bool) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -108,8 +106,7 @@ func (st *Store) Get(id string) (Playlist, bool) {
 	return st.lists[i], true
 }
 
-// GetFor returns a playlist only if v may see it (else ErrNotFound, so
-// private playlists don't reveal that they exist).
+// Hidden playlists give ErrNotFound so private ones don't reveal they exist.
 func (st *Store) GetFor(id string, u *auth.User) (Playlist, error) {
 	p, ok := st.Get(id)
 	if !ok || !p.VisibleTo(u) {
@@ -118,7 +115,6 @@ func (st *Store) GetFor(id string, u *auth.User) (Playlist, error) {
 	return p, nil
 }
 
-// Edit is what people can change about a playlist.
 type Edit struct {
 	Title       string   `json:"title"`
 	Description string   `json:"description"`
@@ -195,7 +191,6 @@ func (st *Store) Delete(id string, u *auth.User) error {
 	return st.save()
 }
 
-// ReplaceVideo points every playlist at a video's new ID (after an import).
 func (st *Store) ReplaceVideo(from, to string) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -212,7 +207,7 @@ func (st *Store) ReplaceVideo(from, to string) error {
 	return st.save()
 }
 
-// editable finds a playlist v may change. Caller holds st.mu.
+// Caller holds st.mu.
 func (st *Store) editable(id string, u *auth.User) (*Playlist, error) {
 	i := st.index(id)
 	if i < 0 || !st.lists[i].VisibleTo(u) {

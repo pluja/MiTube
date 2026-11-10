@@ -1,4 +1,3 @@
-<!-- Centered card used for sign-in, join, setup and the guest PIN screen. -->
 <script>
   import Logo from './Logo.svelte';
   let { title, subtitle = '', children } = $props();

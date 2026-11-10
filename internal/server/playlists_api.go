@@ -8,7 +8,6 @@ import (
 	"mitube/internal/playlists"
 )
 
-// playlistSummary is a playlist as shown in lists, menus and the sidebar.
 type playlistSummary struct {
 	ID          string    `json:"id"`
 	Title       string    `json:"title"`
@@ -18,12 +17,11 @@ type playlistSummary struct {
 	Mine        bool      `json:"mine"`
 	CanEdit     bool      `json:"canEdit"`
 	Count       int       `json:"count"`
-	Videos      []string  `json:"videos"` // IDs, so pages can show "saved in this playlist"
+	Videos      []string  `json:"videos"` // IDs
 	Thumb       string    `json:"thumb,omitempty"`
 	Updated     time.Time `json:"updated"`
 }
 
-// items resolves a playlist's video IDs, skipping videos that were removed.
 func (s *Server) items(p playlists.Playlist) []card {
 	var vs []card
 	for _, id := range p.Videos {
@@ -78,7 +76,6 @@ func (s *Server) createPlaylist(w http.ResponseWriter, r *http.Request, u *auth.
 	writeJSON(w, s.summary(p, u))
 }
 
-// updatePlaylist replaces title, description, visibility and the video order.
 func (s *Server) updatePlaylist(w http.ResponseWriter, r *http.Request, u *auth.User) {
 	var e playlists.Edit
 	if !readJSON(w, r, &e) {

@@ -1,4 +1,4 @@
-<!-- Text where timestamps like 2:15 are links that call onseek(seconds). -->
+<!-- onseek(seconds) -->
 <script>
   import { timeParts } from '../lib/format.js';
   let { text = '', onseek } = $props();

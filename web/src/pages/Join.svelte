@@ -1,4 +1,3 @@
-<!-- Handles invite links, password-reset links and the first-run setup link. -->
 <script>
   import Panel from '../ui/Panel.svelte';
   import TextField from '../ui/TextField.svelte';

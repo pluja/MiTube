@@ -66,7 +66,6 @@ func (st *Store) newSession(u *User) (string, error) {
 	return tok, st.save()
 }
 
-// Login checks name and password and returns a new session token.
 func (st *Store) Login(name, password string) (*User, string, error) {
 	st.mu.Lock()
 	u := st.userByName(strings.Join(strings.Fields(name), " "))
@@ -90,7 +89,7 @@ func (st *Store) Login(name, password string) (*User, string, error) {
 
 var dummyHash = hashSecret("not-a-real-password")
 
-// UserForSession resolves a session cookie, sliding its expiry forward.
+// Each use slides the session's expiry forward.
 func (st *Store) UserForSession(tok string) *User {
 	if tok == "" {
 		return nil
@@ -113,7 +112,6 @@ func (st *Store) UserForSession(tok string) *User {
 	return &c
 }
 
-// signOut ends all of a person's sessions (after a reset or removal).
 func (st *Store) signOut(userID string) {
 	for k, s := range st.s.Sessions {
 		if s.UserID == userID {
@@ -129,7 +127,6 @@ func (st *Store) Logout(tok string) {
 	st.save()
 }
 
-// Setup creates the first admin account using the one-time setup token.
 func (st *Store) Setup(token, name, password string) (*User, string, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -178,8 +175,7 @@ func (st *Store) Users() []UserInfo {
 	return out
 }
 
-// RemoveUser deletes an account and signs it out everywhere. Their
-// comments stay in the archive under their name.
+// Their comments stay in the archive under their name.
 func (st *Store) RemoveUser(id string) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()

@@ -1,6 +1,5 @@
-// Package subtitles makes subtitles for videos with a speech-to-text
-// service (see ai.Endpoint.Transcribe), one video at a time, on request:
-// for one video, or for every video that has sound and no subtitles yet.
+// Package subtitles makes subtitles with a speech-to-text service, one
+// video at a time.
 package subtitles
 
 import (
@@ -16,7 +15,7 @@ import (
 	"mitube/internal/usererr"
 )
 
-// maxDuration: longer audio is too big for the API's 25 MB upload limit.
+// Longer audio is too big for the API's 25 MB upload limit.
 const maxDuration = 3 * time.Hour
 
 type Service struct {
@@ -25,7 +24,6 @@ type Service struct {
 	jobs *jobs.Queue
 }
 
-// New starts the service; with a disabled endpoint it does nothing.
 func New(lib *library.Library, api ai.Endpoint) *Service {
 	s := &Service{lib: lib, api: api}
 	s.jobs = jobs.New("subtitles", func(id string) (any, error) { return nil, s.transcribe(id) })
@@ -34,10 +32,9 @@ func New(lib *library.Library, api ai.Endpoint) *Service {
 
 func (s *Service) Enabled() bool { return s.api.Enabled() }
 
-// Host is where audio is sent, for the UI to say so.
 func (s *Service) Host() string { return s.api.Host() }
 
-// Request queues one video (again, if it already has subtitles).
+// Request redoes videos that already have subtitles.
 func (s *Service) Request(id string) error {
 	if !s.Enabled() {
 		return usererr.Error("No transcription service is set up (MITUBE_TRANSCRIPTION_API_ENDPOINT).")
@@ -53,7 +50,6 @@ func (s *Service) Request(id string) error {
 	return nil
 }
 
-// Missing lists the videos that have sound and no subtitles.
 func (s *Service) Missing() []string {
 	all, _ := s.lib.List(library.Query{})
 	var ids []string
@@ -65,7 +61,6 @@ func (s *Service) Missing() []string {
 	return ids
 }
 
-// RequestAll queues every video still missing subtitles.
 func (s *Service) RequestAll() int {
 	n := 0
 	for _, id := range s.Missing() {
@@ -76,8 +71,6 @@ func (s *Service) RequestAll() int {
 	return n
 }
 
-// Status of a video's subtitles while they're made (or if that failed);
-// nil when there's nothing going on.
 func (s *Service) Status(id string) *jobs.Status {
 	if st := s.jobs.Status(id); st != nil && st.State != "done" {
 		return st
@@ -85,7 +78,6 @@ func (s *Service) Status(id string) *jobs.Status {
 	return nil
 }
 
-// Pending counts videos queued or being transcribed.
 func (s *Service) Pending() int { return s.jobs.Pending() }
 
 func (s *Service) transcribe(id string) error {
@@ -113,8 +105,7 @@ func (s *Service) transcribe(id string) error {
 	return err
 }
 
-// extractAudio makes a small speech-quality copy of the sound: mono,
-// 16 kHz, Opus at 20 kbit/s (about 9 MB an hour).
+// A speech-quality copy, about 9 MB an hour.
 func extractAudio(video string) (string, error) {
 	f, err := os.CreateTemp("", "mitube-audio-*.ogg")
 	if err != nil {

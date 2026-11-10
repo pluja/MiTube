@@ -8,7 +8,6 @@ import (
 	"mitube/internal/auth"
 )
 
-// me is the public view of the signed-in person.
 type me struct {
 	ID   string    `json:"id"`
 	Name string    `json:"name"`
@@ -56,8 +55,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// The first-run setup link and invite/reset links work the same way: a
-// one-time token plus a name and password.
+// Password-reset links are invites too, so they redeem through Join.
 func (s *Server) setup(w http.ResponseWriter, r *http.Request) { s.redeem(w, r, s.auth.Setup) }
 func (s *Server) join(w http.ResponseWriter, r *http.Request)  { s.redeem(w, r, s.auth.Join) }
 
@@ -94,8 +92,6 @@ func (s *Server) checkInvite(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, map[string]any{"role": info.Role, "resetFor": info.ResetFor, "createdBy": info.CreatedBy, "expires": info.Expires})
 }
-
-// ---- admin: people and invites
 
 func (s *Server) listUsers(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	writeJSON(w, s.auth.Users())

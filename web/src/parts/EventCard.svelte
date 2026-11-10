@@ -1,4 +1,3 @@
-<!-- An event (a trip, a party, a Christmas): cover, title, how many videos, who. -->
 <script>
   import { eventUrl } from '../lib/router.svelte.js';
   import { hue } from '../lib/format.js';

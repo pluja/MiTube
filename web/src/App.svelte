@@ -26,7 +26,6 @@
   import { setDock } from './lib/player.svelte.js';
   import { loadLibraryInfo } from './lib/store.svelte.js';
 
-  // Pages that work without an account (they render without the app chrome).
   const publicPage = $derived.by(() => {
     const p = route.path;
     let m;
@@ -60,7 +59,6 @@
     return { C: NotFound };
   });
 
-  // Sidebar: docked (full or rail) on wide screens, a drawer otherwise.
   let width = $state(innerWidth);
   let expanded = $state(true);
   let drawer = $state(false);

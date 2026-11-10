@@ -1,7 +1,3 @@
-<!--
-  16:9 thumbnail with duration badge, a "continue watching" bar and,
-  on desktop hover, a muted inline preview (like YouTube's).
--->
 <script>
   import { duration, hue } from '../lib/format.js';
   import { getProgress } from '../lib/progress.svelte.js';

@@ -20,7 +20,6 @@
   let links = $state([]);
   let showRevoked = $state(false);
 
-  // "Invite" dialog
   let inviteOpen = $state(false);
   let inviteRole = $state('family');
   let created = $state(null); // { url, title, text }

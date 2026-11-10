@@ -1,8 +1,6 @@
 // Package calendar knows the occasions families film (Christmas, Semana
-// Santa, Sant Joan, summer…) in English, Spanish, Catalan, Italian, French,
-// German and Portuguese. Search uses it to turn "Christmas 2002" or
-// "Semana Santa 2009" into dates, and titles use it to name a date
-// ("Navidad 2002") when nothing better is known.
+// Santa, Sant Joan, summer…) in seven languages: it turns "Christmas 2002"
+// into dates and names a date ("Navidad 2002") when nothing better is known.
 package calendar
 
 import (
@@ -14,7 +12,6 @@ import (
 	"mitube/internal/words"
 )
 
-// Languages that occasions, months and dates are named in.
 var Languages = []string{"en", "es", "ca", "it", "fr", "de", "pt"}
 
 // Southern flips the seasons (summer is December to March).
@@ -24,7 +21,6 @@ type span struct{ from, to time.Time } // inclusive days
 
 func (s span) has(t time.Time) bool { return !t.Before(s.from) && !t.After(s.to) }
 
-// occasion is something that happens every year.
 type occasion struct {
 	names map[string][]string // per language; the first one names it in titles
 	// local: languages whose titles use it; nil means every language with a
@@ -38,7 +34,7 @@ type occasion struct {
 
 func date(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, time.UTC) }
 
-// days: from m1/d1 to m2/d2; an end month before the start one is next year.
+// An end month before the start month falls in the next year.
 func days(m1 time.Month, d1 int, m2 time.Month, d2 int) func(int) []span {
 	return func(y int) []span {
 		end := y
@@ -73,7 +69,6 @@ func easterSunday(y int) time.Time {
 	return date(y, time.Month(month), (h+l-7*m+114)%31+1)
 }
 
-// nthWeekday: e.g. the 4th Thursday of November.
 func nthWeekday(n int, wd time.Weekday, m time.Month) func(int) []span {
 	return func(y int) []span {
 		t := date(y, m, 1)
@@ -114,17 +109,14 @@ func month(m time.Month) func(int) []span {
 	return func(y int) []span { return []span{{date(y, m, 1), date(y, m+1, 0)}} }
 }
 
-// Year finds a year in a query word.
 func Year(word string) (int, bool) {
 	y, err := strconv.Atoi(word)
 	return y, err == nil && len(word) == 4 && y >= 1900 && y <= 2100
 }
 
-// Match finds the occasions and the year a search query names. The query
-// must be folded (words.Fold). It returns:
-//   - rest: the query without them, to search the text for;
-//   - phrases: what it found, for videos whose text says it instead;
-//   - when: whether a filming date fits (nil if the query names no time).
+// Match expects a folded query (words.Fold). rest is the query without the
+// occasions and year it names, phrases are those names (for videos whose text
+// says them instead), and when is nil if the query names no time.
 func Match(query string) (rest string, phrases []string, when func(time.Time) bool) {
 	rest = " " + query + " "
 	var found []*occasion
@@ -170,10 +162,8 @@ func Match(query string) (rest string, phrases []string, when func(time.Time) bo
 	}
 }
 
-// Name names the most specific occasion a date falls in ("Christmas Eve"),
-// in a language, with the year it belongs to ("Christmas", 2002 for
-// 3 January 2003). Months and seasons don't count; ok is false when no
-// occasion fits.
+// Name picks the most specific occasion ("Christmas Eve") and the year it
+// belongs to (2002 for 3 January 2003). Months and seasons don't count.
 func Name(t time.Time, lang string) (name string, year int, ok bool) {
 	return pick(t, lang, func(rank, best int) bool { return rank < best })
 }
@@ -240,7 +230,7 @@ func DateRange(from, to time.Time, lang string) string {
 	return LongDate(from, lang) + " – " + LongDate(to, lang)
 }
 
-// allNames: every occasion name, folded, longest first.
+// Folded, longest first.
 type namedOccasion struct {
 	name string
 	o    *occasion

@@ -3,9 +3,8 @@ package words
 
 import "strings"
 
-// Fold makes text comparable across spellings: lowercase, no accents, no
-// apostrophes, and hyphens as spaces. "Cap d'Any" and "cap dany" match,
-// as do "cumpleaños" and "cumpleanos", "Saint-Jean" and "saint jean".
+// Fold makes "Cap d'Any" match "cap dany", "cumpleaños" match "cumpleanos"
+// and "Saint-Jean" match "saint jean".
 func Fold(s string) string {
 	return strings.Map(func(r rune) rune {
 		switch r {
@@ -34,7 +33,7 @@ var unaccented = func() map[rune]rune {
 	return m
 }()
 
-// Has reports whether text (folded) contains phrase (folded) as whole words.
+// Has matches whole words only, after folding both sides.
 func Has(text, phrase string) bool {
 	return strings.Contains(" "+text+" ", " "+phrase+" ")
 }

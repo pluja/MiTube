@@ -1,6 +1,5 @@
 <!--
-  Standard page frame: a centred column with a heading row and optional
-  actions. Also sets the browser tab title (docTitle overrides title).
+  Also sets the browser tab title (docTitle overrides title).
   width: narrow | normal | wide
 -->
 <script>

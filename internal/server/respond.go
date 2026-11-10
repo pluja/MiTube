@@ -10,7 +10,6 @@ import (
 	"mitube/internal/usererr"
 )
 
-// respond writes v as JSON. API responses are never cached.
 func respond(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
@@ -26,9 +25,8 @@ func writeErr(w http.ResponseWriter, code int, msg string) {
 	respond(w, code, map[string]string{"error": msg})
 }
 
-// fail reports err. Messages written for people (usererr) are shown: with
-// the given status, or 404 / 403 for missing things / missing permission.
-// Anything else is logged and hidden behind a generic 500.
+// code applies to usererr.Error only. Anything not written for people is
+// logged and hidden behind a generic 500, so internals never reach clients.
 func fail(w http.ResponseWriter, code int, err error) {
 	var ue usererr.Error
 	var nf usererr.NotFound
@@ -46,7 +44,6 @@ func fail(w http.ResponseWriter, code int, err error) {
 	}
 }
 
-// throttled answers 429 when ip has used up its failed attempts.
 func throttled(w http.ResponseWriter, l *auth.Limiter, ip string) bool {
 	if l.Blocked(ip) {
 		writeErr(w, http.StatusTooManyRequests, "Too many attempts. Try again in 15 minutes.")
@@ -55,7 +52,6 @@ func throttled(w http.ResponseWriter, l *auth.Limiter, ip string) bool {
 	return false
 }
 
-// readJSON decodes a small JSON body, answering 400 if it's malformed.
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	if err := json.NewDecoder(r.Body).Decode(v); err != nil {

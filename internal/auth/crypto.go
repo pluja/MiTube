@@ -12,8 +12,7 @@ import (
 	"strings"
 )
 
-// newToken returns 256 random bits, URL-safe. Tokens are shown to people
-// once and only their hash is stored.
+// Tokens are shown to people once; only their hash is stored.
 func newToken() string {
 	b := make([]byte, 32)
 	rand.Read(b)

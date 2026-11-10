@@ -14,10 +14,8 @@ import (
 	"mitube/internal/library"
 )
 
-// mediaAccess: family members watch everything, but download only what an
-// admin marked downloadable (admins download anything). Guests see only
-// their link's video or the videos now in their link's playlist, and
-// download only if the link allows that.
+// Guests reach only their link's video or whatever is in its playlist right
+// now, so removing a video from the playlist revokes it.
 func (s *Server) mediaAccess(r *http.Request, download bool) (library.Video, bool) {
 	v, ok := s.lib.Get(r.PathValue("id"))
 	if !ok {
@@ -34,7 +32,6 @@ func (s *Server) mediaAccess(r *http.Request, download bool) (library.Video, boo
 	return v, false
 }
 
-// grantCovers: does a guest's link include this video?
 func (s *Server) grantCovers(g auth.Grant, videoID string) bool {
 	if g.VideoID != "" {
 		return g.VideoID == videoID
@@ -43,9 +40,8 @@ func (s *Server) grantCovers(g auth.Grant, videoID string) bool {
 	return ok && slices.Contains(p.Videos, videoID)
 }
 
-// videoFile streams the web copy when there is one (e.g. for iPhone HEVC),
-// else the original. http.ServeContent handles Range requests, so seeking
-// works and only what is watched gets transferred.
+// PlayFile prefers the web copy (e.g. for iPhone HEVC). http.ServeContent
+// handles Range requests, so seeking works and only what's watched is sent.
 func (s *Server) videoFile(w http.ResponseWriter, r *http.Request) {
 	v, ok := s.mediaAccess(r, false)
 	if !ok {
@@ -55,7 +51,6 @@ func (s *Server) videoFile(w http.ResponseWriter, r *http.Request) {
 	serveFile(w, r, v.PlayFile(), "private, max-age=3600")
 }
 
-// originalFile is the untouched original, as a download named after the title.
 func (s *Server) originalFile(w http.ResponseWriter, r *http.Request) {
 	v, ok := s.mediaAccess(r, true)
 	if !ok {
@@ -93,8 +88,8 @@ func serveFile(w http.ResponseWriter, r *http.Request, name, cache string) {
 	http.ServeContent(w, r, fi.Name(), fi.ModTime(), f)
 }
 
-// app serves the built Svelte app. Unknown paths get index.html so the
-// client-side router can handle them.
+// Unknown extensionless paths get index.html so the client-side router can
+// handle them.
 func (s *Server) app(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)

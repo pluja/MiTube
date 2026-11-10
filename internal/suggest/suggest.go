@@ -1,9 +1,8 @@
-// Package suggest asks a vision language model (see ai.Endpoint.Ask) for a
-// video's title, description and tags, from a few frames and what MiTube
-// already knows: when (and which occasion), where, who, and what's said.
+// Package suggest asks a vision language model for a video's title,
+// description and tags, from a few frames and what MiTube already knows:
+// when (and which occasion), where, who, and what's said.
 //
-// For one video, it's a suggestion the admin may use on the edit page.
-// For all of them, it replaces only titles MiTube made up itself.
+// Batch runs replace only titles MiTube made up itself.
 package suggest
 
 import (
@@ -19,7 +18,6 @@ import (
 	"mitube/internal/usererr"
 )
 
-// Suggestion is what the model proposes.
 type Suggestion struct {
 	Title       string   `json:"title"`
 	Description string   `json:"description"`
@@ -34,7 +32,7 @@ type Service struct {
 	batch *jobs.Queue // all videos: applied to made-up titles
 }
 
-// New starts the service; lang is the language to write in (calendar.Languages).
+// lang is the language to write in, one of calendar.Languages.
 func New(lib *library.Library, api ai.Endpoint, lang string) *Service {
 	s := &Service{lib: lib, api: api, lang: lang}
 	s.jobs = jobs.New("suggest", func(id string) (any, error) { return s.suggest(id) })
@@ -44,7 +42,6 @@ func New(lib *library.Library, api ai.Endpoint, lang string) *Service {
 
 func (s *Service) Enabled() bool { return s.api.Enabled() }
 
-// Host is where frames are sent, for the UI to say so.
 func (s *Service) Host() string { return s.api.Host() }
 
 func (s *Service) check(id string) error {
@@ -57,7 +54,6 @@ func (s *Service) check(id string) error {
 	return nil
 }
 
-// Request asks for a suggestion for one video; see Status for the answer.
 func (s *Service) Request(id string) error {
 	if err := s.check(id); err != nil {
 		return err
@@ -67,10 +63,9 @@ func (s *Service) Request(id string) error {
 	return nil
 }
 
-// Status of a requested suggestion; when done, Result is a Suggestion.
+// When done, Result is a Suggestion.
 func (s *Service) Status(id string) *jobs.Status { return s.jobs.Status(id) }
 
-// Untitled lists videos whose title MiTube made up and no model improved.
 func (s *Service) Untitled() []string {
 	all, _ := s.lib.List(library.Query{})
 	var ids []string
@@ -82,7 +77,6 @@ func (s *Service) Untitled() []string {
 	return ids
 }
 
-// RequestAll titles every video in Untitled, in the background.
 func (s *Service) RequestAll() int {
 	n := 0
 	for _, id := range s.Untitled() {
@@ -93,11 +87,10 @@ func (s *Service) RequestAll() int {
 	return n
 }
 
-// Pending counts videos waiting to be titled in the background.
 func (s *Service) Pending() int { return s.batch.Pending() }
 
-// apply writes a suggestion into a video whose title is still made up;
-// a description is only added where there's none.
+// Only made-up titles are replaced; a description is only added where
+// there's none.
 func (s *Service) apply(id string) error {
 	sug, err := s.suggest(id)
 	if err != nil {
@@ -154,7 +147,6 @@ func (s *Service) suggest(id string) (Suggestion, error) {
 	return sug, nil
 }
 
-// facts is what MiTube knows about a video, written for the model.
 func facts(v library.Video, lang string) string {
 	var b strings.Builder
 	b.WriteString("Facts:\n")

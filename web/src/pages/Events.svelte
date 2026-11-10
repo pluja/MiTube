@@ -1,4 +1,3 @@
-<!-- Every event, newest first: videos filmed close together, grouped by MiTube. -->
 <script>
   import Page from '../ui/Page.svelte';
   import EmptyState from '../ui/EmptyState.svelte';

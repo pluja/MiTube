@@ -149,7 +149,6 @@ func (s *Server) setLike(w http.ResponseWriter, r *http.Request, u *auth.User) {
 	writeJSON(w, summarize(d, u))
 }
 
-// addView counts a view at most once per person per video every 6 hours.
 func (s *Server) addView(w http.ResponseWriter, r *http.Request, u *auth.User) {
 	v, ok := s.videoOr404(w, r)
 	if !ok {

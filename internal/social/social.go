@@ -1,6 +1,6 @@
-// Package social stores comments, likes and view counts *inside each video
-// folder* (comments.json), so they are archived together with the video.
-// Names are stored alongside user IDs so the file makes sense on its own.
+// Package social stores comments, likes and view counts in each video
+// folder's comments.json, so they are archived with the video. Names are
+// stored alongside user IDs so the file makes sense on its own.
 package social
 
 import (
@@ -73,8 +73,7 @@ func (s *Store) Get(dir string) Data {
 	return s.load(dir).clone()
 }
 
-// Update applies fn and writes comments.json atomically. If fn fails,
-// nothing changes.
+// If fn fails, nothing changes.
 func (s *Store) Update(dir string, fn func(*Data) error) (Data, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -90,14 +89,12 @@ func (s *Store) Update(dir string, fn func(*Data) error) (Data, error) {
 	return next.clone(), nil
 }
 
-// Forget drops one folder's cached data (its video was moved away).
 func (s *Store) Forget(dir string) {
 	s.mu.Lock()
 	delete(s.cache, dir)
 	s.mu.Unlock()
 }
 
-// Move moves a video's comments to its new folder (after an import).
 func (s *Store) Move(from, to string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -110,9 +107,7 @@ func (s *Store) Move(from, to string) error {
 	return nil
 }
 
-// Reindex forgets everything (after a rescan, folders may have moved) and
-// reloads the given folders' comments in the background, so ByAuthor
-// never has to read the disk.
+// Reindex reloads in the background so ByAuthor never has to read the disk.
 func (s *Store) Reindex(dirs []string) {
 	s.mu.Lock()
 	s.cache = map[string]*Data{}
@@ -126,14 +121,12 @@ func (s *Store) Reindex(dirs []string) {
 	}()
 }
 
-// Authored is a comment and the video folder it belongs to.
 type Authored struct {
 	Comment
 	Dir string
 }
 
-// ByAuthor returns someone's n newest comments, across the folders loaded
-// so far (all of them, once Reindex is done).
+// Only folders loaded so far are searched (all of them once Reindex is done).
 func (s *Store) ByAuthor(authorID string, n int) []Authored {
 	var out []Authored
 	s.mu.Lock()

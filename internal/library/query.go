@@ -12,15 +12,14 @@ import (
 
 type Query struct {
 	Q, Tag, Person, Year, Source, Place, Camera string
-	From, To                                    string // filming dates, inclusive (an event)
-	Oldest                                      bool   // oldest first, to watch in order
+	From, To                                    string // filming dates, inclusive
+	Oldest                                      bool
 	Offset, Limit                               int
 }
 
-// List filters and searches the shown videos, newest first; videos whose
-// title matches the search come before the rest. A search may name a time
-// ("Christmas 2002", "Semana Santa", "agosto 2015"): then a video must be
-// filmed then, or say so in its text.
+// List puts videos whose title matches the search first. A search may name
+// a time ("Christmas 2002", "Semana Santa", "agosto 2015"): then a video
+// must be filmed then, or say so in its text.
 func (l *Library) List(q Query) (items []Video, total int) {
 	rest, phrases, when := calendar.Match(words.Fold(q.Q))
 	terms := strings.Fields(rest)
@@ -73,9 +72,8 @@ func (l *Library) List(q Query) (items []Video, total int) {
 	return items, total
 }
 
-// Related returns videos close in time to v, which for family memories
-// works better than any recommendation algorithm. Shared people or tags
-// pull a video closer.
+// Related ranks by closeness in time, which suits family memories better
+// than any recommendation algorithm; shared people or tags pull closer.
 func (l *Library) Related(v Video, n int) []Video {
 	type scored struct {
 		v    *Video
@@ -160,9 +158,8 @@ func (l *Library) Facets() Facets {
 	return Facets{Years: ys, Tags: byCount(tags), People: byCount(people), Sources: byCount(sources), Loading: l.Loading()}
 }
 
-// OnThisDay returns videos filmed on the same day of the year as today (a
-// YYYY-MM-DD date in the viewer's timezone), in earlier years, newest
-// first. With none on the exact day, it widens to a week either side and
+// OnThisDay takes today as YYYY-MM-DD in the viewer's time zone. With no
+// video on that day in earlier years, it widens to a week either side and
 // reports exact=false.
 func (l *Library) OnThisDay(today string) (items []Video, exact bool) {
 	t, err := time.Parse(time.DateOnly, today)
@@ -192,9 +189,8 @@ func (l *Library) OnThisDay(today string) (items []Video, exact bool) {
 	return near, false
 }
 
-// Occasion returns the occasion today (the viewer's YYYY-MM-DD) falls in,
-// named in the library's language, and the videos of that occasion in
-// earlier years: "Christmas through the years".
+// Occasion takes today as the viewer's YYYY-MM-DD and returns that
+// occasion's videos from earlier years.
 func (l *Library) Occasion(today string) (name string, items []Video) {
 	t, err := time.Parse(time.DateOnly, today)
 	if err != nil {

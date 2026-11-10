@@ -32,7 +32,7 @@ type InviteInfo struct {
 	UsedBy    string    `json:"usedBy,omitempty"`
 }
 
-// CreateInvite returns the plain token; it is not retrievable later.
+// The plain token is returned once and cannot be retrieved later.
 func (st *Store) CreateInvite(by *User, role Role, resetUserID string) (string, InviteInfo, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -85,7 +85,7 @@ func (st *Store) validInvite(tok string) *Invite {
 	return st.recoveryInvite(tok)
 }
 
-// CheckInvite reports what an invite link is for, without using it.
+// CheckInvite does not use up the invite.
 func (st *Store) CheckInvite(tok string) (InviteInfo, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -96,8 +96,6 @@ func (st *Store) CheckInvite(tok string) (InviteInfo, error) {
 	return st.inviteInfo(i), nil
 }
 
-// Join redeems an invite: creates the account (or resets the password)
-// and signs the person in.
 func (st *Store) Join(tok, name, password string) (*User, string, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()

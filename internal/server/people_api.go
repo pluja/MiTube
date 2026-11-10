@@ -14,7 +14,6 @@ import (
 	"mitube/internal/social"
 )
 
-// personView is a person as the app shows them.
 type personView struct {
 	Name        string `json:"name"`
 	Videos      int    `json:"videos"`
@@ -35,8 +34,6 @@ func (s *Server) personView(p people.Person, videos int, u *auth.User) personVie
 	return pv
 }
 
-// listPeople: everyone tagged in a video, plus profiles not tagged yet,
-// most-filmed first.
 func (s *Server) listPeople(w http.ResponseWriter, r *http.Request, u *auth.User) {
 	counts := map[string]int{}
 	var names []string
@@ -82,7 +79,6 @@ func (s *Server) setPersonPhoto(w http.ResponseWriter, r *http.Request, u *auth.
 	s.writePerson(w, u, p, err)
 }
 
-// linkPerson connects a person to a family account (admin).
 func (s *Server) linkPerson(w http.ResponseWriter, r *http.Request, u *auth.User) {
 	var body struct{ AccountID string }
 	if !readJSON(w, r, &body) {
@@ -111,7 +107,6 @@ func (s *Server) writePerson(w http.ResponseWriter, u *auth.User, p people.Perso
 	writeJSON(w, s.personView(p, n, u))
 }
 
-// personComments: the latest comments by the account linked to a person.
 func (s *Server) personComments(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	type item struct {
 		social.Comment
@@ -130,7 +125,6 @@ func (s *Server) personComments(w http.ResponseWriter, r *http.Request, _ *auth.
 	writeJSON(w, out)
 }
 
-// personPhoto serves a profile photo (family only).
 func (s *Server) personPhoto(w http.ResponseWriter, r *http.Request) {
 	file := s.people.PhotoFile(s.people.Get(r.PathValue("name")))
 	if s.currentUser(r) == nil || file == "" {

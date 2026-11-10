@@ -1,7 +1,4 @@
-<!--
-  Clamped text with "…more" / "Show less", like YouTube's description box.
-  With onseek, timestamps in the text become links.
--->
+<!-- With onseek, timestamps in the text become links. -->
 <script>
   import TimeText from './TimeText.svelte';
   let { text = '', lines = 3, onseek, children } = $props();

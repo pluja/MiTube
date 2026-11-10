@@ -60,8 +60,6 @@ func setupServer(t *testing.T) (*httptest.Server, *auth.Store) {
 	return setupServerWith(t, library.Options{})
 }
 
-// setupServerWith: two fake videos (no ffmpeg needed), the given library
-// options, and changes to the server's dependencies before it starts.
 func setupServerWith(t *testing.T, opt library.Options, configure ...func(*Deps)) (*httptest.Server, *auth.Store) {
 	t.Helper()
 	root, data := t.TempDir(), t.TempDir()
@@ -97,7 +95,6 @@ func TestGuestLinkSecurity(t *testing.T) {
 	srv, st := setupServer(t)
 	admin := newClient(t, srv.URL)
 
-	// Nothing is visible before signing in.
 	if code, _ := admin.do("GET", "/api/videos", nil); code != 401 {
 		t.Fatalf("anonymous list: got %d, want 401", code)
 	}
@@ -105,7 +102,6 @@ func TestGuestLinkSecurity(t *testing.T) {
 		t.Fatalf("anonymous media: got %d, want 404", code)
 	}
 
-	// First-run setup needs the secret token.
 	if code, _ := admin.do("POST", "/api/auth/setup", map[string]string{"token": "guess", "name": "Mallory", "password": "password123"}); code != 400 {
 		t.Fatalf("setup with wrong token: got %d", code)
 	}
@@ -113,7 +109,6 @@ func TestGuestLinkSecurity(t *testing.T) {
 		t.Fatalf("setup: got %d", code)
 	}
 
-	// Create a PIN-protected guest link for one video.
 	code, res := admin.do("POST", "/api/admin/guest-links", map[string]any{"videoId": "2026-01-01_shared", "label": "Aunt Sue", "pin": "4321", "days": 7})
 	if code != 200 {
 		t.Fatalf("create link: %d %v", code, res)
@@ -122,7 +117,6 @@ func TestGuestLinkSecurity(t *testing.T) {
 	linkID := res["link"].(map[string]any)["id"].(string)
 
 	guest := newClient(t, srv.URL)
-	// Without the PIN: no video info at all.
 	code, res = guest.do("POST", "/api/guest/open", map[string]string{"token": token})
 	if code != 401 || res["pinRequired"] != true || res["videos"] != nil {
 		t.Fatalf("open without pin: %d %v", code, res)
@@ -130,7 +124,6 @@ func TestGuestLinkSecurity(t *testing.T) {
 	if code, _ := guest.do("GET", "/media/2026-01-01_shared/video", nil); code != 404 {
 		t.Fatalf("media before pin: %d", code)
 	}
-	// Correct PIN.
 	code, res = guest.do("POST", "/api/guest/open", map[string]string{"token": token, "pin": "4321"})
 	if code != 200 {
 		t.Fatalf("open with pin: %d %v", code, res)
@@ -141,11 +134,9 @@ func TestGuestLinkSecurity(t *testing.T) {
 			t.Errorf("guest response leaks %q", leak)
 		}
 	}
-	// The guest can watch that one video…
 	if code, _ := guest.do("GET", "/media/2026-01-01_shared/video", nil); code != 200 {
 		t.Fatalf("guest media: %d", code)
 	}
-	// …but nothing else.
 	if code, _ := guest.do("GET", "/media/2026-01-02_private/video", nil); code != 404 {
 		t.Fatalf("guest other video: %d", code)
 	}
@@ -188,7 +179,6 @@ func TestPinLockout(t *testing.T) {
 	if code, _ := guest.do("POST", "/api/guest/open", map[string]string{"token": token, "pin": "0000"}); code != 429 {
 		t.Fatalf("5th wrong pin should lock: %d", code)
 	}
-	// Even the right PIN is refused while locked.
 	if code, _ := guest.do("POST", "/api/guest/open", map[string]string{"token": token, "pin": "1111"}); code != 429 {
 		t.Fatalf("right pin while locked: %d", code)
 	}
@@ -286,20 +276,17 @@ func TestConsoleRecovery(t *testing.T) {
 	if code, res := c.do("POST", "/api/auth/join", map[string]string{"token": tok, "password": "a brand new one"}); code != 200 {
 		t.Fatalf("recovery join: %d %v", code, res)
 	}
-	// Works once only.
 	if code, _ := c.do("POST", "/api/auth/join", map[string]string{"token": tok, "password": "another one!"}); code != 400 {
 		t.Fatalf("recovery reused: %d", code)
 	}
 	if code, _ := newClient(t, srv.URL).do("POST", "/api/auth/login", map[string]string{"name": "Niri", "password": "a brand new one"}); code != 200 {
 		t.Fatalf("login with new password: %d", code)
 	}
-	// The old session was signed out by the reset.
 	if code, _ := admin.do("GET", "/api/videos", nil); code != 401 {
 		t.Fatalf("old session still valid: %d", code)
 	}
 }
 
-// adminAndFamily signs in an admin and a family member (Leo).
 func adminAndFamily(t *testing.T) (admin, fam *client) {
 	t.Helper()
 	srv, st := setupServer(t)
@@ -317,7 +304,6 @@ func adminAndFamilyOn(t *testing.T, srv *httptest.Server, st *auth.Store) (admin
 	return admin, joinAs(t, srv, admin, "Leo")
 }
 
-// joinAs invites and signs in a new family member.
 func joinAs(t *testing.T, srv *httptest.Server, admin *client, name string) *client {
 	t.Helper()
 	_, inv := admin.do("POST", "/api/admin/invites", map[string]any{"role": "family"})
@@ -351,12 +337,11 @@ func TestPlaylistOwnershipAndVisibility(t *testing.T) {
 	admin, leo := adminAndFamilyOn(t, srv, st)
 	maya := joinAs(t, srv, admin, "Maya")
 
-	// Leo makes a private playlist and a family one.
 	_, priv := leo.do("POST", "/api/playlists", map[string]any{"title": "Dinosaurs", "visibility": "private", "videos": []string{"2026-01-01_shared"}})
 	_, fam := leo.do("POST", "/api/playlists", map[string]any{"title": "Holidays", "visibility": "family"})
 	privID, famID := priv["id"].(string), fam["id"].(string)
 
-	// Private: only Leo sees it; not Maya, not even an admin.
+	// Not even an admin sees someone's private playlist.
 	for name, c := range map[string]*client{"maya": maya, "admin": admin} {
 		if code, _ := c.do("GET", "/api/playlists/"+privID, nil); code != 404 {
 			t.Errorf("%s sees Leo's private playlist: %d", name, code)
@@ -366,7 +351,6 @@ func TestPlaylistOwnershipAndVisibility(t *testing.T) {
 		t.Errorf("owner can't see own private playlist: %d", code)
 	}
 
-	// Family: everyone sees it; only Leo (and admins) may change it.
 	edit := map[string]any{"title": "Holidays!", "visibility": "family", "videos": []string{}}
 	if code, _ := maya.do("PUT", "/api/playlists/"+famID, edit); code != 403 {
 		t.Errorf("maya edits Leo's playlist: %d", code)
@@ -380,7 +364,6 @@ func TestPlaylistOwnershipAndVisibility(t *testing.T) {
 		t.Errorf("admin edit of family playlist: %d %v", code, res)
 	}
 
-	// Lists show each person only what they may see.
 	countFor := func(c *client) int {
 		c.t.Helper()
 		req, _ := http.NewRequest("GET", c.base+"/api/playlists", nil)
@@ -426,12 +409,11 @@ func TestGuestPlaylistLink(t *testing.T) {
 	if code, _ := guest.do("GET", "/media/2026-01-02_private/video", nil); code != 200 {
 		t.Fatalf("added video not visible: %d", code)
 	}
-	// Deleting the playlist ends access.
 	admin.do("DELETE", "/api/playlists/"+plID, nil)
 	if code, _ := guest.do("GET", "/media/2026-01-02_private/video", nil); code != 404 {
 		t.Fatalf("deleted playlist still grants access: %d", code)
 	}
-	// Admins can't share someone's private playlist (they can't see it).
+	// 404: admins can't see someone's private playlist, so they can't share it.
 	_, priv := leo.do("POST", "/api/playlists", map[string]any{"title": "Mine", "visibility": "private"})
 	if code, _ := admin.do("POST", "/api/admin/guest-links", map[string]any{"playlistId": priv["id"], "days": 1}); code != 404 {
 		t.Fatalf("admin shared a private playlist: %d", code)
@@ -443,13 +425,11 @@ func TestPeopleProfiles(t *testing.T) {
 	admin, leo := adminAndFamilyOn(t, srv, st)
 	maya := joinAs(t, srv, admin, "Maya Account")
 
-	// The tagged person appears in the list with their video count.
 	code, _ := leo.do("GET", "/api/people/Maya", nil)
 	if code != 200 {
 		t.Fatalf("get person: %d", code)
 	}
 
-	// Family members can't edit someone else's profile; admins can.
 	profile := map[string]any{"bio": "Loves dinosaurs", "birthday": "2021-05-05"}
 	if code, _ := leo.do("PUT", "/api/people/Maya", profile); code != 403 {
 		t.Errorf("leo edits Maya: %d", code)
@@ -461,7 +441,6 @@ func TestPeopleProfiles(t *testing.T) {
 		t.Errorf("future birthday accepted: %d", code)
 	}
 
-	// Only admins link accounts; once linked, Maya edits her own profile.
 	mayaID := accountID(t, admin, "Maya Account")
 	if code, _ := leo.do("PUT", "/api/admin/people/Maya/account", map[string]any{"accountId": mayaID}); code != 403 {
 		t.Errorf("leo links accounts: %d", code)
@@ -473,7 +452,7 @@ func TestPeopleProfiles(t *testing.T) {
 		t.Errorf("maya edits her own profile: %d", code)
 	}
 
-	// Her comments show up on her profile, also after a rescan (read back from disk).
+	// Also after a rescan, which reads comments back from disk.
 	maya.do("POST", "/api/videos/2026-01-01_shared/comments", map[string]any{"text": "Me at the beach!"})
 	personComments := func() []map[string]any {
 		res, err := leo.c.Get(srv.URL + "/api/people/Maya/comments")
@@ -522,14 +501,12 @@ func TestPersonPhoto(t *testing.T) {
 	if code, _ := newClient(t, srv.URL).do("GET", photo, nil); code != 404 {
 		t.Errorf("anonymous sees photo: %d", code)
 	}
-	// Not a picture.
 	req, _ = http.NewRequest("PUT", srv.URL+"/api/people/Maya/photo", strings.NewReader("not an image"))
 	if res, _ := admin.c.Do(req); res.StatusCode == 200 {
 		t.Error("accepted a non-image as photo")
 	}
 }
 
-// accountID looks up a family account's ID by name (admin client).
 func accountID(t *testing.T, admin *client, name string) string {
 	t.Helper()
 	req, _ := http.NewRequest("GET", admin.base+"/api/admin/users", nil)
@@ -572,7 +549,6 @@ func TestSourceVideosNeedReview(t *testing.T) {
 		t.Errorf("waiting video's thumbnail should go through the inbox route: %s", thumb)
 	}
 
-	// Until published, family can't reach it in any way; the admin can preview it.
 	for _, p := range []string{"/api/videos/" + id, "/media/" + id + "/video", "/media/inbox/" + id + "/video", thumb} {
 		if code, _ := fam.do("GET", p, nil); code != 404 {
 			t.Errorf("family GET %s: %d, want 404", p, code)
@@ -585,7 +561,6 @@ func TestSourceVideosNeedReview(t *testing.T) {
 		t.Errorf("family publishes: %d", code)
 	}
 
-	// Published: family can watch, comment and add it to a playlist.
 	if code, _ := admin.do("POST", "/api/admin/inbox/decide", map[string]any{"all": true, "decision": "published"}); code != 200 {
 		t.Fatalf("publish all: %d", code)
 	}
@@ -595,7 +570,6 @@ func TestSourceVideosNeedReview(t *testing.T) {
 	fam.do("POST", "/api/videos/"+id+"/comments", map[string]any{"text": "So much snow"})
 	_, pl := fam.do("POST", "/api/playlists", map[string]any{"title": "Winter", "visibility": "family", "videos": []string{id}})
 
-	// Importing keeps the comments and the playlist place.
 	code, got := admin.do("POST", "/api/admin/videos/"+id+"/import", nil)
 	if code != 200 || got["id"] == id {
 		t.Fatalf("import: %d %v", code, got)
@@ -616,7 +590,6 @@ func TestSubtitles(t *testing.T) {
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		t.Skip("ffmpeg not installed")
 	}
-	// A stand-in for an OpenAI-compatible speech-to-text service.
 	var got struct{ model, auth, file string }
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/audio/transcriptions" || r.ParseMultipartForm(10<<20) != nil {
@@ -683,7 +656,6 @@ func TestAITitles(t *testing.T) {
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		t.Skip("ffmpeg not installed")
 	}
-	// A stand-in for an OpenAI-compatible vision model.
 	var asked struct {
 		model, facts string
 		images       int
@@ -728,7 +700,6 @@ func TestAITitles(t *testing.T) {
 	if code, _ := fam.do("POST", "/api/admin/videos/IMG_0001/suggest", nil); code != 403 {
 		t.Errorf("family asks for a title: %d", code)
 	}
-	// One video: a suggestion, nothing changed.
 	admin.do("POST", "/api/admin/videos/2025-05-05_maya-turns-five/suggest", nil)
 	var status map[string]any
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {

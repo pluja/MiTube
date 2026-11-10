@@ -9,9 +9,9 @@ import (
 	"mitube/internal/usererr"
 )
 
-// Loose is a folder holding several videos and no meta.json, say a copied
-// phone backup, or videos placed straight in the library root. MiTube
-// shows one video per folder, so these wait for an admin to split them.
+// Loose is a folder holding several videos and no meta.json (a copied
+// phone backup), or the library root holding any. MiTube shows one video
+// per folder, so these wait for an admin to split them.
 type Loose struct {
 	Path   string `json:"path"` // relative to the library root; "." is the root
 	Videos int    `json:"videos"`
@@ -25,10 +25,9 @@ func (l *Library) Loose() []Loose {
 	return slices.Clone(l.loose)
 }
 
-// Split gives every video in a loose folder a folder of its own, named
-// after its filming date and file name, inside the loose folder (so its
-// grouping is kept), or inside the year folders for the library root.
-// It returns how many videos it placed.
+// Split puts the new folders inside the loose one, so its grouping is
+// kept (the root's videos go to year folders), and returns how many
+// videos it placed.
 func (l *Library) Split(path string) (int, error) {
 	l.mu.RLock()
 	known := slices.ContainsFunc(l.loose, func(x Loose) bool { return x.Path == path })

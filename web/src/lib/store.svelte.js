@@ -1,7 +1,6 @@
 import { api } from './api.js';
 import { isAdmin } from './session.svelte.js';
 
-// Library-wide data shared by the sidebar, chips, forms and styleguide.
 export const store = $state({ facets: { years: [], tags: [], people: [] }, playlists: [], people: [], inbox: 0, version: 0 });
 
 export async function loadLibraryInfo() {
@@ -19,7 +18,7 @@ export async function loadLibraryInfo() {
   if (inbox.value) store.inbox = inbox.value.total + inbox.value.loose.length;
 }
 
-/** Call after anything that changes the library; open pages re-fetch. */
+/** Open pages re-fetch when `version` changes. */
 export function libraryChanged() {
   loadLibraryInfo();
   store.version++;

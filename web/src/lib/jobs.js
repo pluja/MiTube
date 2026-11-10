@@ -3,7 +3,7 @@
 
 export const working = (status) => status?.state === 'queued' || status?.state === 'working';
 
-/** For $effect: call check every few seconds while `busy` is true; returns the cleanup. */
+/** Returns the cleanup, so it can be an $effect's return value. */
 export function every(busy, check, ms = 3000) {
   if (!busy) return;
   const t = setInterval(check, ms);

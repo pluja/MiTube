@@ -1,7 +1,3 @@
-<!--
-  A person's photo if they have one (looked up by name, or by account for
-  comment authors), otherwise coloured initials.
--->
 <script>
   import { hue } from '../lib/format.js';
   import { photoOf } from '../lib/people.js';

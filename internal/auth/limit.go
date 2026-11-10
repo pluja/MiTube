@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// Limiter counts failures per key (e.g. client IP) in a fixed window.
-// It slows down password, PIN and token guessing.
+// Limiter slows down password, PIN and token guessing by counting failures
+// per key (e.g. client IP) in a fixed window.
 type Limiter struct {
 	max    int
 	window time.Duration
@@ -23,7 +23,6 @@ func NewLimiter(max int, window time.Duration) *Limiter {
 	return &Limiter{max: max, window: window, hits: map[string]*bucket{}}
 }
 
-// Blocked reports whether key has used up its failures for this window.
 func (l *Limiter) Blocked(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()

@@ -7,12 +7,10 @@ type Error string
 
 func (e Error) Error() string { return string(e) }
 
-// NotFound is a missing thing ("Video not found.").
 type NotFound string
 
 func (e NotFound) Error() string { return string(e) }
 
-// Forbidden is something this person may not do ("Only the owner can…").
 type Forbidden string
 
 func (e Forbidden) Error() string { return string(e) }

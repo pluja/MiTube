@@ -1,4 +1,3 @@
-<!-- Living documentation of the design system: every token and component, rendered. -->
 <script>
   import Page from '../ui/Page.svelte';
   import Button from '../ui/Button.svelte';

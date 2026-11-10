@@ -1,5 +1,4 @@
 <script>
-  // multiline renders a growing <textarea> instead of an <input>.
   let { label, value = $bindable(''), error = '', hint = '', multiline = false, ...rest } = $props();
   const id = $props.id();
 </script>

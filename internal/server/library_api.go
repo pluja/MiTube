@@ -9,7 +9,6 @@ import (
 	"mitube/internal/social"
 )
 
-// card is a video plus its social counters, for lists.
 type card struct {
 	library.Video
 	Views int `json:"views"`
@@ -92,7 +91,7 @@ func (s *Server) rescan(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Scan (re)indexes the library, then everyone's comments in the background.
+// Comments are reindexed in the background, after Scan returns.
 func (s *Server) Scan() error {
 	if err := s.lib.Scan(); err != nil {
 		return err
@@ -136,8 +135,7 @@ func (s *Server) continueWatching(w http.ResponseWriter, r *http.Request, u *aut
 	writeJSON(w, map[string]any{"items": s.cards(items)})
 }
 
-// memories: videos filmed on this day (the viewer's date) in earlier
-// years, and those of the occasion it is (Christmas…), if any.
+// The client sends the date, so "today" is the viewer's, not the server's.
 func (s *Server) memories(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	today := r.URL.Query().Get("date")
 	items, exact := s.lib.OnThisDay(today)

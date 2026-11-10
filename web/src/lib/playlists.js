@@ -1,5 +1,5 @@
-// Playlist edits. The server stores the whole order, so every change sends
-// the full playlist, then refreshes the sidebar and menus.
+// The server replaces the whole playlist on every save, so each edit sends
+// all of it.
 import { api } from './api.js';
 import { libraryChanged } from './store.svelte.js';
 
@@ -13,10 +13,9 @@ async function save(p, changes) {
 
 export const addVideo = (p, id) => save(p, { videos: [...p.videos, id] });
 export const removeVideo = (p, id) => save(p, { videos: p.videos.filter((v) => v !== id) });
-/** Title, description and visibility, as edited in PlaylistDialog. */
 export const describe = (p, fields) => save(p, fields);
 
-/** Move the video at index i by delta (-1 up, +1 down). */
+/** delta: -1 up, +1 down */
 export function move(p, i, delta) {
   const v = [...p.videos];
   const j = i + delta;

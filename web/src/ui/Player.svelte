@@ -18,7 +18,6 @@
 
   $effect(() => { player.paused = paused; });
 
-  // Lock-screen / headset controls on phones.
   $effect(() => {
     if (!v || !('mediaSession' in navigator)) return;
     navigator.mediaSession.metadata = new MediaMetadata({
@@ -51,7 +50,7 @@
 
   function ended() {
     save();
-    if (player.next && !mini) navigate(player.next); // playlists play on
+    if (player.next && !mini) navigate(player.next);
   }
 
   const toggle = () => (el.paused ? el.play() : el.pause());
@@ -62,7 +61,7 @@
     else (el.requestFullscreen?.() ?? el.webkitEnterFullscreen?.());
   }
 
-  // YouTube keyboard shortcuts: k/space, j/l, ←/→, f, m.
+  // The same keys as YouTube.
   function onKey(e) {
     if (!v || e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea, [contenteditable]')) return;
     const native = e.target === el; // native controls already handle space/arrows
@@ -134,7 +133,6 @@
   .mini-title { font-weight: var(--fw-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mini-meta { color: var(--text-2); font-size: var(--fs-xs); }
 
-  /* Phones: a slim bar pinned to the bottom, video on the left. */
   @media (max-width: 655px) {
     .mini { flex-direction: row; align-items: center; border-radius: 0; }
     .mini .frame { width: 120px; flex: none; }

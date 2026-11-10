@@ -1,4 +1,4 @@
-<!-- Modal built on native <dialog>: focus trapping and Esc come for free. -->
+<!-- Native <dialog> gives focus trapping and Esc for free. -->
 <script>
   let { open = $bindable(false), title, children, actions, onclose } = $props();
   let el = $state();

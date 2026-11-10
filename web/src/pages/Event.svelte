@@ -1,4 +1,3 @@
-<!-- One event: its title, then its videos. -->
 <script>
   import Page from '../ui/Page.svelte';
   import EmptyState from '../ui/EmptyState.svelte';

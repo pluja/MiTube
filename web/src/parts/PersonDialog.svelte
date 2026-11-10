@@ -1,4 +1,3 @@
-<!-- Edit a person's profile: photo, bio, birthday; admins also link an account. -->
 <script>
   import Dialog from '../ui/Dialog.svelte';
   import Button from '../ui/Button.svelte';

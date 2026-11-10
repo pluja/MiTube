@@ -9,8 +9,7 @@ import (
 
 func init() { mime.AddExtensionType(".vtt", "text/vtt; charset=utf-8") }
 
-// features tells the app which optional AI services are set up, and where
-// they send data (shown to admins before they use them).
+// The hosts tell admins where each service sends data before they use it.
 func (s *Server) features() map[string]any {
 	f := map[string]any{"subtitles": s.subtitles.Enabled(), "aiTitles": s.suggest.Enabled()}
 	if s.subtitles.Enabled() {
@@ -22,7 +21,6 @@ func (s *Server) features() map[string]any {
 	return f
 }
 
-// subtitleFile serves a video's WebVTT subtitles, to whoever may watch it.
 func (s *Server) subtitleFile(w http.ResponseWriter, r *http.Request) {
 	v, ok := s.mediaAccess(r, false)
 	if !ok || v.SubtitleFile() == "" {
@@ -45,7 +43,6 @@ func (s *Server) requestSubtitles(w http.ResponseWriter, r *http.Request, _ *aut
 	writeJSON(w, map[string]any{"status": s.subtitles.Status(id)})
 }
 
-// subtitlesOverview: how many videos still need subtitles, and how many are on their way.
 func (s *Server) subtitlesOverview(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	writeJSON(w, map[string]any{
 		"enabled": s.subtitles.Enabled(), "missing": len(s.subtitles.Missing()), "pending": s.subtitles.Pending(),
@@ -73,7 +70,6 @@ func (s *Server) requestSuggestion(w http.ResponseWriter, r *http.Request, _ *au
 	writeJSON(w, map[string]any{"status": s.suggest.Status(id)})
 }
 
-// suggestOverview: how many videos have made-up titles an AI could improve.
 func (s *Server) suggestOverview(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	writeJSON(w, map[string]any{
 		"enabled": s.suggest.Enabled(), "untitled": len(s.suggest.Untitled()), "pending": s.suggest.Pending(),

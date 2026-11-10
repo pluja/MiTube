@@ -82,8 +82,8 @@ func (l *Library) UploadStatus(id string) (Upload, error) {
 	return u, nil
 }
 
-// UploadChunk appends data at offset. A mismatched offset (e.g. a retried
-// chunk) returns ErrOffset with the current status, so the client resumes.
+// UploadChunk returns ErrOffset with the current status on a mismatched
+// offset (e.g. a retried chunk), so the client can resume from there.
 func (l *Library) UploadChunk(id string, offset int64, r io.Reader) (Upload, error) {
 	// One chunk at a time per upload; a concurrent retry gets ErrOffset.
 	if _, busy := l.uploading.LoadOrStore(id, true); busy {
@@ -124,10 +124,8 @@ func (l *Library) CancelUpload(id string) {
 	}
 }
 
-// FinishUpload turns a complete upload into a video folder:
-// library/YYYY/YYYY-MM-DD_title/video.ext + meta.json. With dateAuto, the
-// date is only the browser's guess (the file's age): the filming date the
-// camera recorded wins over it.
+// FinishUpload: with dateAuto, the date is only the browser's guess (the
+// file's age), so the filming date the camera recorded wins over it.
 func (l *Library) FinishUpload(id string, d Details, dateAuto bool) (Video, error) {
 	u, err := l.UploadStatus(id)
 	if err != nil {
@@ -144,11 +142,9 @@ func (l *Library) FinishUpload(id string, d Details, dateAuto bool) (Video, erro
 	return v, err
 }
 
-// placeVideo moves the video file src into a new folder named after its
-// date and title, inside parent ("" means the date's year folder), saved
-// as file next to a fresh meta.json, and adds it to the index. Without a
-// title, one is made from name (the original file name) and the rest.
-// With guessed, d.Date is only the file's age (see Meta.DateGuessed).
+// placeVideo moves src to parent/<date>_<slug>/file; parent "" means the
+// date's year folder. name is the original file name, for a made-up
+// title. With guessed, d.Date is only the file's age.
 func (l *Library) placeVideo(src, parent, file, name string, d Details, guessed bool) (Video, error) {
 	if err := d.Clean(); err != nil {
 		return Video{}, err
@@ -207,7 +203,6 @@ func (l *Library) placeVideo(src, parent, file, name string, d Details, guessed 
 	return l.AddFolder(dir)
 }
 
-// CleanUploads removes abandoned uploads older than a week.
 func (l *Library) CleanUploads() {
 	entries, _ := os.ReadDir(l.uploadDir())
 	for _, e := range entries {
@@ -218,8 +213,8 @@ func (l *Library) CleanUploads() {
 	}
 }
 
-// Slug makes a file-name-safe version of a title: "Maya's 5th birthday!"
-// becomes "maya-s-5th-birthday". Non-Latin letters are kept.
+// Slug: "Maya's 5th birthday!" → "maya-s-5th-birthday". Non-Latin letters
+// are kept.
 func Slug(s string) string {
 	var b strings.Builder
 	dash := false

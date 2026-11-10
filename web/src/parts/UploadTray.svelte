@@ -1,4 +1,3 @@
-<!-- Small status card while uploads run and you're on another page. -->
 <script>
   import ProgressBar from '../ui/ProgressBar.svelte';
   import Icon from '../ui/Icon.svelte';

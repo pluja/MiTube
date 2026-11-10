@@ -12,7 +12,6 @@ import (
 	"time"
 )
 
-// TranscodeStatus is shown in the UI while a web copy is being made.
 type TranscodeStatus struct {
 	State    string  `json:"state"`              // queued | working | failed
 	Progress float64 `json:"progress,omitempty"` // 0..1 while working
@@ -26,7 +25,7 @@ var (
 	webExt   = map[string]bool{".mp4": true, ".m4v": true, ".webm": true}
 )
 
-// plan decides what (if anything) is needed for a video to play everywhere.
+// plan says what a video needs to play in every browser:
 //
 //	"":        nothing, the original is fine
 //	"remux":   codecs are fine, only the container isn't (.mov/.mkv); fast, lossless
@@ -44,8 +43,8 @@ func plan(m Meta) string {
 	return ""
 }
 
-// maybeTranscode queues a web copy if the video needs one. Only for shown
-// videos: one waiting in the Inbox may never be published.
+// maybeTranscode skips videos that aren't shown: one waiting in the Inbox
+// may never be published.
 func (l *Library) maybeTranscode(id string, m Meta) {
 	if !l.opt.Transcode || m.Web != "" || plan(m) == "" {
 		return
@@ -81,7 +80,6 @@ func (l *Library) setStatus(id string, fn func(*TranscodeStatus)) {
 	}
 }
 
-// RetryTranscode clears a failure so the video is tried again.
 func (l *Library) RetryTranscode(id string) {
 	l.tqMu.Lock()
 	if s, ok := l.tstatus[id]; ok && s.State == "failed" {
@@ -156,14 +154,13 @@ func webCopyArgs(v Video, p probeResult, toneMapHDR bool, out string) []string {
 	}
 	args = append(args, "-vf", vf, "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-profile:v", "high")
 	if p.AudioCodec == "aac" {
-		args = append(args, "-c:a", "copy") // keep AAC audio as-is
+		args = append(args, "-c:a", "copy")
 	} else {
 		args = append(args, "-c:a", "aac", "-b:a", "160k")
 	}
 	return append(args, "-f", "mp4", out)
 }
 
-// ffmpeg runs one conversion, reporting progress to the UI.
 func (l *Library) ffmpeg(v Video, p probeResult, args []string) error {
 	cmd := exec.Command("ffmpeg", args...)
 	stdout, _ := cmd.StdoutPipe()

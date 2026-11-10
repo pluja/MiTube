@@ -11,22 +11,19 @@ import (
 	"strings"
 )
 
-// Segment is a stretch of speech: when, and what was said.
 type Segment struct {
 	Start, End float64
 	Text       string
 }
 
-// Transcript is what a speech-to-text service heard.
 type Transcript struct {
 	Language string // ISO 639-1 when known ("es"), else as the service said it
 	Segments []Segment
 }
 
-// Transcribe sends an audio file to POST {endpoint}/audio/transcriptions
-// (as OpenAI's API, whisper.cpp's server with --inference-path, speaches
-// and LocalAI accept it) and returns the speech it found, minus what
-// Whisper tends to invent over silence and music.
+// Transcribe uses POST {endpoint}/audio/transcriptions, as OpenAI,
+// whisper.cpp's server (with --inference-path), speaches and LocalAI accept
+// it, and drops what Whisper tends to invent over silence and music.
 func (e Endpoint) Transcribe(ctx context.Context, audio string) (Transcript, error) {
 	f, err := os.Open(audio)
 	if err != nil {
@@ -71,8 +68,8 @@ func (e Endpoint) Transcribe(ctx context.Context, audio string) (Transcript, err
 	return t, nil
 }
 
-// invented: lines Whisper is known to make up over silence or music,
-// learned from the subtitles it was trained on.
+// Lines Whisper makes up over silence or music, learned from the subtitles
+// it was trained on.
 func invented(text string) bool {
 	t := strings.ToLower(text)
 	for _, s := range []string{"amara.org", "subtítulos realizados", "subtitulado por", "subtitles by", "thanks for watching",
@@ -85,7 +82,7 @@ func invented(text string) bool {
 	return false
 }
 
-// languageCode turns OpenAI's language names ("spanish") into codes ("es").
+// OpenAI's API answers with language names ("spanish"), not codes.
 func languageCode(lang string) string {
 	codes := map[string]string{"english": "en", "spanish": "es", "catalan": "ca", "italian": "it", "french": "fr",
 		"german": "de", "portuguese": "pt", "dutch": "nl", "greek": "el", "japanese": "ja", "chinese": "zh"}

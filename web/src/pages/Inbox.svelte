@@ -1,7 +1,3 @@
-<!--
-  The admin's Inbox: videos from sources waiting for a decision, the
-  sources and their settings, and folders that need splitting.
--->
 <script>
   import Page from '../ui/Page.svelte';
   import Button from '../ui/Button.svelte';
@@ -34,7 +30,6 @@
   }
   $effect(() => { store.version; showHidden; if (isAdmin()) load(); });
 
-  // Runs an action, then refreshes everything that may have changed.
   async function run(action, done) {
     busy = true;
     try {
@@ -58,13 +53,11 @@
   const split = (f) => run(() => api.splitFolder(f.path), (r) => `Added ${videos(r.videos)}`);
   const saveSource = (s, settings) => run(() => api.setSource(s.name, settings), () => `Saved. ${s.name} was scanned again.`);
 
-  // Subtitles for everything: how many are missing, and progress while they're made.
   let subs = $state(null); // { missing, pending }
   const loadSubs = () => api.subtitles().then((r) => (subs = r)).catch(() => {});
   $effect(() => { store.version; if (isAdmin() && session.features.subtitles) loadSubs(); });
   $effect(() => every(subs?.pending, loadSubs, 5000));
-  // AI titles for videos whose title MiTube made up from the date.
-  let titles = $state(null); // { untitled, pending }
+  let titles = $state(null); // { untitled, pending }; untitled: titles MiTube made up from the date
   const loadTitles = () => api.suggestions().then((r) => (titles = r)).catch(() => {});
   $effect(() => { store.version; if (isAdmin() && session.features.aiTitles) loadTitles(); });
   $effect(() => every(titles?.pending, loadTitles, 5000));

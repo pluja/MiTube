@@ -29,7 +29,6 @@ const enc = encodeURIComponent;
 const qs = (params) => new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== ''));
 
 export const api = {
-  // accounts
   me: () => req('GET', '/api/auth/me'),
   login: (name, password) => req('POST', '/api/auth/login', { name, password }),
   logout: () => req('POST', '/api/auth/logout'),
@@ -37,7 +36,6 @@ export const api = {
   invite: (token) => req('GET', `/api/auth/invite/${enc(token)}`),
   join: (token, name, password) => req('POST', '/api/auth/join', { token, name, password }),
 
-  // library
   videos: (params = {}) => req('GET', `/api/videos?${qs(params)}`),
   video: (id) => req('GET', `/api/videos/${enc(id)}`),
   facets: () => req('GET', '/api/facets'),
@@ -60,7 +58,6 @@ export const api = {
   progress: () => req('GET', '/api/progress'),
   saveProgress: (id, t, d) => req('PUT', `/api/progress/${enc(id)}`, { t, d }),
 
-  // social
   comments: (id) => req('GET', `/api/videos/${enc(id)}/comments`),
   addComment: (id, text, parent) => req('POST', `/api/videos/${enc(id)}/comments`, { text, parent }),
   editComment: (id, cid, text) => req('PATCH', `/api/videos/${enc(id)}/comments/${enc(cid)}`, { text }),
@@ -68,10 +65,8 @@ export const api = {
   like: (id, liked) => req('PUT', `/api/videos/${enc(id)}/like`, { liked }),
   view: (id) => req('POST', `/api/videos/${enc(id)}/view`),
 
-  // guests
   openGuest: (token, pin) => req('POST', '/api/guest/open', { token, pin }),
 
-  // admin
   rescan: () => req('POST', '/api/rescan'),
   users: () => req('GET', '/api/admin/users'),
   removeUser: (id) => req('DELETE', `/api/admin/users/${enc(id)}`),
@@ -82,7 +77,6 @@ export const api = {
   createGuestLink: (link) => req('POST', '/api/admin/guest-links', link),
   revokeGuestLink: (id) => req('DELETE', `/api/admin/guest-links/${enc(id)}`),
 
-  // authoring (admin)
   startUpload: (name, size) => req('POST', '/api/admin/uploads', { name, size }),
   cancelUpload: (id) => req('DELETE', `/api/admin/uploads/${enc(id)}`),
   finishUpload: (id, details) => req('POST', `/api/admin/uploads/${enc(id)}/finish`, details),
@@ -107,7 +101,7 @@ export const api = {
   splitFolder: (path) => req('POST', '/api/admin/inbox/split', { path }),
 };
 
-// send uploads a raw body (file or chunk) with optional progress callback.
+// XHR rather than fetch: fetch can't report upload progress.
 export function send(method, path, body, onprogress) {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
@@ -124,16 +118,15 @@ export function send(method, path, body, onprogress) {
   });
 }
 
-/** Re-fetch a video every few seconds (e.g. while its web copy is made). Returns a stop function. */
+/** Returns a stop function. */
 export function pollVideo(id, onUpdate, ms = 3000) {
   const t = setInterval(() => api.video(id).then((r) => onUpdate(r.video)).catch(() => {}), ms);
   return () => clearInterval(t);
 }
 
-/** Stream URL. `web` busts the cache once a browser-friendly copy exists. */
+/** `web` busts the cache once a browser-friendly copy exists. */
 export const videoSrc = (id, web) => `/media/${enc(id)}/video${web ? `?web=${enc(web)}` : ''}`;
 export const originalSrc = (id) => `/media/${enc(id)}/original`;
-/** WebVTT subtitles; the file name changes when they're redone, so it busts caches. */
+/** The file name changes when subtitles are redone, so it busts caches. */
 export const subtitlesSrc = (v) => `/media/${enc(v.id)}/subtitles?f=${enc(v.subtitles)}`;
-/** The language of a video's subtitles ("es"), from their file name ("video.es.vtt"). */
 export const subtitlesLang = (v) => v.subtitles?.match(/\.([a-z]{2,3})\.vtt$/)?.[1] ?? '';

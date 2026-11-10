@@ -29,11 +29,10 @@ var (
 	towns []town
 )
 
-// maxKm: further than this from any town, say nothing rather than mislead.
+// Further than this from any town, say nothing rather than mislead.
 const maxKm = 50
 
-// Near returns "Town, Country" for the town nearest to a position, or ""
-// if none is within 50 km.
+// Near returns "Town, Country", or "" if no town is within maxKm.
 func Near(lat, lon float64) string {
 	load.Do(func() {
 		gz, err := gzip.NewReader(bytes.NewReader(data))

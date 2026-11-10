@@ -1,4 +1,5 @@
-// Package library treats a plain folder tree as the source of truth.
+// Package library treats a plain folder tree as the source of truth; the
+// in-memory index is disposable and rebuilt from disk on every start.
 //
 // Every video lives in its own folder:
 //
@@ -8,8 +9,6 @@
 //	    thumb.jpg    poster image (generated if missing)
 //	    web.mp4      browser-friendly copy, only when the original won't play
 //	                 everywhere (e.g. iPhone HEVC); can always be re-created
-//
-// The in-memory index is disposable: it is rebuilt from disk on every start.
 package library
 
 import (
@@ -45,7 +44,7 @@ var videoExts = map[string]bool{".mp4": true, ".m4v": true, ".webm": true, ".mov
 // it must remain readable decades from now without this app.
 type Meta struct {
 	Title       string   `json:"title"`
-	AutoTitle   bool     `json:"autoTitle,omitempty"`  // made up by MiTube (titles.go); it may improve it
+	AutoTitle   bool     `json:"autoTitle,omitempty"`  // made up by MiTube, which may still improve it
 	TitleModel  string   `json:"titleModel,omitempty"` // the AI model that wrote the title and description
 	Description string   `json:"description,omitempty"`
 	Date        string   `json:"date"`                  // YYYY-MM-DD, when it was filmed
@@ -61,15 +60,15 @@ type Meta struct {
 	VideoCodec   string  `json:"videoCodec,omitempty"`
 	AudioCodec   string  `json:"audioCodec,omitempty"`
 	Web          string  `json:"web,omitempty"`       // browser-friendly copy, if one was made
-	Subtitles    string  `json:"subtitles,omitempty"` // WebVTT file, e.g. "video.es.vtt" (subtitles.go)
+	Subtitles    string  `json:"subtitles,omitempty"` // WebVTT file, e.g. "video.es.vtt"
 	Added        string  `json:"added,omitempty"`     // RFC 3339, when it entered the library
-	// Recorded by the camera, when it did: see metadata.go.
+	// Recorded by the camera, if it did.
 	Camera   string `json:"camera,omitempty"`   // "Apple iPhone 15 Pro"
 	Place    string `json:"place,omitempty"`    // nearest town: "Chaniá, Greece"
 	Location string `json:"location,omitempty"` // GPS position, ISO 6709
 	Probed   int    `json:"probed,omitempty"`   // MiTube's file-reading version (re-read when it learns more)
-	// Videos from a source (see sources.go): its name, and the admin's
-	// decision: "" (none yet), published, hidden or imported.
+	// Source videos only: the source's name, and the admin's decision:
+	// "" (none yet), published, hidden or imported.
 	Source   string `json:"source,omitempty"`
 	Decision string `json:"decision,omitempty"`
 }
@@ -80,10 +79,10 @@ type Video struct {
 	Meta
 	Size  int64  `json:"size"`
 	Thumb string `json:"thumb,omitempty"` // URL, empty if no thumbnail yet
-	// Transcode reports progress while a web copy is being made.
+	// Transcode is nil unless a web copy is queued, in progress or failed.
 	Transcode  *TranscodeStatus `json:"transcode,omitempty"`
 	Captions   bool             `json:"captions,omitempty"` // the subtitles have words in them
-	transcript string           // the subtitles' text, for search
+	transcript string           // the subtitles' plain text
 	dir        string           // the video's folder; for source videos, its folder in data/sources
 	file       string           // source videos: the video file, outside the library
 }
@@ -98,8 +97,6 @@ func (v *Video) VideoFile() string {
 }
 func (v *Video) ThumbFile() string { return filepath.Join(v.dir, ThumbFile) }
 
-// PlayFile is what browsers should stream: the web copy if there is one,
-// otherwise the original.
 func (v *Video) PlayFile() string {
 	if v.Web != "" {
 		return filepath.Join(v.dir, v.Web)
@@ -113,8 +110,8 @@ type Options struct {
 	// Sources is the folder whose subfolders are read-only sources, and
 	// Data where MiTube keeps its files for their videos. Both optional.
 	Sources, Data string
-	// Language for generated titles and occasion names: en, es, ca, it,
-	// fr, de or pt (see calendar.Languages). Default en.
+	// Language for generated titles and occasion names: one of
+	// calendar.Languages, default en.
 	Language string
 }
 
@@ -122,19 +119,18 @@ type Library struct {
 	Root string
 	opt  Options
 
-	// The index: rebuilt from disk by Scan.
+	// The index, rebuilt from disk by Scan.
 	mu       sync.RWMutex
 	videos   []*Video // sorted newest first
 	byID     map[string]*Video
 	loose    []Loose
 	held     map[string]*Video // source videos not shown: waiting, filtered out or hidden
 	sources  []Source
-	settings map[string]SourceSettings // per source
+	settings map[string]SourceSettings // by source name
 	scanMu   sync.Mutex                // one scan at a time
 	scanned  atomic.Bool               // the first scan has finished
 
-	// Background work: probing and thumbnails, then web copies.
-	work    chan *Video
+	work    chan *Video // probing and thumbnails
 	pending sync.WaitGroup
 	tq      chan string // video IDs waiting for a web copy
 	tqMu    sync.Mutex
@@ -161,10 +157,9 @@ func Open(root string, opt Options) (*Library, error) {
 	return l, nil
 }
 
-// Scan walks the library and rebuilds the index. Folders without a
-// meta.json get one; missing probe data and thumbnails are queued. Until
-// the first scan finishes the library looks empty (see Loading); later
-// scans keep serving the old index until the new one is ready.
+// Scan writes a meta.json into folders that lack one. Until the first scan
+// finishes the library looks empty; later scans keep serving the old index
+// until the new one is ready.
 func (l *Library) Scan() error {
 	l.scanMu.Lock()
 	defer l.scanMu.Unlock()
@@ -207,10 +202,8 @@ func (l *Library) Scan() error {
 	return nil
 }
 
-// Language generated titles and occasions are written in (Options.Language).
 func (l *Library) Language() string { return l.opt.Language }
 
-// Loading reports that the first scan hasn't finished yet.
 func (l *Library) Loading() bool { return !l.scanned.Load() }
 
 type scanResult struct {
@@ -219,7 +212,6 @@ type scanResult struct {
 	sources []Source
 }
 
-// newestFirst orders by filming date, newest first, then by folder name.
 func newestFirst(a, b *Video) int {
 	if c := strings.Compare(b.Date, a.Date); c != 0 {
 		return c
@@ -229,20 +221,20 @@ func newestFirst(a, b *Video) int {
 
 func sortVideos(vs []*Video) { slices.SortStableFunc(vs, newestFirst) }
 
-// show adds v to the shown videos, in order. Caller holds l.mu.
+// show: caller holds l.mu.
 func (l *Library) show(v *Video) {
 	i, _ := slices.BinarySearchFunc(l.videos, v, newestFirst)
 	l.videos = slices.Insert(l.videos, i, v)
 	l.byID[v.ID] = v
 }
 
-// unshow removes v from the shown videos. Caller holds l.mu.
+// unshow: caller holds l.mu.
 func (l *Library) unshow(v *Video) {
 	l.videos = slices.DeleteFunc(l.videos, func(x *Video) bool { return x == v })
 	delete(l.byID, v.ID)
 }
 
-// lookup finds a video whether it's shown or held. Caller holds l.mu.
+// lookup: caller holds l.mu.
 func (l *Library) lookup(id string) *Video {
 	if v, ok := l.byID[id]; ok {
 		return v
@@ -275,7 +267,6 @@ func (l *Library) walk(dir string, out *scanResult) error {
 	return nil
 }
 
-// videoFiles lists the videos in a folder, leaving out MiTube's web copy.
 func videoFiles(entries []os.DirEntry) []string {
 	var out []string
 	for _, e := range entries {
@@ -350,12 +341,11 @@ func (v *Video) refreshThumb() {
 	}
 }
 
-// nameDateRe finds a date in a name: "2025-07-14_crete", but also what
-// phones write: "VID_20250714_101500", "PXL_20250714…", "20250714_101500",
-// "WhatsApp Video 2025-07-14 at 10.15.00".
+// nameDateRe matches dates the way people and phones put them in names:
+// "2025-07-14_crete", "VID_20250714_101500", "PXL_20250714…",
+// "20250714_101500", "WhatsApp Video 2025-07-14 at 10.15.00".
 var nameDateRe = regexp.MustCompile(`(?:^|\D)((?:19|20)\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?:\D|$)`)
 
-// nameDate is the date in a name, or else the fallback's, with guessed true.
 func nameDate(name string, fallback time.Time) (date string, guessed bool) {
 	if m := nameDateRe.FindStringSubmatch(name); m != nil {
 		if t, err := time.Parse(time.DateOnly, m[1]+"-"+m[2]+"-"+m[3]); err == nil && plausible(t) != "" {
@@ -369,9 +359,8 @@ func writeMeta(dir string, m *Meta) error {
 	return atomicfile.WriteJSON(filepath.Join(dir, MetaFile), m, 0o644)
 }
 
-// enqueue schedules background work (probe, thumbnail, web copy) if needed.
-// A video needing a web copy is marked "queued" right away, so the UI never
-// offers an unplayable original in the meantime.
+// enqueue marks a video needing a web copy "queued" right away, so the UI
+// never offers an unplayable original in the meantime.
 func (l *Library) enqueue(v *Video) {
 	l.maybeTranscode(v.ID, v.Meta)
 	if v.Decision == Hidden || v.Decision == Imported {
@@ -383,9 +372,8 @@ func (l *Library) enqueue(v *Video) {
 	}
 }
 
-// worker fills in probe data and thumbnails in the background, so a large
-// import never blocks startup. It only touches the fields it owns (via
-// UpdateMeta), so it can't undo an edit or a finished web copy.
+// worker only touches the fields it owns, through UpdateMeta, so it can't
+// undo an edit or a finished web copy made meanwhile.
 func (l *Library) worker() {
 	for v := range l.work {
 		l.mu.RLock()
@@ -405,6 +393,7 @@ func (l *Library) worker() {
 			}
 		}
 		if thumbMissing {
+			// 20% in is usually past fade-ins and titles.
 			if err := frameAt(v.VideoFile(), v.ThumbFile(), m.Duration*0.2, isHDR(p.Transfer)); err != nil {
 				log.Printf("library: thumbnail %s: %v", v.Path, err)
 			}
@@ -424,8 +413,8 @@ func (m Meta) filmed() string {
 
 func needsProbe(m Meta) bool { return m.Duration == 0 || m.VideoCodec == "" || m.Probed < probeVersion }
 
-// applyProbe stores what probing found. The camera's filming date only
-// replaces a guessed one; what someone wrote is never overwritten.
+// applyProbe: the camera's filming date only replaces a guessed one; what
+// someone wrote is never overwritten.
 func applyProbe(m *Meta, p probeResult) {
 	if m.DateGuessed && p.Date != "" {
 		m.Date, m.DateGuessed = p.Date, false
@@ -449,5 +438,5 @@ func (l *Library) Get(id string) (Video, bool) {
 	return c, true
 }
 
-// Wait blocks until background processing is done (used by `mitube scan`).
+// Wait covers probing and thumbnails only; web copies may still be pending.
 func (l *Library) Wait() { l.pending.Wait() }

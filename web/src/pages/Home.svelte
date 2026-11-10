@@ -9,7 +9,6 @@
   import { route, query, setTitle, filterUrl } from '../lib/router.svelte.js';
   import { store } from '../lib/store.svelte.js';
 
-  // Filters from the URL (?year=, ?tag=…), set by chips and links elsewhere.
   const KEYS = ['year', 'tag', 'source', 'place', 'camera'];
   const filters = $derived.by(() => {
     route.search;

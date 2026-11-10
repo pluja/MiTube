@@ -9,8 +9,8 @@ export function duration(sec) {
 const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
 const units = [['year', 365], ['month', 30], ['week', 7], ['day', 1]];
 
-// Calendar-day distance for filming dates ("2026-11-09" is "today" all day,
-// in the viewer's own timezone).
+// Calendar days, not elapsed hours: "2026-11-09" is "today" all day, in the
+// viewer's own timezone.
 export function ago(date) {
   const d = new Date(date.length === 10 ? date + 'T00:00' : date);
   const today = new Date();
@@ -33,14 +33,12 @@ export function bytes(n) {
 
 export const people = (v) => (v.people?.length ? v.people.join(', ') : 'Family');
 
-// Stable color per name/id, so the same person always gets the same avatar.
 export function hue(str = '') {
   let h = 0;
   for (const c of str) h = (h * 31 + c.codePointAt(0)) >>> 0;
   return h % 360;
 }
 
-// Fine-grained relative time for timestamps ("5 minutes ago", "in 6 days").
 const steps = [['year', 31536e6], ['month', 2592e6], ['week', 6048e5], ['day', 864e5], ['hour', 36e5], ['minute', 6e4]];
 export function relTime(iso) {
   const ms = new Date(iso) - new Date();
@@ -52,12 +50,12 @@ export function relTime(iso) {
 
 export const views = (n) => (n ? `${n} ${n === 1 ? 'view' : 'views'}` : 'No views yet');
 
-/** YYYY-MM-DD in the viewer's own timezone. */
+/** YYYY-MM-DD in the viewer's own timezone, unlike toISOString (UTC). */
 export function isoDate(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-// Timestamps like 1:05 or 1:02:03, as in YouTube comments and descriptions.
+// 1:05 or 1:02:03
 const stamp = /\b(?:(\d{1,2}):)?([0-5]?\d):([0-5]\d)\b/g;
 const seconds = (m) => (+(m[1] ?? 0)) * 3600 + +m[2] * 60 + +m[3];
 
@@ -96,7 +94,6 @@ export function likedBy(names) {
   return `Liked by ${names.slice(0, 2).join(', ')} and ${names.length - 2} others`;
 }
 
-/** A language code's name in English: "es" → "Spanish". */
 export function languageName(code) {
   try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code; } catch { return code; }
 }

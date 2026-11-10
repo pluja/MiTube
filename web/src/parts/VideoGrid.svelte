@@ -1,9 +1,4 @@
-<!--
-  The video grid with infinite scroll, for a set of filters (year, tag,
-  person). Handles loading, offline and empty states.
-  children: shown above the grid once there are videos (e.g. home shelves).
-  empty: shown when nothing matches.
--->
+<!-- children: shown above the grid, only once there are videos. -->
 <script>
   import VideoCard from '../ui/VideoCard.svelte';
   import EmptyState from '../ui/EmptyState.svelte';
@@ -44,7 +39,6 @@
     load(true);
   });
 
-  // Infinite scroll: fetch the next page when the sentinel nears the viewport.
   $effect(() => {
     if (!sentinel) return;
     const io = new IntersectionObserver(([e]) => {

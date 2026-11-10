@@ -1,4 +1,3 @@
-<!-- Like · Share · Save · ⋯ (edit, download, offline) under the player. -->
 <script>
   import Button from '../ui/Button.svelte';
   import Menu from '../ui/Menu.svelte';
@@ -30,7 +29,6 @@
     }
   }
 
-  // Family link: only works for people with an account.
   const copyFamilyLink = () => copy(location.origin + location.pathname, 'Link copied (family members only)');
 
   async function offline() {

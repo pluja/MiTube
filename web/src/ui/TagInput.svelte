@@ -1,7 +1,3 @@
-<!--
-  Chips you can add (Enter, comma, or pick a suggestion) and remove
-  (× or Backspace). Used for people and tags.
--->
 <script>
   import Icon from './Icon.svelte';
   let { label, values = $bindable([]), suggestions = [], placeholder = '', prefix = '', hint = '' } = $props();
@@ -26,7 +22,7 @@
     }
   }
 
-  // Picking from the suggestion list should add it straight away.
+  // A datalist pick arrives as an input event, not a key press; add it straight away.
   function oninput(e) {
     if (e.inputType === 'insertReplacementText' || (e.inputType == null && options.includes(text))) add(text);
   }

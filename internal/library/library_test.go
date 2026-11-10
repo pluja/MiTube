@@ -12,7 +12,6 @@ import (
 	"time"
 )
 
-// makeClip renders a short test video with ffmpeg (skips if unavailable).
 func makeClip(t *testing.T, path string, extra ...string) {
 	t.Helper()
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
@@ -27,8 +26,7 @@ func makeClip(t *testing.T, path string, extra ...string) {
 	}
 }
 
-// openLib opens a library whose background work is finished before the
-// test's folders are removed.
+// openLib waits for background work before the test's folders are removed.
 func openLib(t *testing.T, root string, opt Options) *Library {
 	t.Helper()
 	lib, err := Open(root, opt)
@@ -98,7 +96,6 @@ func TestChunkedUploadAndFinish(t *testing.T) {
 		t.Error("video.mp4 not in folder")
 	}
 
-	// Same title & date again gets a numbered folder instead of overwriting.
 	u2, _ := lib.StartUpload("again.mp4", int64(len(data)))
 	lib.UploadChunk(u2.ID, 0, bytes.NewReader(data))
 	v2, err := lib.FinishUpload(u2.ID, Details{Title: "Maya's 5th birthday!"}, true)
@@ -109,7 +106,6 @@ func TestChunkedUploadAndFinish(t *testing.T) {
 		t.Errorf("duplicate folder = %s", v2.ID)
 	}
 
-	// Editing keeps the folder (links stay valid) and rewrites meta.json.
 	e, err := lib.SetDetails(v.ID, Details{Title: "Maya turns five", Date: "2024-05-06", People: []string{"Maya", " maya "}})
 	if err != nil {
 		t.Fatal(err)
@@ -122,7 +118,6 @@ func TestChunkedUploadAndFinish(t *testing.T) {
 		t.Error("meta.json not updated")
 	}
 
-	// Trash moves the folder aside; nothing is deleted.
 	if err := lib.Trash(v.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -290,7 +285,6 @@ func TestSplitLooseFolder(t *testing.T) {
 			t.Errorf("%s: got %q, want %q", id, v.Path+"/"+v.Video, path)
 		}
 	}
-	// A rescan finds the same three videos, and nothing loose.
 	lib.Scan()
 	if _, total := lib.List(Query{}); total != 3 || len(lib.Loose()) != 0 {
 		t.Errorf("after rescan: %d videos, loose %+v", total, lib.Loose())
@@ -366,7 +360,6 @@ func TestSources(t *testing.T) {
 		t.Error("a waiting video must not be reachable through Get")
 	}
 
-	// Publish one, hide the other; decisions survive a rescan.
 	if err := lib.Decide(img.ID, Published); err != nil {
 		t.Fatal(err)
 	}
@@ -386,7 +379,6 @@ func TestSources(t *testing.T) {
 		t.Errorf("un-hidden video should wait again, waiting %d", n)
 	}
 
-	// Settings: only longer videos; only some folders; show without review.
 	lib.SetSource("Old NAS", SourceSettings{MinSeconds: 5})
 	if _, n := lib.Inbox(false, 0, 10); n != 0 {
 		t.Errorf("2 s clip passed a 5 s minimum")
@@ -400,7 +392,6 @@ func TestSources(t *testing.T) {
 		t.Errorf("sources: %+v", src)
 	}
 
-	// Import copies it into the library; the source copy steps aside.
 	got, err := lib.Import(trip.ID)
 	if err != nil {
 		t.Fatal(err)

@@ -13,7 +13,6 @@ export const session = $state({ user: null, needsSetup: false, loaded: false, of
 const remember = (user) => store('user', user);
 
 export const isAdmin = () => session.user?.role === 'admin';
-/** Admins download anything; family members only what an admin allowed. */
 export const canDownload = (video) => isAdmin() || !!video?.downloadable;
 
 export async function loadSession() {
@@ -24,7 +23,7 @@ export async function loadSession() {
     session.features = r.features ?? {};
     remember(r.user);
   } catch (e) {
-    // No answer at all (not an HTTP error): we're offline.
+    // fetch rejects with TypeError only when there was no answer at all.
     if (e instanceof TypeError) {
       session.user = load('user');
       session.offline = true;

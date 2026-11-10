@@ -1,4 +1,3 @@
-<!-- Shown while a browser-friendly copy of the video is being made. -->
 <script>
   import ProgressBar from '../ui/ProgressBar.svelte';
   let { status } = $props(); // video.transcode

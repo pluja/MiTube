@@ -6,7 +6,6 @@
   let input = $state();
   let value = $state('');
 
-  // Mirror the URL so the box shows the current search on /results.
   $effect(() => { value = route.path === '/results' ? query().get('q') ?? '' : ''; });
   $effect(() => { if (autofocus) input?.focus(); });
 
@@ -19,7 +18,6 @@
     onsubmit?.();
   }
 
-  // "/" focuses search from anywhere, like YouTube.
   function onKey(e) {
     if (e.key === '/' && !e.target.closest('input, textarea')) {
       e.preventDefault();
