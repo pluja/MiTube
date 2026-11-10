@@ -118,9 +118,13 @@ Look at the frames (in order, from start to end) and read the facts. Answer with
 - title: at most 8 words, specific and warm: what happens, and who or where if known. Names only
   from the facts. Sentence case: capitals only to start and for names. No quotes, emojis or dates
   (an occasion's name is fine).
-- description: one or two short sentences, as a family member would caption the moment itself:
-  never "the video", "the footage", "the narrator" or "the audio". Don't invent names, places or
-  events that aren't in the facts or clearly visible.
+- description: one or two short sentences, warm and plain, as someone in the family would type a
+  caption for the others: what happened, not what the camera shows. Use the names you'd use in the
+  title: whoever is called by name in what's said is most likely the one on screen. Prefer everyday
+  words (the boys, the kids, everyone) to "a man", "a woman", "a young boy" or "a person", but say
+  Mum, Dad or Grandma only when what's said or the facts show it.
+  Never "the video", "the footage", "shots", "scenes", "the narrator" or "the audio". Don't invent
+  names, places or events that aren't in the facts, in what's said, or clearly visible.
 - tags: up to 5 lowercase words for what's in it (beach, snow, birthday, cake, bike…).
 Write in %s.`
 
