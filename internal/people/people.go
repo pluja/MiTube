@@ -11,6 +11,7 @@ package people
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -27,6 +28,8 @@ import (
 )
 
 const File = "people.json"
+
+var errNotYours = usererr.Forbidden("You can only edit your own profile.")
 
 type Person struct {
 	Name        string    `json:"name"` // as tagged in videos
@@ -106,19 +109,44 @@ func (st *Store) SetProfile(name string, pr Profile, u *auth.User) (Person, erro
 	})
 }
 
+// SetPhoto makes the picture before taking the lock: reading a slow upload
+// and running ffmpeg would stall everyone looking at a profile.
 func (st *Store) SetPhoto(name string, r io.Reader, u *auth.User) (Person, error) {
+	name, err := library.CleanName(name)
+	if err != nil {
+		return Person{}, err
+	}
+	if !st.Get(name).EditableBy(u) {
+		return Person{}, errNotYours
+	}
+	if err := os.MkdirAll(filepath.Join(st.root, "people"), 0o755); err != nil {
+		return Person{}, err
+	}
+	rel := st.photoPath(name)
+	if err := library.SaveImage(r, filepath.Join(st.root, rel), library.Square); err != nil {
+		return Person{}, err
+	}
 	return st.update(name, u, func(p *Person) error {
-		dir := filepath.Join(st.root, "people")
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return err
-		}
-		rel := filepath.Join("people", library.Slug(p.Name)+".jpg")
-		if err := library.SaveImage(r, filepath.Join(st.root, rel), library.Square); err != nil {
-			return err
-		}
-		p.Photo = filepath.ToSlash(rel)
+		p.Photo = rel
 		return nil
 	})
+}
+
+// photoPath is people/<name>.jpg, or with a number when another person's
+// name makes the same file name ("Mary Ann" and "Mary-Ann").
+func (st *Store) photoPath(name string) string {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	base := library.Slug(name)
+	for i := 1; ; i++ {
+		rel := "people/" + base + ".jpg"
+		if i > 1 {
+			rel = fmt.Sprintf("people/%s-%d.jpg", base, i)
+		}
+		if !slices.ContainsFunc(st.list, func(p Person) bool { return p.Photo == rel && !strings.EqualFold(p.Name, name) }) {
+			return rel
+		}
+	}
 }
 
 // An account belongs to at most one person; accountID "" unlinks.
@@ -126,14 +154,12 @@ func (st *Store) Link(name, accountID, accountName string, u *auth.User) (Person
 	if !u.IsAdmin() {
 		return Person{}, usererr.Forbidden("Only admins can link accounts.")
 	}
-	st.mu.Lock()
-	for i := range st.list {
-		if accountID != "" && st.list[i].AccountID == accountID {
-			st.list[i].AccountID, st.list[i].AccountName = "", ""
-		}
-	}
-	st.mu.Unlock()
 	return st.update(name, u, func(p *Person) error {
+		for i := range st.list { // update holds the lock
+			if accountID != "" && st.list[i].AccountID == accountID && !strings.EqualFold(st.list[i].Name, p.Name) {
+				st.list[i].AccountID, st.list[i].AccountName = "", ""
+			}
+		}
 		p.AccountID, p.AccountName = accountID, accountName
 		return nil
 	})
@@ -141,9 +167,9 @@ func (st *Store) Link(name, accountID, accountName string, u *auth.User) (Person
 
 // The profile is created on first edit.
 func (st *Store) update(name string, u *auth.User, fn func(*Person) error) (Person, error) {
-	name = strings.Join(strings.Fields(name), " ")
-	if name == "" {
-		return Person{}, usererr.NotFound("Person not found.")
+	name, err := library.CleanName(name)
+	if err != nil {
+		return Person{}, err
 	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
@@ -153,7 +179,7 @@ func (st *Store) update(name string, u *auth.User, fn func(*Person) error) (Pers
 		p = st.list[i]
 	}
 	if !p.EditableBy(u) {
-		return Person{}, usererr.Forbidden("You can only edit your own profile.")
+		return Person{}, errNotYours
 	}
 	if err := fn(&p); err != nil {
 		return Person{}, err
