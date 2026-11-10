@@ -25,6 +25,12 @@
 //	MITUBE_LLM_ENDPOINT                a vision language model for suggested titles, e.g. http://ollama:11434/v1
 //	MITUBE_LLM_KEY                     its API key, if it needs one
 //	MITUBE_LLM_MODEL                   a model that understands images, e.g. qwen2.5vl:7b, gemma3:12b
+//
+// Optional face recognition, through Immich's machine-learning service (an
+// Immich install's own, or one next to MiTube):
+//
+//	MITUBE_FACES_ENDPOINT              Immich's machine-learning service, e.g. http://immich-machine-learning:3003
+//	MITUBE_FACES_MODEL                 its face model (default buffalo_l, Immich's default)
 package main
 
 import (
@@ -39,6 +45,7 @@ import (
 	"mitube/internal/ai"
 	"mitube/internal/auth"
 	"mitube/internal/calendar"
+	"mitube/internal/faces"
 	"mitube/internal/library"
 	"mitube/internal/people"
 	"mitube/internal/playlists"
@@ -108,8 +115,10 @@ func serve() {
 	if vision.Enabled() && vision.Model == "" {
 		log.Fatal("MITUBE_LLM_MODEL is needed with MITUBE_LLM_ENDPOINT (a model that understands images)")
 	}
+	faceAPI := faces.Endpoint{URL: os.Getenv("MITUBE_FACES_ENDPOINT"), Model: env("MITUBE_FACES_MODEL", "buffalo_l")}
 	deps := server.Deps{Library: lib, Auth: st, Progress: prog, Playlists: pls, People: ppl,
-		Subtitles: subtitles.New(lib, speech, languages), Suggest: suggest.New(lib, vision, lib.Language()), Web: web.Dist()}
+		Subtitles: subtitles.New(lib, speech, languages), Suggest: suggest.New(lib, vision, lib.Language()),
+		Faces: faces.New(lib, faceAPI), Web: web.Dist()}
 	h := server.New(deps, server.Options{TrustProxy: os.Getenv("MITUBE_TRUST_PROXY") == "1"})
 	// Serve right away; a big library on a slow disk can take minutes to scan.
 	go func() {

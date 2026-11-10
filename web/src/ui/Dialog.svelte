@@ -1,6 +1,9 @@
-<!-- Native <dialog> gives focus trapping and Esc for free. -->
+<!--
+  Native <dialog> gives focus trapping and Esc for free.
+  size: normal | wide (for grids to work through)
+-->
 <script>
-  let { open = $bindable(false), title, children, actions, onclose } = $props();
+  let { open = $bindable(false), title, size = 'normal', children, actions, onclose } = $props();
   let el = $state();
 
   $effect(() => {
@@ -11,7 +14,7 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<dialog bind:this={el} onclose={() => { open = false; onclose?.(); }} onclick={(e) => e.target === el && el.close()} aria-label={title}>
+<dialog class={size} bind:this={el} onclose={() => { open = false; onclose?.(); }} onclick={(e) => e.target === el && el.close()} aria-label={title}>
   {#if open}
     <div class="inner">
       <h2>{title}</h2>
@@ -26,6 +29,7 @@
     width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0;
     border: 0; border-radius: var(--r-md); background: var(--bg); color: var(--text); box-shadow: var(--shadow);
   }
+  dialog.wide { width: min(1040px, calc(100vw - 32px)); }
   dialog::backdrop { background: var(--scrim); }
   .inner { padding: var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-4); }
   h2 { font-size: var(--fs-lg); }

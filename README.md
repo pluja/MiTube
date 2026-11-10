@@ -39,6 +39,8 @@ library/
       thumb.jpg      poster image (generated if missing; replace it with your own anytime)
       comments.json  comments, likes, view count
       web.mp4        only if the original doesn't play in every browser (see below)
+      faces.json     the faces found in it, and who they are (with face recognition on)
+      faces.jpg      those faces side by side
   playlists.json     playlists (title, owner, private/family, videos by folder name)
   people.json        profiles of the people in the videos (bio, birthday, linked account)
   people/maya.jpg    their photos
@@ -211,8 +213,9 @@ Browsers stream `web.mp4`; *Download* always gives the original. `web.mp4` can b
 
 ## Optional AI
 
-MiTube bundles no AI models. Features below switch on when you point MiTube at a service with an
-OpenAI-compatible API, on your own hardware or in the cloud. Without them, everything else works.
+MiTube bundles no AI models. Features below switch on when you point MiTube at a service: one with
+an OpenAI-compatible API (on your own hardware or in the cloud) for subtitles and titles, and
+Immich's machine-learning service for faces. Without them, everything else works.
 
 ### Subtitles
 
@@ -349,6 +352,42 @@ Keep it small and boring. Before adding something, check whether a helper alread
 - **Tests:** security-relevant behaviour (access rules, tokens, PINs) gets a test in
   `server/api_test.go`; file handling and conversions go in `library/library_test.go`.
 
+### Faces
+
+```sh
+MITUBE_FACES_ENDPOINT=http://immich-machine-learning:3003   # Immich's machine-learning service
+MITUBE_FACES_MODEL=buffalo_l                                # the default, as in Immich
+```
+
+- MiTube finds the people in every video and learns who's who, the way Google Photos and Immich
+  do, entirely on your server. If you run [Immich](https://immich.app), point MiTube at its
+  `immich-machine-learning` container (same Docker network, port 3003). Otherwise run one next to
+  MiTube; the CPU image needs no GPU:
+
+  ```yaml
+  immich-machine-learning:
+    image: ghcr.io/immich-app/immich-machine-learning:release
+    volumes: [model-cache:/cache]   # the face model, downloaded once (about 300 MB)
+  ```
+
+- Scanning runs by itself in the background, one video at a time: a frame every 2 seconds, about 7
+  seconds per minute of video on a 16-core PC, so 100 hours take a night. New videos are picked up
+  every 15 minutes; a video that fails (a damaged file) waits until you press *Look now*. Each video
+  gets `faces.json` (where each person appears, and a face signature) and `faces.jpg` next to it.
+  Changing `MITUBE_FACES_MODEL` scans everything again: signatures from different models can't be
+  compared.
+- **Faces** (sidebar, admins) shows the same face across videos as one group. Name a group once:
+  every face in it is confirmed, the name joins those videos' **people** in `meta.json`, and MiTube
+  then offers the faces that look like that person as *Is this Maya?*: confirm them all in one go,
+  and untick the odd one out (it won't be offered as Maya again). Press Enter to save and the next
+  group opens. *Hide* drops strangers; every decision can be undone from the message that follows.
+- Names you've already typed on videos help: a group mostly found in videos tagged *Leo* is offered
+  as *Leo?*.
+- Two faces the scan kept apart in one video are never put together, so siblings who look alike
+  don't end up in one group.
+- A video's edit page shows its faces too: click one to name it.
+- Only frames go to the service, and only that service: nothing leaves your network unless it does.
+
 ### API
 
 All `/api` and `/media` routes need a family session, except sign-in and guest routes. Media also
@@ -384,4 +423,8 @@ accepts a guest session, but only for that guest's one video.
 | GET/POST | `/api/admin/videos/{id}/subtitles` · `/api/admin/subtitles` | subtitles: status / make them for one video; how many are missing / make them for all (admin) |
 | GET/POST | `/api/admin/videos/{id}/suggest` · `/api/admin/suggest` | AI title: the suggestion / ask for one; how many titles are made up / title them all (admin) |
 | GET | `/media/person/{name}/photo` | profile photo (family only) |
+| GET/POST | `/api/admin/faces` | faces: how many videos are scanned and faces named / look for faces now (admin) |
+| GET | `/api/admin/faces/review` · `/api/admin/videos/{id}/faces` | groups of faces to name; one video's faces (admin) |
+| POST | `/api/admin/faces/decide` | `{action: name\|not\|ignore, name, faces: [{video, n}]}`, answers `{before}`; `{action: restore, states: before}` undoes it (admin) |
+| GET | `/media/faces/{id}/{n}` | one face's picture (family only) |
 | GET | `/media/inbox/{id}/video` · `/thumb` | preview a source video that isn't published (admins only) |

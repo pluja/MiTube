@@ -35,6 +35,9 @@ const (
 	MetaFile  = "meta.json"
 	ThumbFile = "thumb.jpg"
 	WebFile   = "web.mp4"
+	// The faces found in the video, and their pictures side by side.
+	FacesFile  = "faces.json"
+	FacesImage = "faces.jpg"
 )
 
 var videoExts = map[string]bool{".mp4": true, ".m4v": true, ".webm": true, ".mov": true, ".mkv": true,

@@ -13,6 +13,7 @@ import (
 
 	"mitube/internal/ai"
 	"mitube/internal/auth"
+	"mitube/internal/faces"
 	"mitube/internal/library"
 	"mitube/internal/people"
 	"mitube/internal/playlists"
@@ -41,6 +42,7 @@ type Deps struct {
 	People    *people.Store
 	Subtitles *subtitles.Service // optional AI: each works only if configured
 	Suggest   *suggest.Service
+	Faces     *faces.Service
 	Web       fs.FS // the built frontend
 }
 
@@ -53,6 +55,7 @@ type Server struct {
 	people    *people.Store
 	subtitles *subtitles.Service
 	suggest   *suggest.Service
+	faces     *faces.Service
 	web       fs.FS
 	mux       *http.ServeMux
 	opt       Options
@@ -67,7 +70,7 @@ type Server struct {
 func New(d Deps, opt Options) *Server {
 	s := &Server{
 		lib: d.Library, auth: d.Auth, social: social.NewStore(), progress: d.Progress, playlists: d.Playlists, people: d.People,
-		subtitles: d.Subtitles, suggest: d.Suggest,
+		subtitles: d.Subtitles, suggest: d.Suggest, faces: d.Faces,
 		web: d.Web, mux: http.NewServeMux(), opt: opt,
 		loginLimit: auth.NewLimiter(10, 15*time.Minute),
 		tokenLimit: auth.NewLimiter(20, 15*time.Minute),
@@ -78,6 +81,9 @@ func New(d Deps, opt Options) *Server {
 	}
 	if s.suggest == nil {
 		s.suggest = suggest.New(d.Library, ai.Endpoint{}, "en")
+	}
+	if s.faces == nil {
+		s.faces = faces.New(d.Library, faces.Endpoint{})
 	}
 	m := s.mux
 
@@ -147,6 +153,11 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("POST /api/admin/videos/{id}/suggest", s.admin(s.requestSuggestion))
 	m.HandleFunc("GET /api/admin/suggest", s.admin(s.suggestOverview))
 	m.HandleFunc("POST /api/admin/suggest", s.admin(s.requestAllSuggestions))
+	m.HandleFunc("GET /api/admin/faces", s.admin(s.facesOverview))
+	m.HandleFunc("POST /api/admin/faces", s.admin(s.requestAllFaces))
+	m.HandleFunc("GET /api/admin/faces/review", s.admin(s.facesReview))
+	m.HandleFunc("POST /api/admin/faces/decide", s.admin(s.decideFaces))
+	m.HandleFunc("GET /api/admin/videos/{id}/faces", s.admin(s.videoFaces))
 
 	m.HandleFunc("GET /api/admin/inbox", s.admin(s.inbox))
 	m.HandleFunc("POST /api/admin/inbox/split", s.admin(s.splitFolder))
@@ -159,6 +170,7 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("GET /media/{id}/thumb", s.thumbFile)
 	m.HandleFunc("GET /media/{id}/subtitles", s.subtitleFile)
 	m.HandleFunc("GET /media/person/{name}/photo", s.personPhoto)
+	m.HandleFunc("GET /media/faces/{id}/{n}", s.faceThumb)
 	m.HandleFunc("GET /media/inbox/{id}/video", s.inboxMedia) // admins only
 	m.HandleFunc("GET /media/inbox/{id}/thumb", s.inboxMedia)
 

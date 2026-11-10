@@ -39,6 +39,13 @@ export const api = {
   videos: (params = {}) => req('GET', `/api/videos?${qs(params)}`),
   video: (id) => req('GET', `/api/videos/${enc(id)}`),
   facets: (params = {}) => req('GET', `/api/facets?${qs(params)}`),
+  faces: () => req('GET', '/api/admin/faces'),
+  findFaces: () => req('POST', '/api/admin/faces'),
+  faceReview: () => req('GET', '/api/admin/faces/review'),
+  videoFaces: (id) => req('GET', `/api/admin/videos/${enc(id)}/faces`),
+  /** action: name | not | ignore; faces: [{ video, n }]. Answers { before }: the states restoreFaces puts back. */
+  decideFaces: (action, faces, name = '') => req('POST', '/api/admin/faces/decide', { action, faces, name }),
+  restoreFaces: (states) => req('POST', '/api/admin/faces/decide', { action: 'restore', states }),
   continueWatching: () => req('GET', '/api/continue'),
   memories: (date) => req('GET', `/api/memories?date=${date}`),
   events: () => req('GET', '/api/events'),

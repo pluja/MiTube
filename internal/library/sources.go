@@ -324,6 +324,8 @@ func (l *Library) Import(id string) (Video, error) {
 		return name != "" && os.Rename(filepath.Join(v.dir, name), filepath.Join(got.Dir(), name)) == nil
 	}
 	webMoved, subsMoved := move(v.Web), move(v.Subtitles)
+	move(FacesFile)
+	move(FacesImage)
 	l.UpdateMeta(got.ID, func(m *Meta) error {
 		m.AutoTitle = v.AutoTitle
 		if webMoved {

@@ -7,6 +7,8 @@
   import { store } from '../lib/store.svelte.js';
   import { personUrl } from '../lib/router.svelte.js';
   import { ageAt } from '../lib/people.js';
+  import Button from '../ui/Button.svelte';
+  import { isAdmin, session } from '../lib/session.svelte.js';
   import { isoDate } from '../lib/format.js';
 
   let filter = $state('');
@@ -24,6 +26,7 @@
   {#snippet actions()}
     <Chip selected={sort === 'videos'} onclick={() => (sort = 'videos')}>Most videos</Chip>
     <Chip selected={sort === 'name'} onclick={() => (sort = 'name')}>A–Z</Chip>
+    {#if isAdmin() && session.features.faces}<Button icon="person" href="/faces">Name faces</Button>{/if}
   {/snippet}
   <div class="filter"><TextField label="Find someone" bind:value={filter} placeholder="Name" type="search" /></div>
 

@@ -1,0 +1,199 @@
+// Package faces finds the people in each video with Immich's
+// machine-learning service, gathers the same face across videos, and turns
+// what someone confirms into names in meta.json.
+//
+// Scanning is local and free, so it runs by itself: every video gets
+// faces.json and faces.jpg next to it, and new videos are picked up as they
+// arrive.
+package faces
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"mitube/internal/jobs"
+	"mitube/internal/library"
+)
+
+type Service struct {
+	lib  *library.Library
+	api  Endpoint
+	jobs *jobs.Queue
+
+	mu  sync.Mutex
+	idx *index
+}
+
+func New(lib *library.Library, api Endpoint) *Service {
+	s := &Service{lib: lib, api: api, idx: newIndex()}
+	s.jobs = jobs.New("faces", func(id string) (any, error) { return nil, s.find(id) })
+	if api.Enabled() {
+		go s.keepUp()
+	}
+	return s
+}
+
+func (s *Service) Enabled() bool { return s.api.Enabled() }
+
+func (s *Service) Host() string { return s.api.Host() }
+
+func (s *Service) keepUp() {
+	for {
+		time.Sleep(time.Minute)
+		s.RequestAll(context.Background(), false)
+		time.Sleep(14 * time.Minute)
+	}
+}
+
+// RequestAll queues every video not scanned yet, if the service answers;
+// otherwise each would fail in turn. Videos that failed (a damaged file)
+// are only tried again on retry, or each round would read them again.
+func (s *Service) RequestAll(ctx context.Context, retry bool) (int, error) {
+	if !s.Enabled() {
+		return 0, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := s.api.ping(ctx); err != nil {
+		return 0, fmt.Errorf("%s doesn't answer: %w", s.Host(), err)
+	}
+	n := 0
+	for _, id := range s.missing() {
+		if st := s.jobs.Status(id); st != nil && st.State == "failed" && !retry {
+			continue
+		}
+		if s.jobs.Add(id) {
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (s *Service) missing() []string {
+	s.sync()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var ids []string
+	for _, v := range s.idx.videos {
+		if !v.scanned {
+			ids = append(ids, v.v.ID)
+		}
+	}
+	return ids
+}
+
+type Overview struct {
+	Enabled bool   `json:"enabled"`
+	Host    string `json:"host,omitempty"`
+	Videos  int    `json:"videos"`  // with a picture
+	Scanned int    `json:"scanned"` // of those
+	Pending int    `json:"pending"`
+	Faces   int    `json:"faces"`
+	Named   int    `json:"named"`
+}
+
+func (s *Service) Overview() Overview {
+	s.sync()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	o := Overview{Enabled: s.Enabled(), Host: s.Host(), Pending: s.jobs.Pending()}
+	for _, v := range s.idx.videos {
+		o.Videos++
+		if v.scanned {
+			o.Scanned++
+		}
+		for _, e := range v.entries {
+			o.Faces++
+			if e.face.Person != "" {
+				o.Named++
+			}
+		}
+	}
+	return o
+}
+
+func (s *Service) find(id string) error {
+	v, ok := s.lib.Get(id)
+	if !ok {
+		return library.ErrNotFound
+	}
+	f, thumbs, err := s.api.scan(context.Background(), v)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := save(v.Dir(), f, thumbs); err != nil {
+		return err
+	}
+	s.idx.put(v, f, true)
+	return nil
+}
+
+// sync brings the index in line with the library: new, moved and removed
+// videos. Only videos it hasn't seen in that folder are read from disk.
+func (s *Service) sync() {
+	all, _ := s.lib.List(library.Query{})
+	type found struct {
+		v       library.Video
+		f       File
+		scanned bool
+	}
+	var fresh []found
+	s.mu.Lock()
+	keep := make(map[string]bool, len(all))
+	var unknown []library.Video
+	for _, v := range all {
+		if v.VideoCodec == "" {
+			continue
+		}
+		keep[v.ID] = true
+		if e := s.idx.videos[v.ID]; e == nil || e.v.Dir() != v.Dir() {
+			unknown = append(unknown, v)
+		} else {
+			e.v = v // titles and people change
+		}
+	}
+	for id := range s.idx.videos {
+		if !keep[id] {
+			s.idx.drop(id)
+		}
+	}
+	s.mu.Unlock()
+
+	for _, v := range unknown { // outside the lock: a cold disk is slow
+		f, err := read(v.Dir(), s.api.Model)
+		fresh = append(fresh, found{v, f, err == nil})
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, x := range fresh {
+		if e := s.idx.videos[x.v.ID]; e != nil && e.v.Dir() == x.v.Dir() {
+			continue // scanned meanwhile
+		}
+		s.idx.put(x.v, x.f, x.scanned)
+	}
+}
+
+// read ignores files from another version or model: their face signatures
+// can't be compared with new ones.
+func read(dir, model string) (File, error) {
+	b, err := os.ReadFile(filepath.Join(dir, library.FacesFile))
+	if err != nil {
+		return File{}, err
+	}
+	var f File
+	if err := json.Unmarshal(b, &f); err != nil {
+		return File{}, err
+	}
+	if f.Version != version || f.Model != model {
+		return File{}, errors.New("scanned by another MiTube or model")
+	}
+	return f, nil
+}

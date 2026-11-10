@@ -53,6 +53,18 @@ func (d *Details) Clean() error {
 	return err
 }
 
+// CleanName tidies a person's name as the edit form does.
+func CleanName(name string) (string, error) {
+	out, err := cleanList([]string{name}, "name")
+	if err != nil {
+		return "", err
+	}
+	if len(out) == 0 {
+		return "", usererr.Error("Type a name.")
+	}
+	return out[0], nil
+}
+
 func cleanList(in []string, what string) ([]string, error) {
 	out := []string{}
 	for _, s := range in {

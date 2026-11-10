@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -17,6 +18,7 @@ import (
 
 	"mitube/internal/ai"
 	"mitube/internal/auth"
+	"mitube/internal/faces"
 	"mitube/internal/library"
 	"mitube/internal/people"
 	"mitube/internal/playlists"
@@ -661,6 +663,85 @@ func TestSubtitles(t *testing.T) {
 	}
 	if _, r := fam.do("GET", "/api/videos?q=cumpleanos", nil); r["total"] != 1.0 {
 		t.Errorf("search should find words said in the video: %v", r["total"])
+	}
+}
+
+func TestFaces(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	embedding := "[" + strings.Repeat("0.1,", 511) + "0.2]"
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/ping":
+			w.Write([]byte("pong"))
+		case r.URL.Path == "/predict" && r.ParseMultipartForm(10<<20) == nil && strings.Contains(r.FormValue("entries"), `"buffalo_l"`):
+			w.Write([]byte(`{"facial-recognition":[{"boundingBox":{"x1":100,"y1":40,"x2":200,"y2":160},"embedding":"` + embedding + `","score":0.9}],"imageHeight":240,"imageWidth":320}`))
+		default:
+			http.Error(w, "bad request", 400)
+		}
+	}))
+	defer fake.Close()
+
+	srv, st := setupServerWith(t, library.Options{}, func(d *Deps) {
+		for _, name := range []string{"2026-05-05_birthday", "2026-06-06_beach"} {
+			dir := filepath.Join(d.Library.Root, name)
+			os.MkdirAll(dir, 0o755)
+			if out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x240:duration=4",
+				"-c:v", "libx264", "-pix_fmt", "yuv420p", filepath.Join(dir, "video.mp4")).CombinedOutput(); err != nil {
+				t.Fatalf("ffmpeg: %v %s", err, out)
+			}
+		}
+		d.Faces = faces.New(d.Library, faces.Endpoint{URL: fake.URL, Model: "buffalo_l"})
+	})
+	admin, fam := adminAndFamilyOn(t, srv, st)
+
+	if code, _ := fam.do("GET", "/api/admin/faces/review", nil); code != 403 {
+		t.Errorf("family sees the review: %d", code)
+	}
+	if code, res := admin.do("POST", "/api/admin/faces", nil); code != 200 || res["queued"] != 2.0 {
+		t.Fatalf("look for faces: %d %v", code, res)
+	}
+	var status map[string]any
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		if _, status = admin.do("GET", "/api/admin/faces", nil); status["scanned"] == 2.0 || time.Now().After(deadline) {
+			break
+		}
+	}
+	if status["scanned"] != 2.0 || status["faces"] != 2.0 {
+		t.Fatalf("after scanning: %v", status)
+	}
+	_, review := admin.do("GET", "/api/admin/faces/review", nil)
+	groups := review["groups"].([]any)
+	if len(groups) != 1 || groups[0].(map[string]any)["videos"] != 2.0 {
+		t.Fatalf("one person in two videos: %v", review)
+	}
+	code, named := admin.do("POST", "/api/admin/faces/decide", map[string]any{"action": "name", "name": "Maya",
+		"faces": groups[0].(map[string]any)["faces"]})
+	if code != 200 || len(named["before"].([]any)) != 2 {
+		t.Fatalf("naming: %d %v", code, named)
+	}
+	for _, id := range []string{"2026-05-05_birthday", "2026-06-06_beach"} {
+		if _, r := fam.do("GET", "/api/videos/"+id, nil); fmt.Sprint(r["video"].(map[string]any)["people"]) != "[Maya]" {
+			t.Errorf("%s: naming the faces should tag the video: %v", id, r["video"].(map[string]any)["people"])
+		}
+	}
+
+	res, _ := fam.c.Get(srv.URL + "/media/faces/2026-06-06_beach/0")
+	b, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/jpeg" || len(b) < 100 {
+		t.Errorf("face picture: %d %s", res.StatusCode, res.Header.Get("Content-Type"))
+	}
+	if res, _ := http.Get(srv.URL + "/media/faces/2026-06-06_beach/0"); res.StatusCode != 404 {
+		t.Errorf("face picture without a session: %d", res.StatusCode)
+	}
+
+	if code, _ := admin.do("POST", "/api/admin/faces/decide", map[string]any{"action": "restore", "states": named["before"]}); code != 200 {
+		t.Fatalf("undo: %d", code)
+	}
+	if _, r := fam.do("GET", "/api/videos/2026-06-06_beach", nil); r["video"].(map[string]any)["people"] != nil {
+		t.Errorf("undo should take the name off: %v", r["video"].(map[string]any)["people"])
 	}
 }
 

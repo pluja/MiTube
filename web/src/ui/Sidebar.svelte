@@ -8,7 +8,7 @@
   import { route, playlistUrl, personUrl } from '../lib/router.svelte.js';
   import { offlineSupported } from '../lib/offline.svelte.js';
   import { store } from '../lib/store.svelte.js';
-  import { isAdmin } from '../lib/session.svelte.js';
+  import { isAdmin, session } from '../lib/session.svelte.js';
 
   let { variant = 'full', onclose } = $props();
 
@@ -41,7 +41,10 @@
   {:else if offlineSupported}
     {@render item('/offline', 'Saved offline', 'offline')}
   {/if}
-  {#if isAdmin()}{@render item('/inbox', 'Inbox', 'inbox', false, variant === 'rail' ? 0 : store.inbox)}{/if}
+  {#if isAdmin()}
+    {@render item('/inbox', 'Inbox', 'inbox', false, variant === 'rail' ? 0 : store.inbox)}
+    {#if session.features.faces}{@render item('/faces', 'Faces', 'person')}{/if}
+  {/if}
   {#if variant !== 'rail'}
     {#if store.people.length}
       <hr /><h4>People</h4>

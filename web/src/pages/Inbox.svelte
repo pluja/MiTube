@@ -73,6 +73,10 @@
   let titles = $state(null); // { untitled, pending }; untitled: titles MiTube made up from the date
   const loadTitles = () => api.suggestions().then((r) => (titles = r)).catch(() => {});
   $effect(() => { store.version; if (isAdmin() && session.features.aiTitles) loadTitles(); });
+  let faces = $state(null); // { videos, scanned, pending, faces, named }
+  const loadFaces = () => api.faces().then((r) => (faces = r)).catch(() => {});
+  $effect(() => { store.version; if (isAdmin() && session.features.faces) loadFaces(); });
+  $effect(() => every(faces?.pending, loadFaces, 8000));
   $effect(() => every(titles?.pending, loadTitles, 5000));
   const titleAll = () => run(() => api.requestAllSuggestions().then(loadTitles), () => 'Titling in the background');
 
@@ -173,6 +177,19 @@
               of each go to <b>{session.features.aiTitlesHost}</b>.</p>
           </div>
           {#if !titles.pending}<Button variant="filled" disabled={busy} onclick={titleAll}>Title {videos(titles.untitled)}</Button>{/if}
+        </header>
+      </section>
+    {/if}
+
+    {#if faces && faces.faces > faces.named}
+      <section>
+        <header>
+          <div>
+            <h2>Faces</h2>
+            <p>{faces.pending ? `Looking for faces in ${videos(faces.pending)}…` : `${faces.faces - faces.named} of ${faces.faces} faces found have no name yet.`}
+              Name each person once and MiTube finds them in the other videos.</p>
+          </div>
+          <Button variant="filled" href="/faces">Name faces</Button>
         </header>
       </section>
     {/if}

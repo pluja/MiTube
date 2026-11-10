@@ -3,7 +3,7 @@
   import { player, closePlayer, registerVideo } from '../lib/player.svelte.js';
   import { api, videoSrc, subtitlesSrc, subtitlesLang } from '../lib/api.js';
   import { getProgress, setProgress } from '../lib/progress.svelte.js';
-  import { navigate, watchUrl } from '../lib/router.svelte.js';
+  import { navigate, query, watchUrl } from '../lib/router.svelte.js';
   import { people, languageName } from '../lib/format.js';
 
   let el = $state();
@@ -27,7 +27,7 @@
   });
 
   function loaded() {
-    const t = getProgress(v.id);
+    const t = Number(query().get('t')) || getProgress(v.id);
     if (t) el.currentTime = t;
     el.play().catch(() => {}); // autoplay can be refused; the play button still works
   }

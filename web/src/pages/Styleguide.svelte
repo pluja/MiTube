@@ -3,6 +3,7 @@
   import Button from '../ui/Button.svelte';
   import Chip from '../ui/Chip.svelte';
   import ChipSelect from '../ui/ChipSelect.svelte';
+  import FaceTile from '../ui/FaceTile.svelte';
   import Avatar from '../ui/Avatar.svelte';
   import Icon from '../ui/Icon.svelte';
   import VideoCard from '../ui/VideoCard.svelte';
@@ -29,6 +30,7 @@
   api.videos({ limit: 1 }).then((r) => r.items[0] && (video = r.items[0])).catch(() => {});
   let chip = $state('All');
   let year = $state('');
+  let faceOn = $state(true);
   let text = $state('');
   let pick = $state('7');
   let checked = $state(true);
@@ -90,6 +92,13 @@
     <h2>Avatar</h2>
     <div class="row">
       <Avatar name="Maya" size={24} /><Avatar name="Leo" /><Avatar name="Grandma Rose" size={48} /><Avatar size={72} />
+    </div>
+  </section>
+
+  <section>
+    <h2>FaceTile</h2>
+    <div class="row" style="width: 120px">
+      <FaceTile src={video.thumb} caption="2005" title="Click to leave out" selected={faceOn} onclick={() => (faceOn = !faceOn)} href="#" />
     </div>
   </section>
 

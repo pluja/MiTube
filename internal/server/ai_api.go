@@ -11,12 +11,15 @@ func init() { mime.AddExtensionType(".vtt", "text/vtt; charset=utf-8") }
 
 // The hosts tell admins where each service sends data before they use it.
 func (s *Server) features() map[string]any {
-	f := map[string]any{"subtitles": s.subtitles.Enabled(), "aiTitles": s.suggest.Enabled()}
+	f := map[string]any{"subtitles": s.subtitles.Enabled(), "aiTitles": s.suggest.Enabled(), "faces": s.faces.Enabled()}
 	if s.subtitles.Enabled() {
 		f["subtitlesHost"] = s.subtitles.Host()
 	}
 	if s.suggest.Enabled() {
 		f["aiTitlesHost"] = s.suggest.Host()
+	}
+	if s.faces.Enabled() {
+		f["facesHost"] = s.faces.Host()
 	}
 	return f
 }

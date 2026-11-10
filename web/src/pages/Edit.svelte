@@ -5,10 +5,12 @@
   import ProgressBar from '../ui/ProgressBar.svelte';
   import Badge from '../ui/Badge.svelte';
   import DetailsForm from '../parts/DetailsForm.svelte';
+  import FaceReview from '../parts/FaceReview.svelte';
+  import { untrack } from 'svelte';
   import { api, videoSrc, pollVideo, subtitlesLang } from '../lib/api.js';
   import { isAdmin, session } from '../lib/session.svelte.js';
-  import { navigate, watchUrl, editUrl } from '../lib/router.svelte.js';
-  import { libraryChanged } from '../lib/store.svelte.js';
+  import { navigate, watchUrl, editUrl, faceKey, faceUrl } from '../lib/router.svelte.js';
+  import { libraryChanged, store } from '../lib/store.svelte.js';
   import { showToast } from '../lib/toast.svelte.js';
   import { player, closePlayer } from '../lib/player.svelte.js';
   import { bytes, duration, languageName } from '../lib/format.js';
@@ -46,6 +48,27 @@
     if (video?.transcode) return pollVideo(id, (v) => (video = v));
   });
 
+
+  let faces = $state(null); // { faces, scanned }
+  let naming = $state(null); // a one-face group for FaceReview
+  const shownFaces = $derived((faces?.faces ?? []).filter((f) => !f.ignored));
+  $effect(() => { id; store.version; if (session.features.faces) untrack(syncFaces); });
+
+  // Naming a face changes the video's people on the server: carry that into
+  // the form without losing what's being typed there.
+  async function syncFaces() {
+    faces = await api.videoFaces(id).catch(() => faces);
+    if (!video || !details) return;
+    const v = await api.video(id).then((r) => r.video, () => null);
+    if (!v) return;
+    const before = video.people ?? [], after = v.people ?? [];
+    details.people = [
+      ...details.people.filter((p) => after.includes(p) || !before.includes(p)),
+      ...after.filter((p) => !before.includes(p) && !details.people.includes(p)),
+    ];
+    video = v;
+  }
+  const nameFace = (f) => (naming = { key: faceKey(f), person: f.person || f.like || '', guess: '', videos: 1, faces: [f] });
 
   const dirty = $derived(video && details && JSON.stringify(details) !== JSON.stringify(editable(video)));
 
@@ -200,6 +223,29 @@
           </div>
         </div>
 
+        {#if session.features.faces}
+          <div class="card card-body">
+            <h2>Faces</h2>
+            {#if !faces?.scanned}
+              <p class="hint">Not looked at yet: MiTube finds faces in the background.</p>
+            {:else if !shownFaces.length}
+              <p class="hint">No faces found.</p>
+            {:else}
+              <ul class="faces">
+                {#each shownFaces as f (f.n)}
+                  <li>
+                    <button type="button" onclick={() => nameFace(f)} title={f.person ? `${f.person} (change)` : 'Name this face'}>
+                      <img src={faceUrl(f)} alt="" />
+                      <span class:guess={!f.person}>{f.person || (f.like ? `${f.like}?` : 'Who?')}</span>
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+              <p class="hint">Click a face to name it. Names join People, and MiTube looks for them in other videos.</p>
+            {/if}
+          </div>
+        {/if}
+
         <div class="card card-body">
           <h2>File</h2>
           <dl>
@@ -259,6 +305,9 @@
       </aside>
     </div>
   </Page>
+  {#if naming}
+    <FaceReview group={naming} title={naming.faces[0].person ? 'Change name' : undefined} onclose={() => (naming = null)} ondone={(undo) => { naming = null; syncFaces(); showToast(undo.message, { label: 'Undo', run: undo.run }); }} />
+  {/if}
 {/if}
 
 <style>
@@ -277,6 +326,12 @@
   .thumb-row img { width: 140px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--r-sm); }
   .thumb-actions { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); }
   .hint { color: var(--text-2); font-size: var(--fs-xs); }
+  .faces { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+  .faces button { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 72px; padding: 0; border: 0; background: none; cursor: pointer; }
+  .faces img { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; }
+  .faces button:hover img { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .faces span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); }
+  .faces .guess { color: var(--text-2); }
   .err { color: var(--brand); }
   dl { display: grid; grid-template-columns: auto 1fr; gap: 6px var(--sp-3); margin: 0; font-size: var(--fs-sm); }
   dt { color: var(--text-2); }
