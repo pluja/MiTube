@@ -1,7 +1,6 @@
 package library
 
 import (
-	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -108,10 +107,10 @@ func (l *Library) event(run []*Video) Event {
 }
 
 func mostFirst(counts map[string]int) []string {
-	out := make([]string, 0, len(counts))
-	for k := range counts {
-		out = append(out, k)
+	facets := byCount(counts)
+	out := make([]string, len(facets))
+	for i, f := range facets {
+		out[i] = f.Value
 	}
-	slices.SortFunc(out, func(a, b string) int { return cmp.Or(counts[b]-counts[a], strings.Compare(a, b)) })
 	return out
 }

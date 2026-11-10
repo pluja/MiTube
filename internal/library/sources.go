@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"mitube/internal/atomicfile"
 	"mitube/internal/usererr"
@@ -222,10 +221,9 @@ func (l *Library) loadSourceVideo(source, root, rel string) (*Video, error) {
 		}
 	case errors.Is(err, os.ErrNotExist):
 		m.Source, m.Video = source, filepath.ToSlash(rel)
-		m.Date, m.DateGuessed = nameDate(filepath.Base(rel), fi.ModTime())
-		names, folder := (&Video{Meta: m, file: file}).titleNames()
-		m.Title, m.AutoTitle = l.title(names, folder, m.filmed(), "")
-		m.Added = time.Now().UTC().Format(time.RFC3339)
+		fresh := &Video{Meta: m, file: file}
+		l.nameNew(fresh, filepath.Base(rel), fi.ModTime())
+		m = fresh.Meta
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return nil, err
 		}
@@ -236,14 +234,8 @@ func (l *Library) loadSourceVideo(source, root, rel string) (*Video, error) {
 		return nil, err
 	}
 	m.Source, m.Video = source, filepath.ToSlash(rel)
-	if m.Web != "" {
-		if _, err := os.Stat(filepath.Join(dir, m.Web)); err != nil {
-			m.Web = ""
-		}
-	}
 	v := &Video{ID: id, Path: source + "/" + filepath.ToSlash(rel), Meta: m, Size: fi.Size(), dir: dir, file: file}
-	v.refreshThumb()
-	v.loadTranscript()
+	v.finishLoad()
 	return v, nil
 }
 

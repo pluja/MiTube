@@ -1,6 +1,7 @@
 package library
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -61,10 +62,19 @@ func vttTime(sec float64) string {
 	return fmt.Sprintf("%02d:%02d:%02d.%03d", ms/3600000, ms/60000%60, ms/1000%60, ms%1000)
 }
 
+// SubtitleText is what's said, without the times.
 func (v *Video) SubtitleText() string {
+	text, _ := v.readSubtitles()
+	return text
+}
+
+func (v *Video) readSubtitles() (string, error) {
+	if v.Subtitles == "" {
+		return "", nil
+	}
 	b, err := os.ReadFile(v.SubtitleFile())
-	if v.Subtitles == "" || err != nil {
-		return ""
+	if err != nil {
+		return "", err
 	}
 	var lines []string
 	for _, block := range strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n\n") {
@@ -76,15 +86,15 @@ func (v *Video) SubtitleText() string {
 			}
 		}
 	}
-	return strings.Join(lines, " ")
+	return strings.Join(lines, " "), nil
 }
 
 // loadTranscript: caller holds l.mu or owns v.
 func (v *Video) loadTranscript() {
-	if _, err := os.Stat(v.SubtitleFile()); v.Subtitles != "" && err != nil {
+	text, err := v.readSubtitles()
+	if errors.Is(err, os.ErrNotExist) {
 		v.Subtitles = "" // deleted by hand
 	}
-	text := v.SubtitleText()
 	v.transcript = words.Fold(text) // folded once, searched often
 	v.Captions = text != ""
 }

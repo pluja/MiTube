@@ -354,10 +354,8 @@ func (l *Library) load(dir string, entries []os.DirEntry) (*Video, error) {
 	rel, _ := filepath.Rel(l.Root, dir)
 	v := &Video{ID: name, Path: filepath.ToSlash(rel), Meta: m, Size: fi.Size(), dir: dir}
 	if !hasMeta {
-		m.Date, m.DateGuessed = nameDate(name, fi.ModTime())
-		names, folder := v.titleNames()
-		m.Title, m.AutoTitle = l.title(names, folder, m.filmed(), "")
-		m.Added = time.Now().UTC().Format(time.RFC3339)
+		l.nameNew(v, name, fi.ModTime())
+		m = v.Meta
 		if err := writeMeta(dir, &m); err != nil {
 			return nil, err
 		}
@@ -368,15 +366,30 @@ func (l *Library) load(dir string, entries []os.DirEntry) (*Video, error) {
 	if m.Date == "" {
 		m.Date = fi.ModTime().Format(time.DateOnly)
 	}
-	if m.Web != "" {
-		if _, err := os.Stat(filepath.Join(dir, m.Web)); err != nil {
-			m.Web = "" // web copy was deleted; it will be re-created if needed
+	v.Meta = m
+	v.finishLoad()
+	return v, nil
+}
+
+// nameNew gives a video found without a meta.json a date and title made up
+// from its name and file.
+func (l *Library) nameNew(v *Video, name string, modified time.Time) {
+	v.Date, v.DateGuessed = nameDate(name, modified)
+	names, folder := v.titleNames()
+	v.Title, v.AutoTitle = l.title(names, folder, v.filmed(), "")
+	v.Added = time.Now().UTC().Format(time.RFC3339)
+}
+
+// finishLoad ties up what a folder's files say: a web copy that was deleted
+// will be made again if needed, and the thumbnail and subtitles are read.
+func (v *Video) finishLoad() {
+	if v.Web != "" {
+		if _, err := os.Stat(filepath.Join(v.dir, v.Web)); err != nil {
+			v.Web = ""
 		}
 	}
-	v.Meta = m
 	v.refreshThumb()
 	v.loadTranscript()
-	return v, nil
 }
 
 func (v *Video) refreshThumb() {

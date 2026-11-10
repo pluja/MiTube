@@ -108,7 +108,6 @@ func (l *Library) Related(v Video, n int) []Video {
 		v    *Video
 		dist time.Duration
 	}
-	day := func(date string) time.Time { t, _ := time.Parse(time.DateOnly, date); return t }
 	t := day(v.Date)
 	l.mu.RLock()
 	defer l.mu.RUnlock()
@@ -197,10 +196,7 @@ func byCount(m map[string]int) []Facet {
 		out = append(out, Facet{k, c})
 	}
 	slices.SortFunc(out, func(a, b Facet) int {
-		if a.Count != b.Count {
-			return b.Count - a.Count
-		}
-		return strings.Compare(a.Value, b.Value)
+		return cmp.Or(cmp.Compare(b.Count, a.Count), strings.Compare(a.Value, b.Value))
 	})
 	return out
 }
