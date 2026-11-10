@@ -4,10 +4,10 @@
   import Badge from '../ui/Badge.svelte';
   import Button from '../ui/Button.svelte';
   import Dialog from '../ui/Dialog.svelte';
-  import Icon from '../ui/Icon.svelte';
   import SelectField from '../ui/SelectField.svelte';
   import TextField from '../ui/TextField.svelte';
   import EmptyState from '../ui/EmptyState.svelte';
+  import ListRow from '../ui/ListRow.svelte';
   import { api } from '../lib/api.js';
   import { session, isAdmin } from '../lib/session.svelte.js';
   import { watchUrl, playlistUrl } from '../lib/router.svelte.js';
@@ -83,35 +83,30 @@
         <div><h2>Family members</h2><p>People who can sign in, watch everything, comment and like.</p></div>
         <Button variant="filled" icon="person-add" onclick={() => (inviteOpen = true)}>Invite</Button>
       </header>
-      <ul class="list">
+      <ul class="rows">
         {#each users as u (u.id)}
-          <li>
-            <Avatar name={u.name} size={40} />
-            <div class="grow">
-              <div class="name">{u.name} {#if u.id === session.user.id}<span class="muted">(you)</span>{/if}</div>
-              <div class="muted">Joined {fullDate(u.created.slice(0, 10))}</div>
-            </div>
+          <ListRow>
+            {#snippet lead()}<Avatar name={u.name} size={40} />{/snippet}
+            {#snippet title()}{u.name} {#if u.id === session.user.id}<span class="muted">(you)</span>{/if}{/snippet}
+            {#snippet meta()}Joined {fullDate(u.created.slice(0, 10))}{/snippet}
             <Badge tone={u.role === 'admin' ? 'warn' : 'neutral'}>{u.role === 'admin' ? 'Admin' : 'Family'}</Badge>
             {#if u.id !== session.user.id}
               <Button variant="ghost" icon="key" label="Reset password" onclick={() => resetPassword(u)} />
               <Button variant="ghost" icon="delete" label="Remove" onclick={() => removeUser(u)} />
             {/if}
-          </li>
+          </ListRow>
         {/each}
       </ul>
 
       {#if pending.length}
         <h3>Pending invites</h3>
-        <ul class="list">
+        <ul class="rows">
           {#each pending as i (i.id)}
-            <li>
-              <span class="icon"><Icon name={i.resetFor ? 'key' : 'link'} /></span>
-              <div class="grow">
-                <div class="name">{i.resetFor ? `Password reset for ${i.resetFor}` : `Invite as ${i.role === 'admin' ? 'admin' : 'family'}`}</div>
-                <div class="muted">Created by {i.createdBy} · expires {relTime(i.expires)}</div>
-              </div>
+            <ListRow icon={i.resetFor ? 'key' : 'link'}>
+              {#snippet title()}{i.resetFor ? `Password reset for ${i.resetFor}` : `Invite as ${i.role === 'admin' ? 'admin' : 'family'}`}{/snippet}
+              {#snippet meta()}Created by {i.createdBy} · expires {relTime(i.expires)}{/snippet}
               <Button variant="ghost" icon="close" label="Cancel invite" onclick={() => revokeInvite(i)} />
-            </li>
+            </ListRow>
           {/each}
         </ul>
       {/if}
@@ -127,22 +122,19 @@
       {#if visibleLinks.length === 0}
         <p class="muted empty">{links.length ? 'No active guest links.' : 'No guest links yet.'}</p>
       {:else}
-        <ul class="list">
+        <ul class="rows">
           {#each visibleLinks as l (l.id)}
             {@const st = linkStatus(l)}
-            <li class:inactive={!l.active}>
-              <span class="icon"><Icon name={l.hasPin ? 'lock' : 'link'} /></span>
-              <div class="grow">
-                <div class="name">{#if l.playlistId}<span class="muted">Playlist </span>{/if}<a href={l.playlistId ? playlistUrl(l.playlistId) : watchUrl(l.videoId)}>{l.title}</a>{#if l.label}<span class="muted"> · for {l.label}</span>{/if}</div>
-                <div class="muted">
-                  {l.hasPin ? 'PIN protected' : 'No PIN'}{l.allowDownload ? ' · downloads allowed' : ''}
-                  · opened {l.views} {l.views === 1 ? 'time' : 'times'}{l.lastUsed ? `, last ${relTime(l.lastUsed)}` : ''}
-                  · by {l.createdBy}
-                </div>
-              </div>
+            <ListRow icon={l.hasPin ? 'lock' : 'link'} dim={!l.active}>
+              {#snippet title()}{#if l.playlistId}<span class="muted">Playlist </span>{/if}<a href={l.playlistId ? playlistUrl(l.playlistId) : watchUrl(l.videoId)}>{l.title}</a>{#if l.label}<span class="muted">{` · for ${l.label}`}</span>{/if}{/snippet}
+              {#snippet meta()}
+                {l.hasPin ? 'PIN protected' : 'No PIN'}{l.allowDownload ? ' · downloads allowed' : ''}
+                · opened {l.views} {l.views === 1 ? 'time' : 'times'}{l.lastUsed ? `, last ${relTime(l.lastUsed)}` : ''}
+                · by {l.createdBy}
+              {/snippet}
               <Badge tone={st.tone}>{st.text}</Badge>
               {#if l.active}<Button variant="ghost" icon="close" label="Switch off" onclick={() => revokeLink(l)} />{/if}
-            </li>
+            </ListRow>
           {/each}
         </ul>
       {/if}
@@ -182,19 +174,9 @@
   h2 { font-size: var(--fs-lg); }
   h3 { font-size: var(--fs-md); margin: var(--sp-5) 0 var(--sp-2); }
   header p { color: var(--text-2); margin-top: var(--sp-1); }
-  .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-  li { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) 0; border-bottom: 1px solid var(--border); }
-  li:last-child { border-bottom: 0; }
-  li.inactive { opacity: 0.6; }
-  .grow { flex: 1; min-width: 0; }
-  .name { font-weight: var(--fw-medium); overflow-wrap: anywhere; }
-  .name a:hover { text-decoration: underline; }
   .muted { color: var(--text-2); font-size: var(--fs-xs); font-weight: 400; }
-  .icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface); flex: none; }
   .empty { padding: var(--sp-3) 0; }
   @media (max-width: 655px) {
     header { flex-direction: column; }
-    li { flex-wrap: wrap; }
-    li :global(.badge) { order: 3; margin-left: 52px; }
   }
 </style>

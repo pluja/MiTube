@@ -27,7 +27,8 @@ With Podman rootless, add `--userns=keep-id` so the container can write to the m
 ## The library format (the important part)
 
 The **folder is the source of truth**. MiTube keeps no database. It rebuilds its index from disk at
-startup (or when you click *Rescan library*).
+startup (or when you click *Rescan library*). The app is usable right away while it scans; a large
+library on a slow disk just shows placeholders for a moment.
 
 ```
 library/
@@ -47,6 +48,10 @@ library/
 - One folder per video. The folder name must be unique; `YYYY-MM-DD_some-title` is recommended, and
   the date and title are taken from it when `meta.json` is created.
 - How you group folders (by year, by event…) is up to you; MiTube searches the whole tree.
+- A folder with **several videos** and no `meta.json` (a copied phone backup, say), or videos placed
+  straight in `library/`, isn't shown yet: it appears in the admin's **Inbox**, where *Split* gives
+  each video its own folder named after its filming date (inside the same folder, or in its year
+  folder for `library/` itself). The files themselves aren't changed.
 - Folders starting with `.` are ignored.
 - `meta.json` is plain, human-editable JSON:
 
@@ -210,7 +215,8 @@ Keep it small and boring. Before adding something, check whether a helper alread
     live next to the data (`Playlist.EditableBy`, `Person.EditableBy`).
   - Rate-limited endpoints start with `throttled()`.
 - **Frontend:**
-  - `ui/` holds the generic components, styled only with `tokens.css` variables.
+  - `ui/` holds the generic components, styled only with `tokens.css` variables. Settings-style
+    lists are `<ul class="rows">` of `ListRow`s.
   - `parts/` holds feature pieces built from `ui/`; `pages/` only compose the two.
   - Shared logic lives in `lib/`: `router` (`watchUrl`, `editUrl`, `playlistUrl`, `filterUrl`, `setTitle`),
     `api` (including `pollVideo`), `store` (`libraryChanged`), `format` (dates, `timeParts`,
@@ -234,7 +240,7 @@ accepts a guest session, but only for that guest's one video.
 | GET/POST/PATCH/DELETE | `/api/videos/{id}/comments[/{cid}]` | comments |
 | PUT | `/api/videos/{id}/like` · POST `/api/videos/{id}/view` | likes, views |
 | GET | `/api/continue` · GET `/api/progress` · PUT `/api/progress/{id}` | continue watching |
-| GET | `/api/facets` | years, tags, people with counts |
+| GET | `/api/facets` | years, tags, people with counts; `loading` while the first scan runs |
 | GET | `/api/memories?date=YYYY-MM-DD` | on this day in earlier years |
 | GET | `/api/people[/{name}[/comments]]` | people with video counts; one profile; their comments |
 | PUT | `/api/people/{name}` · `/api/people/{name}/photo` | profile (bio, birthday) · photo. Admin or the linked person |
@@ -246,5 +252,6 @@ accepts a guest session, but only for that guest's one video.
 | POST/GET/PUT/DELETE | `/api/admin/uploads[/{id}[/finish]]` | chunked, resumable uploads (admin) |
 | PATCH/DELETE | `/api/admin/videos/{id}` | edit details, move to trash (admin) |
 | POST/PUT | `/api/admin/videos/{id}/thumbnail` | thumbnail from a frame / from an image (admin) |
+| GET · POST | `/api/admin/inbox` · `/api/admin/inbox/split` | folders with several videos; split one (admin) |
 | GET | `/media/{id}/video` · `/original` · `/thumb` | stream (web copy if any), original download, thumbnail |
 | GET | `/media/person/{name}/photo` | profile photo (family only) |

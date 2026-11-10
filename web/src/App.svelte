@@ -18,6 +18,7 @@
   import Offline from './pages/Offline.svelte';
   import People from './pages/People.svelte';
   import Person from './pages/Person.svelte';
+  import Inbox from './pages/Inbox.svelte';
   import { session, loadSession } from './lib/session.svelte.js';
   import { route } from './lib/router.svelte.js';
   import { setDock } from './lib/player.svelte.js';
@@ -37,6 +38,7 @@
     const p = route.path;
     if (p === '/admin') return { C: Admin };
     if (p === '/upload') return { C: Upload };
+    if (p === '/inbox') return { C: Inbox };
     if (p === '/offline') return { C: Offline };
     if (p === '/people') return { C: People };
     const pe = p.match(/^\/person\/([^/]+)$/);

@@ -71,12 +71,25 @@ func (s *Server) facets(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 }
 
 func (s *Server) rescan(w http.ResponseWriter, r *http.Request, _ *auth.User) {
-	if err := s.lib.Scan(); err != nil {
+	if err := s.Scan(); err != nil {
 		fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	s.social.Forget()
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// Scan (re)indexes the library, then everyone's comments in the background.
+func (s *Server) Scan() error {
+	if err := s.lib.Scan(); err != nil {
+		return err
+	}
+	all, _ := s.lib.List(library.Query{})
+	dirs := make([]string, len(all))
+	for i, v := range all {
+		dirs[i] = v.Dir()
+	}
+	s.social.Reindex(dirs)
+	return nil
 }
 
 func (s *Server) getProgress(w http.ResponseWriter, r *http.Request, u *auth.User) {

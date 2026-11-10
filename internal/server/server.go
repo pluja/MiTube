@@ -129,6 +129,8 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("POST /api/admin/videos/{id}/thumbnail", s.admin(s.thumbFromFrame))
 	m.HandleFunc("PUT /api/admin/videos/{id}/thumbnail", s.admin(s.thumbFromImage))
 	m.HandleFunc("POST /api/admin/videos/{id}/web-copy", s.admin(s.retryWebCopy))
+	m.HandleFunc("GET /api/admin/inbox", s.admin(s.inbox))
+	m.HandleFunc("POST /api/admin/inbox/split", s.admin(s.splitFolder))
 
 	// Media: family, or a guest whose link covers this video (or its playlist)
 	m.HandleFunc("GET /media/{id}/video", s.videoFile)

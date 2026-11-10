@@ -89,11 +89,12 @@ func (s *Server) editVideo(w http.ResponseWriter, r *http.Request, _ *auth.User)
 }
 
 func (s *Server) trashVideo(w http.ResponseWriter, r *http.Request, _ *auth.User) {
-	if err := s.lib.Trash(r.PathValue("id")); err != nil {
+	v, _ := s.lib.Get(r.PathValue("id"))
+	if err := s.lib.Trash(v.ID); err != nil {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
-	s.social.Forget()
+	s.social.Forget(v.Dir())
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -122,4 +123,23 @@ func (s *Server) thumbFromImage(w http.ResponseWriter, r *http.Request, _ *auth.
 func (s *Server) retryWebCopy(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	s.lib.RetryTranscode(r.PathValue("id"))
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// inbox lists what needs an admin's attention: folders holding several
+// videos, waiting to be split.
+func (s *Server) inbox(w http.ResponseWriter, r *http.Request, _ *auth.User) {
+	writeJSON(w, map[string]any{"loose": nonNil(s.lib.Loose())})
+}
+
+func (s *Server) splitFolder(w http.ResponseWriter, r *http.Request, _ *auth.User) {
+	var body struct{ Path string }
+	if !readJSON(w, r, &body) {
+		return
+	}
+	n, err := s.lib.Split(body.Path)
+	if err != nil {
+		fail(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, map[string]int{"videos": n})
 }

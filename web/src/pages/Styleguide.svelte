@@ -18,6 +18,7 @@
   import TagInput from '../ui/TagInput.svelte';
   import ProgressBar from '../ui/ProgressBar.svelte';
   import TimeText from '../ui/TimeText.svelte';
+  import ListRow from '../ui/ListRow.svelte';
   import { icons } from '../ui/icons.js';
   import { api } from '../lib/api.js';
   import { showToast } from '../lib/toast.svelte.js';
@@ -131,6 +132,24 @@
   <section>
     <h2>Badge</h2>
     <div class="row"><Badge>Neutral</Badge><Badge tone="good">Expires in 7 days</Badge><Badge tone="warn">Admin</Badge><Badge tone="bad">Switched off</Badge></div>
+  </section>
+
+  <section>
+    <h2>ListRow</h2>
+    <ul class="rows">
+      <ListRow>
+        {#snippet lead()}<Avatar name="Grandma" size={40} />{/snippet}
+        {#snippet title()}Grandma{/snippet}
+        {#snippet meta()}Joined Mar 3, 2026{/snippet}
+        <Badge>Family</Badge>
+        <Button variant="ghost" icon="key" label="Reset password" />
+      </ListRow>
+      <ListRow icon="link" dim>
+        {#snippet title()}Christmas Eve{/snippet}
+        {#snippet meta()}PIN protected · opened 4 times{/snippet}
+        <Badge tone="neutral">Expired</Badge>
+      </ListRow>
+    </ul>
   </section>
 
   <section>

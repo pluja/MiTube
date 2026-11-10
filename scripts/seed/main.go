@@ -1,7 +1,7 @@
 // Seed builds a demo MiTube (library + data) for trying the UI by hand:
-// sample clips, family accounts, profiles with photos, playlists, comments,
-// likes and a guest link. It uses MiTube's own packages, so the result is
-// exactly what the app would have written.
+// sample clips, a phone dump to split, family accounts, profiles with
+// photos, playlists, comments, likes and a guest link. It uses MiTube's
+// own packages, so the result is exactly what the app would have written.
 //
 //	go run ./scripts/seed                 # → seed/library, seed/data
 //	go run ./scripts/seed -bulk 20000     # plus 20,000 extra videos (hard links, ~no disk)
@@ -49,6 +49,7 @@ func main() {
 	log.Print("making sample clips (needs ffmpeg)…")
 	run("scripts/make-sample-library.sh", *libDir)
 	extraClips()
+	phoneDump()
 
 	lib := get(library.Open(*libDir, library.Options{})) // the server makes web copies when it starts
 	must(lib.Scan())
@@ -140,6 +141,17 @@ func extraClips() {
 		`{"title":"Pancake morning","description":"Flipped one onto the ceiling.","date":"`+day+`","tags":["daily"],"people":["Leo","Grandma"],"video":"video.mp4"}`,
 		"-f", "lavfi", "-i", "mandelbrot=size=1280x720:rate=25", "-f", "lavfi", "-i", "sine=frequency=520:duration=10",
 		"-t", "10", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest")
+}
+
+// phoneDump copies a few clips into one folder, as a copied phone backup
+// would be. MiTube lists it in the admin's Inbox, to be split.
+func phoneDump() {
+	clips, _ := filepath.Glob(filepath.Join(*libDir, "*", "*", "*.mp4"))
+	dir := filepath.Join(*libDir, "Phone dump")
+	must(os.MkdirAll(dir, 0o755))
+	for i, c := range clips[:3] {
+		must(os.Link(c, filepath.Join(dir, fmt.Sprintf("VID_%d.mp4", i+1))))
+	}
 }
 
 // bulkCopies adds n videos as hard links to the sample clips (and their

@@ -25,11 +25,12 @@
   }
 </script>
 
-{#snippet item(href, label, icon, avatar = false)}
+{#snippet item(href, label, icon, avatar = false, count = 0)}
   {@const active = current === href}
   <a {href} class="item" class:active aria-current={active ? 'page' : undefined}>
     {#if avatar}<Avatar name={label} size={24} />{:else}<Icon name={icon} />{/if}
     <span>{label}</span>
+    {#if count}<b class="count">{count}</b>{/if}
   </a>
 {/snippet}
 
@@ -67,6 +68,7 @@
     <hr />
     {#if offlineSupported}{@render item('/offline', 'Saved offline', 'offline')}{/if}
     {#if isAdmin()}
+      {@render item('/inbox', 'Inbox', 'inbox', false, store.inbox)}
       {@render item('/admin', 'Family & sharing', 'group')}
     {/if}
     {@render item('/styleguide', 'Design system', 'palette')}
@@ -100,6 +102,7 @@
   }
   .item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .item:hover { background: var(--surface); }
+  .count { margin-left: auto; padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--brand); color: #fff; font-size: var(--fs-xs); }
   .item.active { background: var(--surface); font-weight: var(--fw-medium); }
   .item.active:hover { background: var(--surface-hover); }
 

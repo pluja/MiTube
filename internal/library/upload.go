@@ -128,9 +128,6 @@ func (l *Library) CancelUpload(id string) {
 // library/YYYY/YYYY-MM-DD_title/video.ext + meta.json. With dateAuto, the
 // filming date recorded by the camera wins over the browser's guess.
 func (l *Library) FinishUpload(id string, d Details, dateAuto bool) (Video, error) {
-	if err := d.Clean(); err != nil {
-		return Video{}, err
-	}
 	u, err := l.UploadStatus(id)
 	if err != nil {
 		return Video{}, err
@@ -138,8 +135,25 @@ func (l *Library) FinishUpload(id string, d Details, dateAuto bool) (Video, erro
 	if u.Offset != u.Size {
 		return Video{}, usererr.Error("The upload isn't complete yet.")
 	}
+	if strings.TrimSpace(d.Title) == "" {
+		d.Title = strings.TrimSuffix(u.Name, filepath.Ext(u.Name))
+	}
 	part, state, _ := l.uploadPaths(id)
-	p, err := probe(part)
+	v, err := l.placeVideo(part, "", "video"+strings.ToLower(filepath.Ext(u.Name)), d, dateAuto)
+	if err == nil {
+		os.Remove(state)
+	}
+	return v, err
+}
+
+// placeVideo moves the video file src into a new folder named after its
+// date and title, inside parent ("" means the date's year folder), saved
+// as file next to a fresh meta.json, and adds it to the index.
+func (l *Library) placeVideo(src, parent, file string, d Details, dateAuto bool) (Video, error) {
+	if err := d.Clean(); err != nil {
+		return Video{}, err
+	}
+	p, err := probe(src)
 	if err != nil {
 		return Video{}, usererr.Error("This file couldn't be read as a video.")
 	}
@@ -149,28 +163,27 @@ func (l *Library) FinishUpload(id string, d Details, dateAuto bool) (Video, erro
 	if d.Date == "" {
 		d.Date = time.Now().Format(time.DateOnly)
 	}
-	if d.Title == "" {
-		d.Title = strings.TrimSuffix(u.Name, filepath.Ext(u.Name))
+	if parent == "" {
+		parent = filepath.Join(l.Root, d.Date[:4])
 	}
 
 	base := d.Date + "_" + Slug(d.Title)
-	dir := filepath.Join(l.Root, d.Date[:4], base)
+	dir := filepath.Join(parent, base)
 	for i := 2; ; i++ {
 		if _, exists := l.Get(filepath.Base(dir)); !exists {
 			if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
 				break
 			}
 		}
-		dir = filepath.Join(l.Root, d.Date[:4], fmt.Sprintf("%s-%d", base, i))
+		dir = filepath.Join(parent, fmt.Sprintf("%s-%d", base, i))
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return Video{}, err
 	}
-	file := "video" + strings.ToLower(filepath.Ext(u.Name))
-	if err := os.Rename(part, filepath.Join(dir, file)); err != nil {
+	if err := os.Rename(src, filepath.Join(dir, file)); err != nil {
+		os.Remove(dir)
 		return Video{}, err
 	}
-	os.Remove(state)
 	m := Meta{Video: file, Duration: p.Duration, Width: p.Width, Height: p.Height,
 		VideoCodec: p.VideoCodec, AudioCodec: p.AudioCodec, Added: time.Now().UTC().Format(time.RFC3339)}
 	d.apply(&m)

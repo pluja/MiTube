@@ -89,6 +89,8 @@ export const api = {
   thumbFromFrame: (id, at) => req('POST', `/api/admin/videos/${enc(id)}/thumbnail`, { at }),
   thumbFromImage: (id, file) => send('PUT', `/api/admin/videos/${enc(id)}/thumbnail`, file),
   retryWebCopy: (id) => req('POST', `/api/admin/videos/${enc(id)}/web-copy`),
+  inbox: () => req('GET', '/api/admin/inbox'),
+  splitFolder: (path) => req('POST', '/api/admin/inbox/split', { path }),
 };
 
 // send uploads a raw body (file or chunk) with optional progress callback.

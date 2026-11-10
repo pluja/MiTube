@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"mitube/internal/auth"
 	"mitube/internal/library"
@@ -62,7 +63,6 @@ func setupServer(t *testing.T) (*httptest.Server, *auth.Store) {
 		os.WriteFile(filepath.Join(dir, "meta.json"), []byte(`{"title":"`+name+`","date":"2026-01-01","video":"video.mp4","duration":10,"people":["Maya"]}`), 0o644)
 	}
 	lib, _ := library.Open(root, library.Options{})
-	lib.Scan()
 	st, err := auth.Open(data)
 	if err != nil {
 		t.Fatal(err)
@@ -71,7 +71,9 @@ func setupServer(t *testing.T) (*httptest.Server, *auth.Store) {
 	web := fstest.MapFS{"index.html": {Data: []byte("<html>")}}
 	pls, _ := playlists.Open(root)
 	ppl, _ := people.Open(root)
-	srv := httptest.NewServer(New(Deps{Library: lib, Auth: st, Progress: prog, Playlists: pls, People: ppl, Web: web}, Options{}))
+	h := New(Deps{Library: lib, Auth: st, Progress: prog, Playlists: pls, People: ppl, Web: web}, Options{})
+	h.Scan()
+	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	return srv, st
 }
@@ -226,6 +228,8 @@ func TestAuthoringIsAdminOnly(t *testing.T) {
 		{"PATCH", "/api/admin/videos/2026-01-01_shared"},
 		{"DELETE", "/api/admin/videos/2026-01-01_shared"},
 		{"POST", "/api/admin/videos/2026-01-01_shared/thumbnail"},
+		{"GET", "/api/admin/inbox"},
+		{"POST", "/api/admin/inbox/split"},
 	} {
 		if code, _ := fam.do(c.method, c.path, map[string]any{"name": "x.mp4", "size": 1}); code != 403 {
 			t.Errorf("family %s %s: %d, want 403", c.method, c.path, code)
@@ -454,18 +458,26 @@ func TestPeopleProfiles(t *testing.T) {
 		t.Errorf("maya edits her own profile: %d", code)
 	}
 
-	// Her comments show up on her profile.
+	// Her comments show up on her profile, also after a rescan (read back from disk).
 	maya.do("POST", "/api/videos/2026-01-01_shared/comments", map[string]any{"text": "Me at the beach!"})
-	req, _ := http.NewRequest("GET", srv.URL+"/api/people/Maya/comments", nil)
-	res, err := leo.c.Do(req)
-	if err != nil {
-		t.Fatal(err)
+	personComments := func() []map[string]any {
+		res, err := leo.c.Get(srv.URL + "/api/people/Maya/comments")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var comments []map[string]any
+		json.NewDecoder(res.Body).Decode(&comments)
+		return comments
 	}
-	var comments []map[string]any
-	json.NewDecoder(res.Body).Decode(&comments)
-	res.Body.Close()
-	if len(comments) != 1 || comments[0]["videoId"] != "2026-01-01_shared" {
-		t.Errorf("person comments: %v", comments)
+	if c := personComments(); len(c) != 1 || c[0]["videoId"] != "2026-01-01_shared" {
+		t.Errorf("person comments: %v", c)
+	}
+	admin.do("POST", "/api/rescan", nil)
+	for deadline := time.Now().Add(5 * time.Second); len(personComments()) != 1; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("comments not re-indexed after rescan")
+		}
 	}
 }
 

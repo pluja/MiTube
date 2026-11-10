@@ -64,13 +64,13 @@
   {:else}
     <EmptyState icon="refresh" title="Couldn't load videos">{error}</EmptyState>
   {/if}
-{:else if !loading && items.length === 0}
+{:else if !loading && !store.facets.loading && items.length === 0}
   {#if empty}{@render empty()}{:else}<EmptyState icon="search" title="Nothing here yet" />{/if}
 {:else}
   {@render children?.()}
   <div class="grid">
     {#each items as v (v.id)}<VideoCard video={v} />{/each}
-    {#if loading}{#each { length: items.length ? 4 : 12 } as _}<VideoCard />{/each}{/if}
+    {#if loading || store.facets.loading}{#each { length: items.length ? 4 : 12 } as _}<VideoCard />{/each}{/if}
   </div>
   <div bind:this={sentinel}></div>
 {/if}

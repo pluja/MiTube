@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -118,19 +119,15 @@ func (s *Server) personComments(w http.ResponseWriter, r *http.Request, _ *auth.
 		VideoTitle string `json:"videoTitle"`
 	}
 	out := []item{}
-	p := s.people.Get(r.PathValue("name"))
-	if p.AccountID != "" {
-		all, _ := s.lib.List(library.Query{})
-		for _, v := range all {
-			for _, c := range s.social.Get(v.Dir()).Comments {
-				if c.AuthorID == p.AccountID {
-					out = append(out, item{c, v.ID, v.Title})
-				}
+	if p := s.people.Get(r.PathValue("name")); p.AccountID != "" {
+		for _, c := range s.social.ByAuthor(p.AccountID, 20) {
+			// A video's comments live in its folder, which is named after its ID.
+			if v, ok := s.lib.Get(filepath.Base(c.Dir)); ok {
+				out = append(out, item{c.Comment, v.ID, v.Title})
 			}
 		}
 	}
-	slices.SortFunc(out, func(a, b item) int { return b.Created.Compare(a.Created) })
-	writeJSON(w, out[:min(20, len(out))])
+	writeJSON(w, out)
 }
 
 // personPhoto serves a profile photo (family only).

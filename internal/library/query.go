@@ -51,24 +51,23 @@ func (l *Library) List(q Query) (items []Video, total int) {
 }
 
 // Related returns videos close in time to v, which for family memories
-// works better than any recommendation algorithm.
+// works better than any recommendation algorithm. Shared people or tags
+// pull a video closer.
 func (l *Library) Related(v Video, n int) []Video {
+	type scored struct {
+		v    *Video
+		dist time.Duration
+	}
+	day := func(date string) time.Time { t, _ := time.Parse(time.DateOnly, date); return t }
+	t := day(v.Date)
 	l.mu.RLock()
 	defer l.mu.RUnlock()
-	t, _ := time.Parse(time.DateOnly, v.Date)
-	out := make([]Video, 0, len(l.videos))
+	all := make([]scored, 0, len(l.videos))
 	for _, o := range l.videos {
-		if o.ID != v.ID {
-			out = append(out, *o)
+		if o.ID == v.ID {
+			continue
 		}
-	}
-	dist := func(o Video) time.Duration {
-		ot, _ := time.Parse(time.DateOnly, o.Date)
-		d := ot.Sub(t)
-		if d < 0 {
-			d = -d
-		}
-		// Shared people or tags pull a video closer.
+		d := day(o.Date).Sub(t).Abs()
 		for _, p := range o.People {
 			if containsFold(v.People, p) {
 				d /= 2
@@ -79,10 +78,14 @@ func (l *Library) Related(v Video, n int) []Video {
 				d /= 2
 			}
 		}
-		return d
+		all = append(all, scored{o, d})
 	}
-	slices.SortStableFunc(out, func(a, b Video) int { return cmp.Compare(dist(a), dist(b)) })
-	return out[:min(n, len(out))]
+	slices.SortStableFunc(all, func(a, b scored) int { return cmp.Compare(a.dist, b.dist) })
+	out := make([]Video, 0, min(n, len(all)))
+	for _, s := range all[:min(n, len(all))] {
+		out = append(out, *s.v)
+	}
+	return out
 }
 
 type Facet struct {
@@ -91,9 +94,10 @@ type Facet struct {
 }
 
 type Facets struct {
-	Years  []Facet `json:"years"`
-	Tags   []Facet `json:"tags"`
-	People []Facet `json:"people"`
+	Years   []Facet `json:"years"`
+	Tags    []Facet `json:"tags"`
+	People  []Facet `json:"people"`
+	Loading bool    `json:"loading,omitempty"` // the first scan is still running
 }
 
 func (l *Library) Facets() Facets {
@@ -126,7 +130,7 @@ func (l *Library) Facets() Facets {
 	}
 	ys := byCount(years)
 	slices.SortFunc(ys, func(a, b Facet) int { return strings.Compare(b.Value, a.Value) })
-	return Facets{Years: ys, Tags: byCount(tags), People: byCount(people)}
+	return Facets{Years: ys, Tags: byCount(tags), People: byCount(people), Loading: l.Loading()}
 }
 
 // OnThisDay returns videos filmed on the same day of the year as today (a

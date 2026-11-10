@@ -14,6 +14,7 @@ package library
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/url"
@@ -23,6 +24,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -92,9 +94,12 @@ type Library struct {
 	opt  Options
 
 	// The index: rebuilt from disk by Scan.
-	mu     sync.RWMutex
-	videos []*Video // sorted newest first
-	byID   map[string]*Video
+	mu      sync.RWMutex
+	videos  []*Video // sorted newest first
+	byID    map[string]*Video
+	loose   []Loose
+	scanMu  sync.Mutex  // one scan at a time
+	scanned atomic.Bool // the first scan has finished
 
 	// Background work: probing and thumbnails, then web copies.
 	work    chan *Video
@@ -122,17 +127,22 @@ func Open(root string, opt Options) (*Library, error) {
 }
 
 // Scan walks the library and rebuilds the index. Folders without a
-// meta.json get one; missing probe data and thumbnails are queued.
+// meta.json get one; missing probe data and thumbnails are queued. Until
+// the first scan finishes the library looks empty (see Loading); later
+// scans keep serving the old index until the new one is ready.
 func (l *Library) Scan() error {
+	l.scanMu.Lock()
+	defer l.scanMu.Unlock()
+	defer l.scanned.Store(true)
 	start := time.Now()
-	var found []*Video
+	var found scanResult
 	if err := l.walk(l.Root, &found); err != nil {
 		return err
 	}
-	sortVideos(found)
-	byID := make(map[string]*Video, len(found))
-	unique := found[:0]
-	for _, v := range found {
+	sortVideos(found.videos)
+	byID := make(map[string]*Video, len(found.videos))
+	unique := found.videos[:0]
+	for _, v := range found.videos {
 		if prev, dup := byID[v.ID]; dup {
 			log.Printf("library: skipping %s: folder name already used by %s", v.Path, prev.Path)
 			continue
@@ -141,13 +151,21 @@ func (l *Library) Scan() error {
 		unique = append(unique, v)
 	}
 	l.mu.Lock()
-	l.videos, l.byID = unique, byID
+	l.videos, l.byID, l.loose = unique, byID, found.loose
 	l.mu.Unlock()
 	for _, v := range unique {
 		l.enqueue(v)
 	}
 	log.Printf("library: indexed %d videos in %s", len(unique), time.Since(start).Round(time.Millisecond))
 	return nil
+}
+
+// Loading reports that the first scan hasn't finished yet.
+func (l *Library) Loading() bool { return !l.scanned.Load() }
+
+type scanResult struct {
+	videos []*Video
+	loose  []Loose
 }
 
 // sortVideos orders newest first (by filming date), then by folder name.
@@ -160,16 +178,20 @@ func sortVideos(vs []*Video) {
 	})
 }
 
-func (l *Library) walk(dir string, out *[]*Video) error {
+func (l *Library) walk(dir string, out *scanResult) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return err
 	}
-	if v, err := l.load(dir, entries); err != nil {
+	v, err := l.load(dir, entries)
+	switch {
+	case errors.Is(err, errLoose):
+		rel, _ := filepath.Rel(l.Root, dir)
+		out.loose = append(out.loose, Loose{Path: filepath.ToSlash(rel), Videos: len(videoFiles(entries))})
+	case err != nil:
 		log.Printf("library: %s: %v", dir, err)
-	} else if v != nil {
-		*out = append(*out, v)
-		return nil // a video folder is a leaf
+	case v != nil:
+		out.videos = append(out.videos, v)
 	}
 	for _, e := range entries {
 		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
@@ -181,7 +203,19 @@ func (l *Library) walk(dir string, out *[]*Video) error {
 	return nil
 }
 
-// load returns the video in dir, or nil if dir is not a video folder.
+// videoFiles lists the videos in a folder, leaving out MiTube's web copy.
+func videoFiles(entries []os.DirEntry) []string {
+	var out []string
+	for _, e := range entries {
+		if !e.IsDir() && e.Name() != WebFile && videoExts[strings.ToLower(filepath.Ext(e.Name()))] {
+			out = append(out, e.Name())
+		}
+	}
+	return out
+}
+
+// load returns the video in dir, nil if dir is not a video folder, or
+// errLoose if it holds videos that need folders of their own.
 func (l *Library) load(dir string, entries []os.DirEntry) (*Video, error) {
 	var m Meta
 	hasMeta := false
@@ -192,18 +226,16 @@ func (l *Library) load(dir string, entries []os.DirEntry) (*Video, error) {
 		hasMeta = true
 	}
 	if m.Video == "" {
-		for _, e := range entries {
-			if !e.IsDir() && e.Name() != WebFile && videoExts[strings.ToLower(filepath.Ext(e.Name()))] {
-				m.Video = e.Name()
-				break
-			}
-		}
-	}
-	if m.Video == "" {
-		if hasMeta {
+		files := videoFiles(entries)
+		switch {
+		case hasMeta && len(files) == 0:
 			return nil, fmt.Errorf("%s has no video file", MetaFile)
+		case len(files) == 0:
+			return nil, nil
+		case dir == l.Root || len(files) > 1 && !hasMeta:
+			return nil, errLoose
 		}
-		return nil, nil
+		m.Video = files[0]
 	}
 	fi, err := os.Stat(filepath.Join(dir, m.Video))
 	if err != nil {

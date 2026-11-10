@@ -234,3 +234,82 @@ func dates(vs []Video) (out []string) {
 	}
 	return out
 }
+
+func TestSplitLooseFolder(t *testing.T) {
+	root := t.TempDir()
+	dump := filepath.Join(root, "Phone backup")
+	os.MkdirAll(dump, 0o755)
+	makeClip(t, filepath.Join(dump, "IMG_0001.mp4"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+		"-metadata", "creation_time=2019-07-14T10:00:00Z")
+	makeClip(t, filepath.Join(dump, "2018-01-02 sledging.mp4"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac")
+	makeClip(t, filepath.Join(root, "dropped-in-root.mp4"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+		"-metadata", "creation_time=2020-02-02T10:00:00Z")
+
+	lib, _ := Open(root, Options{})
+	lib.Scan()
+	if _, total := lib.List(Query{}); total != 0 {
+		t.Fatalf("loose videos shouldn't be shown before splitting, got %d", total)
+	}
+	loose := lib.Loose()
+	if len(loose) != 2 || loose[0].Path != "." || loose[1].Path != "Phone backup" || loose[1].Videos != 2 {
+		t.Fatalf("loose folders: %+v", loose)
+	}
+	if _, err := os.Stat(filepath.Join(dump, MetaFile)); err == nil {
+		t.Error("a loose folder must not get a meta.json")
+	}
+	if _, err := lib.Split("../elsewhere"); err == nil {
+		t.Error("split accepted a path that isn't a loose folder")
+	}
+
+	if n, err := lib.Split("Phone backup"); err != nil || n != 2 {
+		t.Fatalf("split: n=%d err=%v", n, err)
+	}
+	if n, err := lib.Split("."); err != nil || n != 1 {
+		t.Fatalf("split root: n=%d err=%v", n, err)
+	}
+	for id, path := range map[string]string{
+		"2019-07-14_img-0001":        "Phone backup/2019-07-14_img-0001/IMG_0001.mp4", // camera date
+		"2018-01-02_sledging":        "Phone backup/2018-01-02_sledging/2018-01-02 sledging.mp4",
+		"2020-02-02_dropped-in-root": "2020/2020-02-02_dropped-in-root/dropped-in-root.mp4",
+	} {
+		v, ok := lib.Get(id)
+		if !ok || v.Path+"/"+v.Video != path {
+			t.Errorf("%s: got %q, want %q", id, v.Path+"/"+v.Video, path)
+		}
+	}
+	// A rescan finds the same three videos, and nothing loose.
+	lib.Scan()
+	if _, total := lib.List(Query{}); total != 3 || len(lib.Loose()) != 0 {
+		t.Errorf("after rescan: %d videos, loose %+v", total, lib.Loose())
+	}
+}
+
+func TestRelatedPrefersNearbyAndShared(t *testing.T) {
+	root := t.TempDir()
+	for name, people := range map[string]string{
+		"2024-07-01_base": `"Maya"`, "2024-07-03_near": `"Leo"`, "2024-06-01_month-before": `"Maya"`,
+		"2020-01-01_far": `"Leo"`,
+	} {
+		dir := filepath.Join(root, name)
+		os.MkdirAll(dir, 0o755)
+		os.WriteFile(filepath.Join(dir, "video.mp4"), []byte("x"), 0o644)
+		os.WriteFile(filepath.Join(dir, MetaFile), []byte(`{"title":"t","date":"`+name[:10]+`","people":[`+people+`],"video":"video.mp4","duration":1,"videoCodec":"h264"}`), 0o644)
+	}
+	lib, _ := Open(root, Options{})
+	if !lib.Loading() {
+		t.Error("should report loading before the first scan")
+	}
+	lib.Scan()
+	if lib.Loading() {
+		t.Error("still loading after the scan")
+	}
+	base, _ := lib.Get("2024-07-01_base")
+	var got []string
+	for _, v := range lib.Related(base, 2) {
+		got = append(got, v.ID)
+	}
+	// 2 days away beats 30 days away with Maya in it (15 days), which beats years.
+	if strings.Join(got, ",") != "2024-07-03_near,2024-06-01_month-before" {
+		t.Errorf("related: %v", got)
+	}
+}

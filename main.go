@@ -44,7 +44,11 @@ func main() {
 	case "", "serve":
 		serve()
 	case "scan":
-		openLibrary().Wait()
+		lib := openLibrary()
+		if err := lib.Scan(); err != nil {
+			log.Fatal(err)
+		}
+		lib.Wait()
 		log.Print("scan complete")
 	case "reset-password":
 		resetPassword(strings.Join(flag.Args()[1:], " "))
@@ -56,9 +60,6 @@ func main() {
 func openLibrary() *library.Library {
 	lib := must(library.Open(*libDir, library.Options{Transcode: os.Getenv("MITUBE_TRANSCODE") != "off"}))
 	lib.CleanUploads()
-	if err := lib.Scan(); err != nil {
-		log.Fatal(err)
-	}
 	return lib
 }
 
@@ -72,11 +73,14 @@ func serve() {
 		log.Printf("FIRST RUN: create the admin account at %s/setup/%s", baseURL(), tok)
 	}
 	deps := server.Deps{Library: lib, Auth: st, Progress: prog, Playlists: pls, People: ppl, Web: web.Dist()}
-	srv := &http.Server{
-		Addr:              *addr,
-		Handler:           server.New(deps, server.Options{TrustProxy: os.Getenv("MITUBE_TRUST_PROXY") == "1"}),
-		ReadHeaderTimeout: 10 * time.Second,
-	}
+	h := server.New(deps, server.Options{TrustProxy: os.Getenv("MITUBE_TRUST_PROXY") == "1"})
+	// Serve right away; a big library on a slow disk can take minutes to scan.
+	go func() {
+		if err := h.Scan(); err != nil {
+			log.Printf("library: scan failed: %v", err)
+		}
+	}()
+	srv := &http.Server{Addr: *addr, Handler: h, ReadHeaderTimeout: 10 * time.Second}
 	log.Printf("mitube serving %s on %s", lib.Root, *addr)
 	log.Fatal(srv.ListenAndServe())
 }

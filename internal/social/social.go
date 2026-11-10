@@ -10,6 +10,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -89,11 +90,50 @@ func (s *Store) Update(dir string, fn func(*Data) error) (Data, error) {
 	return next.clone(), nil
 }
 
-// Forget drops cached data (after a rescan, folders may have moved).
-func (s *Store) Forget() {
+// Forget drops one folder's cached data (its video was moved away).
+func (s *Store) Forget(dir string) {
+	s.mu.Lock()
+	delete(s.cache, dir)
+	s.mu.Unlock()
+}
+
+// Reindex forgets everything (after a rescan, folders may have moved) and
+// reloads the given folders' comments in the background, so ByAuthor
+// never has to read the disk.
+func (s *Store) Reindex(dirs []string) {
 	s.mu.Lock()
 	s.cache = map[string]*Data{}
 	s.mu.Unlock()
+	go func() {
+		for _, dir := range dirs {
+			s.mu.Lock()
+			s.load(dir)
+			s.mu.Unlock()
+		}
+	}()
+}
+
+// Authored is a comment and the video folder it belongs to.
+type Authored struct {
+	Comment
+	Dir string
+}
+
+// ByAuthor returns someone's n newest comments, across the folders loaded
+// so far (all of them, once Reindex is done).
+func (s *Store) ByAuthor(authorID string, n int) []Authored {
+	var out []Authored
+	s.mu.Lock()
+	for dir, d := range s.cache {
+		for _, c := range d.Comments {
+			if c.AuthorID == authorID {
+				out = append(out, Authored{c, dir})
+			}
+		}
+	}
+	s.mu.Unlock()
+	slices.SortFunc(out, func(a, b Authored) int { return b.Created.Compare(a.Created) })
+	return out[:min(n, len(out))]
 }
 
 var ErrNotFound = errors.New("comment not found")
