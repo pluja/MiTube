@@ -158,7 +158,12 @@ func (s *Service) suggest(id string) (Suggestion, error) {
 func facts(v library.Video, lang string) string {
 	var b strings.Builder
 	b.WriteString("Facts:\n")
-	if day, err := time.Parse(time.DateOnly, v.Date); err == nil {
+	day, err := time.Parse(time.DateOnly, v.Date)
+	switch {
+	case err != nil:
+	case v.DateGuessed:
+		fmt.Fprintf(&b, "- When it was filmed is unknown: the file is from %s, which may be much later\n", calendar.LongDate(day, "en"))
+	default:
 		fmt.Fprintf(&b, "- Filmed on %s", calendar.LongDate(day, "en"))
 		if name, year, ok := calendar.Name(day, lang); ok {
 			fmt.Fprintf(&b, " (%s %d)", name, year)

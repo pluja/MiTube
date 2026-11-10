@@ -617,6 +617,20 @@ func TestGeneratedTitles(t *testing.T) {
 	if v.AutoTitle {
 		t.Error("an edited title must not stay automatic")
 	}
+
+	// A digitized film: no date anywhere but the file's age, which isn't
+	// worth a title. Once someone gives the date, it's known.
+	dir := filepath.Join(root, "Box 2", "reel_07")
+	os.MkdirAll(dir, 0o755)
+	makeClip(t, filepath.Join(dir, "reel_07.mp4"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac")
+	lib.Scan()
+	lib.Wait()
+	if v, _ := lib.Get("reel_07"); v.Title != "Reel 07" || !v.AutoTitle || !v.DateGuessed {
+		t.Errorf("reel: %q (auto %v, date guessed %v), want an automatic \"Reel 07\" with a guessed date", v.Title, v.AutoTitle, v.DateGuessed)
+	}
+	if v, _ := lib.SetDetails("reel_07", Details{Title: "Reel 07", Date: "1941-06-14"}); v.DateGuessed {
+		t.Error("a date someone gave is not a guess")
+	}
 }
 
 func TestEvents(t *testing.T) {

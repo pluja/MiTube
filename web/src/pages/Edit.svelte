@@ -182,7 +182,7 @@
             {/if}
           </div>
         {/if}
-        <DetailsForm bind:details />
+        <DetailsForm bind:details dateHint={video.dateGuessed ? "Unknown: this is only the file's date. Do you know when it was filmed?" : ''} />
       </section>
 
       <aside>

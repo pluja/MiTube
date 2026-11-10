@@ -19,14 +19,15 @@ import (
 //  1. its own folder or file name, if that's made of real words;
 //  2. the folder it's in ("2009 Crete holidays" → "Crete holidays");
 //  3. when and where it was filmed: "Christmas 2002 · Sitges",
-//     "14 July 2009", in the library's language.
+//     "14 July 2009", in the library's language;
+//  4. if that's unknown too, its file name after all ("Reel 07").
 //
 // Titles from 2 and 3 are marked Meta.AutoTitle: MiTube improves them once
 // it knows more (the camera's date, the place), until someone edits them.
 
 // title picks a title from a video's names (best first), its folder's
-// name, and when and where it was filmed. auto reports that it isn't the
-// video's own name.
+// name, and when ("" if unknown) and where it was filmed. auto reports
+// that it isn't the video's own name.
 func (l *Library) title(names []string, folder, date, place string) (title string, auto bool) {
 	for _, n := range names {
 		if t := meaningful(n); t != "" {
@@ -57,7 +58,7 @@ func (l *Library) title(names []string, folder, date, place string) (title strin
 func (l *Library) refineTitle(v *Video, m *Meta) {
 	names, folder := v.titleNames()
 	if m.TitleModel == "" && (m.AutoTitle || m.Title == cleanName(names[0])) { // an AI's title is better than a date
-		m.Title, m.AutoTitle = l.title(names, folder, m.Date, m.Place)
+		m.Title, m.AutoTitle = l.title(names, folder, m.filmed(), m.Place)
 	}
 }
 
@@ -118,7 +119,8 @@ var jargon = func() map[string]bool {
 	for _, w := range strings.Fields(`img vid mvi mov mpg mts avi dsc dscn dscf dji gopr gopro pxl mah sam imag pict cimg hpim sdc
 		rec cap trim pana apple media dcim camera cam roll video videos movie movies clip clips film films untitled new copy
 		final export exports edit edits render output recording recordings capture phone mobile backup backups dump import
-		imports misc files card library sources source download downloads private shared folder album screen record`) {
+		imports misc files card library sources source download downloads private shared folder album screen record reel reels tape tapes
+		digitized digitised scan scans box`) {
 		m[w] = true
 	}
 	return m

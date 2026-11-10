@@ -52,8 +52,8 @@ func (l *Library) Split(path string) (int, error) {
 		if err != nil {
 			return n, err
 		}
-		date, _ := nameDate(f, fi.ModTime())
-		if _, err := l.placeVideo(src, parent, f, f, Details{Date: date}, true); err != nil {
+		date, guessed := nameDate(f, fi.ModTime())
+		if _, err := l.placeVideo(src, parent, f, f, Details{Date: date}, guessed); err != nil {
 			log.Printf("library: split %s: %v", src, err)
 			continue // e.g. a broken file: leave it where it is
 		}

@@ -79,7 +79,9 @@ and so is what the camera recorded, when it did:
 
 Place and camera are searchable, and link to every video from the same place or camera.
 Search ignores accents: `nadal` finds *Nadal*. `probed` notes which version of MiTube read the
-file, so newer versions can re-read it once to fill in what they learned.
+file, so newer versions can re-read it once to fill in what they learned. When nothing tells when a
+video was filmed (a digitized film, say), `date` is the file's age and `"dateGuessed": true` says so:
+it's not used for titles, and a date from the camera or from you replaces it.
 `"downloadable": true` lets family members download the video (see below).
 
 **Chapters**, the YouTube way: lines like `0:00 Arrival` in the description become chapters, as long as

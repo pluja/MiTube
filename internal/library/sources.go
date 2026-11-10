@@ -226,7 +226,6 @@ func (l *Library) loadSourceVideo(source, root, rel string) (*Video, error) {
 	id := sourceID(source, rel)
 	dir := filepath.Join(l.sidecarDir(), id)
 	var m Meta
-	guessed := false
 	b, err := os.ReadFile(filepath.Join(dir, MetaFile))
 	switch {
 	case err == nil:
@@ -235,9 +234,9 @@ func (l *Library) loadSourceVideo(source, root, rel string) (*Video, error) {
 		}
 	case errors.Is(err, os.ErrNotExist):
 		m.Source, m.Video = source, filepath.ToSlash(rel)
-		m.Date, guessed = nameDate(filepath.Base(rel), fi.ModTime())
+		m.Date, m.DateGuessed = nameDate(filepath.Base(rel), fi.ModTime())
 		names, folder := (&Video{Meta: m, file: file}).titleNames()
-		m.Title, m.AutoTitle = l.title(names, folder, m.Date, "")
+		m.Title, m.AutoTitle = l.title(names, folder, m.filmed(), "")
 		m.Added = time.Now().UTC().Format(time.RFC3339)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return nil, err
@@ -254,7 +253,7 @@ func (l *Library) loadSourceVideo(source, root, rel string) (*Video, error) {
 			m.Web = ""
 		}
 	}
-	v := &Video{ID: id, Path: source + "/" + filepath.ToSlash(rel), Meta: m, Size: fi.Size(), dir: dir, file: file, dateGuessed: guessed}
+	v := &Video{ID: id, Path: source + "/" + filepath.ToSlash(rel), Meta: m, Size: fi.Size(), dir: dir, file: file}
 	v.refreshThumb()
 	v.loadTranscript()
 	return v, nil
@@ -331,7 +330,7 @@ func (l *Library) Import(id string) (Video, error) {
 		return Video{}, err
 	}
 	d := Details{Title: v.Title, Description: v.Description, Date: v.Date, Tags: v.Tags, People: v.People, Downloadable: v.Downloadable}
-	got, err := l.placeVideo(tmp, "", filepath.Base(v.Video), filepath.Base(v.Video), d, false)
+	got, err := l.placeVideo(tmp, "", filepath.Base(v.Video), filepath.Base(v.Video), d, v.DateGuessed)
 	if err != nil {
 		os.Remove(tmp)
 		return Video{}, err

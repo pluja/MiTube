@@ -48,7 +48,8 @@ type Meta struct {
 	AutoTitle   bool     `json:"autoTitle,omitempty"`  // made up by MiTube (titles.go); it may improve it
 	TitleModel  string   `json:"titleModel,omitempty"` // the AI model that wrote the title and description
 	Description string   `json:"description,omitempty"`
-	Date        string   `json:"date"` // YYYY-MM-DD, when it was filmed
+	Date        string   `json:"date"`                  // YYYY-MM-DD, when it was filmed
+	DateGuessed bool     `json:"dateGuessed,omitempty"` // Date is only the file's age
 	Tags        []string `json:"tags,omitempty"`
 	People      []string `json:"people,omitempty"`
 	// Downloadable lets family members download the original (admins always can).
@@ -85,9 +86,6 @@ type Video struct {
 	transcript string           // the subtitles' text, for search
 	dir        string           // the video's folder; for source videos, its folder in data/sources
 	file       string           // source videos: the video file, outside the library
-	// dateGuessed: MiTube just made up the date from the file's age; the
-	// camera's date replaces it when probing finds one.
-	dateGuessed bool
 }
 
 func (v *Video) Dir() string { return v.dir }
@@ -320,9 +318,9 @@ func (l *Library) load(dir string, entries []os.DirEntry) (*Video, error) {
 	rel, _ := filepath.Rel(l.Root, dir)
 	v := &Video{ID: name, Path: filepath.ToSlash(rel), Meta: m, Size: fi.Size(), dir: dir}
 	if !hasMeta {
-		m.Date, v.dateGuessed = nameDate(name, fi.ModTime())
+		m.Date, m.DateGuessed = nameDate(name, fi.ModTime())
 		names, folder := v.titleNames()
-		m.Title, m.AutoTitle = l.title(names, folder, m.Date, "")
+		m.Title, m.AutoTitle = l.title(names, folder, m.filmed(), "")
 		m.Added = time.Now().UTC().Format(time.RFC3339)
 		if err := writeMeta(dir, &m); err != nil {
 			return nil, err
@@ -398,7 +396,7 @@ func (l *Library) worker() {
 			log.Printf("library: probe %s: %v", v.Path, err)
 		} else if needsProbe(m) {
 			updated, err := l.UpdateMeta(v.ID, func(mm *Meta) error {
-				applyProbe(mm, p, v.dateGuessed)
+				applyProbe(mm, p)
 				l.refineTitle(v, mm)
 				return nil
 			})
@@ -417,13 +415,20 @@ func (l *Library) worker() {
 	}
 }
 
+func (m Meta) filmed() string {
+	if m.DateGuessed {
+		return ""
+	}
+	return m.Date
+}
+
 func needsProbe(m Meta) bool { return m.Duration == 0 || m.VideoCodec == "" || m.Probed < probeVersion }
 
 // applyProbe stores what probing found. The camera's filming date only
-// replaces a date MiTube guessed; what someone wrote is never overwritten.
-func applyProbe(m *Meta, p probeResult, dateGuessed bool) {
-	if dateGuessed && p.Date != "" {
-		m.Date = p.Date
+// replaces a guessed one; what someone wrote is never overwritten.
+func applyProbe(m *Meta, p probeResult) {
+	if m.DateGuessed && p.Date != "" {
+		m.Date, m.DateGuessed = p.Date, false
 	}
 	m.Duration, m.Width, m.Height = p.Duration, p.Width, p.Height
 	m.VideoCodec, m.AudioCodec = p.VideoCodec, p.AudioCodec

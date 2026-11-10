@@ -155,6 +155,9 @@ func (l *Library) SetDetails(id string, d Details) (Video, error) {
 		if d.Title != m.Title {
 			m.AutoTitle, m.TitleModel = false, "" // someone named it: MiTube leaves it alone now
 		}
+		if d.Date != m.Date {
+			m.DateGuessed = false
+		}
 		d.apply(m)
 		return nil
 	})
