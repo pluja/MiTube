@@ -1,5 +1,5 @@
 <script>
-  import Button from './Button.svelte';
+  import Button from '../ui/Button.svelte';
   import { player, closePlayer, registerVideo } from '../lib/player.svelte.js';
   import { api, videoSrc, subtitlesSrc, subtitlesLang } from '../lib/api.js';
   import { getProgress, setProgress } from '../lib/progress.svelte.js';
@@ -63,7 +63,7 @@
 
   // The same keys as YouTube.
   function onKey(e) {
-    if (!v || e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea, [contenteditable]')) return;
+    if (!v || e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea, select, [contenteditable]')) return;
     const native = e.target === el; // native controls already handle space/arrows
     const full = !mini;
     const actions = {

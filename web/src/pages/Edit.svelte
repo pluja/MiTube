@@ -32,22 +32,17 @@
     tags: [...(v.tags ?? [])], people: [...(v.people ?? [])], downloadable: !!v.downloadable,
   });
 
-  function setVideo(v) {
-    video = v;
-    if (!details) details = editable(v);
-  }
 
   // This page has its own player; don't leave the mini-player on top of it.
   $effect(() => { if (player.video?.id === id) closePlayer(); });
 
   $effect(() => {
-    api.video(id).then((r) => setVideo(r.video)).catch((e) => (error = e.message));
+    api.video(id).then((r) => { video = r.video; details ??= editable(r.video); }).catch((e) => (error = e.message));
   });
 
   $effect(() => {
     if (video?.transcode) return pollVideo(id, (v) => (video = v));
   });
-
 
   let faces = $state(null); // { faces, scanned }
   let naming = $state(null); // a one-face group for FaceReview
@@ -75,10 +70,8 @@
   async function save() {
     saving = true;
     try {
-      const v = await api.editVideo(id, details);
-      video = v;
-      details = null;
-      setVideo(v);
+      video = await api.editVideo(id, details);
+      details = editable(video);
       libraryChanged();
       showToast('Saved');
     } catch (e) {
@@ -105,7 +98,7 @@
   let subs = $state(null); // { state, error } while queued, working or failed
   $effect(() => {
     if (!session.features.subtitles) return;
-    api.subtitleStatus(id).then((r) => (subs = r.status));
+    api.subtitleStatus(id).then((r) => (subs = r.status), () => {});
   });
   $effect(() => every(working(subs), async () => {
     subs = (await api.subtitleStatus(id)).status;
@@ -123,8 +116,12 @@
   }
 
   async function retryWeb() {
-    await api.retryWebCopy(id);
-    video = (await api.video(id)).video;
+    try {
+      await api.retryWebCopy(id);
+      video = (await api.video(id)).video;
+    } catch (e) {
+      showToast(e.message);
+    }
   }
 
   async function trash() {

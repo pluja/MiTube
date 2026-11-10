@@ -48,9 +48,9 @@ export function relTime(iso) {
   return 'just now';
 }
 
-export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+export const plural = (n, word, many = word + 's') => `${n} ${n === 1 ? word : many}`;
 
-export const views = (n) => (n ? `${n} ${n === 1 ? 'view' : 'views'}` : 'No views yet');
+export const views = (n) => (n ? plural(n, 'view') : 'No views yet');
 
 /** YYYY-MM-DD in the viewer's own timezone, unlike toISOString (UTC). */
 export function isoDate(d = new Date()) {

@@ -85,6 +85,7 @@ export const api = {
   revokeGuestLink: (id) => req('DELETE', `/api/admin/guest-links/${enc(id)}`),
 
   startUpload: (name, size) => req('POST', '/api/admin/uploads', { name, size }),
+  uploadChunk: (id, offset, chunk, onprogress) => send('PUT', `/api/admin/uploads/${enc(id)}?offset=${offset}`, chunk, onprogress),
   cancelUpload: (id) => req('DELETE', `/api/admin/uploads/${enc(id)}`),
   finishUpload: (id, details) => req('POST', `/api/admin/uploads/${enc(id)}/finish`, details),
   editVideo: (id, details) => req('PATCH', `/api/admin/videos/${enc(id)}`, details),
@@ -132,6 +133,8 @@ export function pollVideo(id, onUpdate, ms = 3000) {
 }
 
 /** `web` busts the cache once a browser-friendly copy exists. */
+/** A source video waiting in the Inbox is only reachable through its own route. */
+export const inboxVideoSrc = (id) => `/media/inbox/${enc(id)}/video`;
 export const videoSrc = (id, web) => `/media/${enc(id)}/video${web ? `?web=${enc(web)}` : ''}`;
 export const originalSrc = (id) => `/media/${enc(id)}/original`;
 /** The file name changes when subtitles are redone, so it busts caches. */

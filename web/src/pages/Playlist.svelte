@@ -10,7 +10,7 @@
   import { navigate, setTitle, watchUrl } from '../lib/router.svelte.js';
   import { store } from '../lib/store.svelte.js';
   import { move, removeVideo, describe, visibilityLabel } from '../lib/playlists.js';
-  import { relTime } from '../lib/format.js';
+  import { relTime, plural } from '../lib/format.js';
   import { showToast } from '../lib/toast.svelte.js';
 
   let { id } = $props();
@@ -50,7 +50,7 @@
       <h1>{p.title}</h1>
       <p class="meta">
         <Badge tone={p.visibility === 'private' ? 'neutral' : 'good'}>{visibilityLabel(p)}</Badge>
-        {p.mine ? 'Yours' : `By ${p.owner}`} · {p.count} {p.count === 1 ? 'video' : 'videos'} · updated {relTime(p.updated)}
+        {p.mine ? 'Yours' : `By ${p.owner}`} · {plural(p.count, 'video')} · updated {relTime(p.updated)}
       </p>
       {#if p.description}<p class="desc">{p.description}</p>{/if}
       <div class="actions">

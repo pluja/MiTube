@@ -91,7 +91,7 @@
   .status.error, .err { color: var(--brand); }
   .actions { display: flex; gap: var(--sp-2); margin-left: auto; }
   .published { display: flex; align-items: center; gap: var(--sp-3); }
-  .published > :global(svg) { color: #2ba640; }
+  .published > :global(svg) { color: var(--good); }
   .published div { flex: 1; min-width: 0; }
   .published p { color: var(--text-2); font-size: var(--fs-xs); overflow-wrap: anywhere; }
   .done { background: var(--surface); border-color: transparent; }

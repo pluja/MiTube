@@ -8,7 +8,8 @@
   type={tag === 'button' ? 'button' : undefined}
   class="chip"
   class:selected
-  aria-current={selected && tag !== 'label' ? 'true' : undefined}
+  aria-current={selected && tag === 'a' ? 'true' : undefined}
+  aria-pressed={tag === 'button' ? selected : undefined}
   {...rest}
 >
   {@render children()}
@@ -25,5 +26,5 @@
   }
   .chip:hover { background: var(--surface-hover); }
   .chip.selected { background: var(--text); color: var(--bg); }
-  .chip:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .chip:has(:global(:focus-visible)) { outline: 2px solid var(--focus); outline-offset: 2px; }
 </style>

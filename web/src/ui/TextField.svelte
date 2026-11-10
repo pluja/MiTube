@@ -1,14 +1,15 @@
 <script>
   let { label, value = $bindable(''), error = '', hint = '', multiline = false, ...rest } = $props();
   const id = $props.id();
+  const describedby = $derived(error || hint ? `${id}-msg` : undefined);
 </script>
 
 <div class="field" class:invalid={error}>
   <label for={id}>{label}</label>
   {#if multiline}
-    <textarea {id} bind:value aria-invalid={error ? 'true' : undefined} aria-describedby="{id}-msg" {...rest}></textarea>
+    <textarea {id} bind:value aria-invalid={error ? 'true' : undefined} aria-describedby={describedby} {...rest}></textarea>
   {:else}
-    <input {id} bind:value aria-invalid={error ? 'true' : undefined} aria-describedby="{id}-msg" {...rest} />
+    <input {id} bind:value aria-invalid={error ? 'true' : undefined} aria-describedby={describedby} {...rest} />
   {/if}
   {#if error || hint}<span id="{id}-msg" class="msg">{error || hint}</span>{/if}
 </div>

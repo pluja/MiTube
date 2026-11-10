@@ -3,6 +3,8 @@ import { isAdmin } from './session.svelte.js';
 
 export const store = $state({ facets: { years: [], tags: [], people: [] }, playlists: [], people: [], inbox: 0, version: 0 });
 
+let rescanning;
+
 export async function loadLibraryInfo() {
   const [facets, playlists, people, inbox] = await Promise.allSettled(
     [api.facets(), api.playlists(), api.people(), isAdmin() ? api.inbox({ limit: 0 }) : null]);
@@ -10,7 +12,8 @@ export async function loadLibraryInfo() {
     const wasLoading = store.facets.loading;
     store.facets = facets.value;
     // Right after the server starts, the library may still be scanning.
-    if (store.facets.loading) setTimeout(loadLibraryInfo, 1500);
+    clearTimeout(rescanning);
+    if (store.facets.loading) rescanning = setTimeout(loadLibraryInfo, 1500);
     else if (wasLoading) store.version++;
   }
   if (playlists.status === 'fulfilled') store.playlists = playlists.value;

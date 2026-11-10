@@ -24,7 +24,7 @@
     box-shadow: 6px -6px 0 -2px var(--bg), 6px -6px 0 0 var(--surface-hover);
   }
   img { width: 100%; height: 100%; object-fit: cover; }
-  .count { position: absolute; right: 8px; bottom: 8px; padding: 2px 6px; border-radius: 4px; background: rgb(0 0 0 / 0.75); color: #fff; font-size: var(--fs-xs); font-weight: var(--fw-medium); }
+  .count { position: absolute; right: 8px; bottom: 8px; padding: 2px 6px; border-radius: 4px; background: var(--badge-bg); color: #fff; font-size: var(--fs-xs); font-weight: var(--fw-medium); }
   h3 { font-size: var(--fs-md); font-weight: var(--fw-bold); line-height: 22px; }
   p { color: var(--text-2); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

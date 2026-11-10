@@ -9,7 +9,7 @@
   import { ageAt } from '../lib/people.js';
   import Button from '../ui/Button.svelte';
   import { isAdmin, session } from '../lib/session.svelte.js';
-  import { isoDate } from '../lib/format.js';
+  import { isoDate, plural } from '../lib/format.js';
 
   let filter = $state('');
   let sort = $state('videos'); // videos | name
@@ -40,7 +40,7 @@
           <a href={personUrl(p.name)}>
             <Avatar name={p.name} size={120} />
             <b>{p.name}</b>
-            <span>{p.videos} {p.videos === 1 ? 'video' : 'videos'}{age != null ? ` · ${age} years old` : ''}</span>
+            <span>{plural(p.videos, 'video')}{age != null ? ` · ${age} years old` : ''}</span>
           </a>
         </li>
       {/each}

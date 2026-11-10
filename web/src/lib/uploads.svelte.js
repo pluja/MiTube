@@ -1,6 +1,6 @@
 // Module state, not page state, so uploads keep going while you browse.
 // A failed chunk is retried; the server says where to resume.
-import { api, send } from './api.js';
+import { api } from './api.js';
 import { libraryChanged } from './store.svelte.js';
 import { isoDate } from './format.js';
 
@@ -10,7 +10,7 @@ let seq = 0;
 export const uploads = $state([]);
 
 const active = (u) => u.state === 'queued' || u.state === 'uploading' || u.state === 'publishing';
-export const busy = () => uploads.some(active);
+const busy = () => uploads.some(active);
 
 function titleFrom(name) {
   const base = name.replace(/\.[^.]+$/, '');
@@ -47,14 +47,16 @@ async function upload(u) {
   u.state = 'uploading';
   u.error = '';
   try {
-    if (!u.id) u.id = (await api.startUpload(u.name, u.size)).id;
+    if (!u.id) {
+      u.id = (await api.startUpload(u.name, u.size)).id;
+      if (u.state === 'cancelled') return remove(u); // removed while it was starting: the server has a part to clean up
+    }
     let retries = 0;
     while (u.sent < u.size) {
       if (u.state !== 'uploading') return; // cancelled
       const start = u.sent, t0 = performance.now();
       try {
-        const r = await send('PUT', `/api/admin/uploads/${u.id}?offset=${start}`, u.file.slice(start, start + CHUNK),
-          (loaded) => (u.sent = start + loaded));
+        const r = await api.uploadChunk(u.id, start, u.file.slice(start, start + CHUNK), (loaded) => (u.sent = start + loaded));
         u.sent = r.offset;
         u.rate = (u.sent - start) / ((performance.now() - t0) / 1000);
         retries = 0;
@@ -103,7 +105,8 @@ export function remove(u) {
   if (u.id && u.state !== 'done') api.cancelUpload(u.id).catch(() => {});
   u.state = 'cancelled';
   URL.revokeObjectURL(u.preview);
-  uploads.splice(uploads.indexOf(u), 1);
+  const i = uploads.indexOf(u);
+  if (i >= 0) uploads.splice(i, 1);
 }
 
 export function clearDone() {

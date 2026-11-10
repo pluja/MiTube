@@ -1,4 +1,5 @@
 <script>
+  import { plural } from '../lib/format.js';
   import Chip from '../ui/Chip.svelte';
   import ChipBar from '../ui/ChipBar.svelte';
   import ChipSelect from '../ui/ChipSelect.svelte';
@@ -17,7 +18,7 @@
     { key: 'source', facet: 'sources', label: 'Source', any: 'Any source' },
   ];
 
-  const params = $derived((route.search, Object.fromEntries(query())));
+  const params = $derived(Object.fromEntries(query()));
   const q = $derived(params.q ?? '');
   const filtered = $derived(Object.keys(params).some((k) => k !== 'q'));
   let total = $state(0);
@@ -56,7 +57,7 @@
   </ChipBar>
 
   <VideoGrid filters={params} variant="row" bind:total>
-    <p class="count">{total} {total === 1 ? 'video' : 'videos'}</p>
+    <p class="count">{plural(total, 'video')}</p>
     {#snippet empty()}
       <EmptyState icon="search" title={q ? `No results for “${q}”` : 'No videos match'}>
         {#if filtered}Try fewer filters.{:else}Try a name, a place, or a tag.{/if}

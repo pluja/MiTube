@@ -3,7 +3,7 @@
   let { icon, href, children, ...rest } = $props();
 </script>
 
-<svelte:element this={href ? 'a' : 'button'} {href} type={href ? undefined : 'button'} class="item" role="menuitem" {...rest}>
+<svelte:element this={href ? 'a' : 'button'} {href} type={href ? undefined : 'button'} class="item" {...rest}>
   {#if icon}<Icon name={icon} />{/if}
   <span>{@render children()}</span>
 </svelte:element>

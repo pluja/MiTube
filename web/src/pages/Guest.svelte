@@ -6,8 +6,9 @@
   import Logo from '../ui/Logo.svelte';
   import ExpandableText from '../ui/ExpandableText.svelte';
   import Icon from '../ui/Icon.svelte';
+  import Thumbnail from '../ui/Thumbnail.svelte';
   import { api, videoSrc, originalSrc } from '../lib/api.js';
-  import { fullDate, relTime, duration } from '../lib/format.js';
+  import { fullDate, relTime } from '../lib/format.js';
   import { setTitle } from '../lib/router.svelte.js';
 
   let { token } = $props();
@@ -89,7 +90,7 @@
         <h2>{data.title} <span>{current + 1} / {data.videos.length}</span></h2>
         {#each data.videos as item, i (item.id)}
           <button type="button" class:current={i === current} onclick={() => (current = i)}>
-            <span class="thumb">{#if item.thumb}<img src={item.thumb} alt="" loading="lazy" />{/if}<span class="badge">{duration(item.duration)}</span></span>
+            <span class="thumb"><Thumbnail video={item} radius="var(--r-sm)" /></span>
             <span class="t">{item.title}</span>
           </button>
         {/each}
@@ -111,9 +112,7 @@
   .list button { display: flex; gap: var(--sp-3); align-items: center; padding: 6px; border: 0; border-radius: var(--r-sm); background: none; cursor: pointer; text-align: left; }
   .list button:hover { background: var(--surface); }
   .list button.current { background: var(--surface-hover); }
-  .list .thumb { position: relative; width: 120px; flex: none; aspect-ratio: 16 / 9; border-radius: var(--r-sm); overflow: hidden; background: var(--surface); }
-  .list img { width: 100%; height: 100%; object-fit: cover; }
-  .list .badge { position: absolute; right: 4px; bottom: 4px; padding: 0 4px; border-radius: 4px; background: var(--badge-bg); color: #fff; font-size: 11px; }
+  .list .thumb { width: 120px; flex: none; }
   .list .t { font-size: var(--fs-sm); font-weight: var(--fw-medium); }
   @media (max-width: 1000px) {
     .guest.playlist { display: block; }

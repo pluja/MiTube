@@ -17,6 +17,7 @@
     clearTimeout(timer);
     previewing = false;
   }
+  $effect(() => () => clearTimeout(timer));
 </script>
 
 <div

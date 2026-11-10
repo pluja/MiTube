@@ -11,7 +11,8 @@
 
   $effect(() => {
     store.version;
-    api.playlist(listId).then((r) => (data = r)).catch(() => (data = null));
+    const want = listId;
+    api.playlist(want).then((r) => want === listId && (data = r)).catch(() => want === listId && (data = null));
   });
 
   const index = $derived(data ? data.items.findIndex((v) => v.id === currentId) : -1);

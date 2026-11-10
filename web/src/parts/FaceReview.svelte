@@ -6,6 +6,7 @@
   the toast behind it out of reach.
 -->
 <script>
+  import { untrack } from 'svelte';
   import Dialog from '../ui/Dialog.svelte';
   import Button from '../ui/Button.svelte';
   import TextField from '../ui/TextField.svelte';
@@ -19,7 +20,8 @@
   let { group, title, last, onclose, onskip, ondone } = $props();
   let undone = $state(false);
 
-  let name = $state(group.person || group.guess || '');
+  // The dialog is made for one group, and made again for the next.
+  let name = $state(untrack(() => group.person || group.guess || ''));
   let out = $state(new Set());
   let busy = $state(false);
   const chosen = $derived(group.faces.filter((f) => !out.has(key(f))));

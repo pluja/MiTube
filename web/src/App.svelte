@@ -1,6 +1,6 @@
 <script>
-  import TopBar from './ui/TopBar.svelte';
-  import Sidebar from './ui/Sidebar.svelte';
+  import TopBar from './parts/TopBar.svelte';
+  import Sidebar from './parts/Sidebar.svelte';
   import Toast from './ui/Toast.svelte';
   import Home from './pages/Home.svelte';
   import Watch from './pages/Watch.svelte';
@@ -61,6 +61,11 @@
     return { C: NotFound };
   });
 
+  // A page starts fresh for another video, person or playlist, so an error or
+  // a slow answer for the last one can't show on the new one. Watch keeps
+  // its player across videos, and handles a new id itself.
+  const pageKey = $derived(page.C === Watch ? 'watch' : route.path);
+
   let width = $state(innerWidth);
   let expanded = $state(true);
   let drawer = $state(false);
@@ -100,7 +105,7 @@
   <TopBar onmenu={menu} />
   <div class="shell">
     {#if sidebar}<Sidebar variant={sidebar} />{/if}
-    <main><page.C {...page.props} /></main>
+    <main>{#key pageKey}<page.C {...page.props} />{/key}</main>
   </div>
   <UploadTray />
 

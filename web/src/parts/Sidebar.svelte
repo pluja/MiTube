@@ -1,10 +1,10 @@
 <!-- variant: full (desktop panel) | rail (icon strip) | drawer (overlay) -->
 <script>
-  import Icon from './Icon.svelte';
-  import Avatar from './Avatar.svelte';
-  import Button from './Button.svelte';
-  import Chip from './Chip.svelte';
-  import Logo from './Logo.svelte';
+  import Icon from '../ui/Icon.svelte';
+  import Avatar from '../ui/Avatar.svelte';
+  import Button from '../ui/Button.svelte';
+  import Chip from '../ui/Chip.svelte';
+  import Logo from '../ui/Logo.svelte';
   import { route, playlistUrl, personUrl } from '../lib/router.svelte.js';
   import { offlineSupported } from '../lib/offline.svelte.js';
   import { store } from '../lib/store.svelte.js';

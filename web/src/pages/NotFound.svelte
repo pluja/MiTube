@@ -4,6 +4,6 @@
 </script>
 
 <EmptyState icon="search" title="This page isn't available">
-  <p style="margin-bottom: 16px">Maybe the video was moved or renamed.</p>
+  <p>Maybe the video was moved or renamed.</p>
   <Button href="/" variant="filled">Go home</Button>
 </EmptyState>

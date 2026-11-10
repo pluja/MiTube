@@ -3,6 +3,7 @@
   import Icon from '../ui/Icon.svelte';
   import { uploads } from '../lib/uploads.svelte.js';
   import { route } from '../lib/router.svelte.js';
+  import { plural } from '../lib/format.js';
 
   const open = $derived(uploads.filter((u) => u.state !== 'done'));
   const total = $derived(open.reduce((n, u) => n + u.size, 0));
@@ -11,9 +12,9 @@
   const waiting = $derived(open.filter((u) => u.state === 'uploaded' && !u.publish).length);
   const uploading = $derived(open.filter((u) => u.state === 'queued' || u.state === 'uploading').length);
   const text = $derived(
-    failed ? `${failed} upload${failed > 1 ? 's' : ''} failed`
-    : uploading ? `Uploading ${uploading} video${uploading > 1 ? 's' : ''} · ${Math.floor((sent / total) * 100)}%`
-    : waiting ? `${waiting} video${waiting > 1 ? 's' : ''} ready to publish`
+    failed ? `${plural(failed, 'upload')} failed`
+    : uploading ? `Uploading ${plural(uploading, 'video')} · ${Math.floor((sent / total) * 100)}%`
+    : waiting ? `${plural(waiting, 'video')} ready to publish`
     : 'Publishing…');
 </script>
 

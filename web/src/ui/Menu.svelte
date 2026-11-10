@@ -16,7 +16,7 @@
   {@render trigger({ toggle, open })}
   {#if open}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="menu {align}" role="menu" tabindex="-1" onclick={() => (open = false)}>{@render children()}</div>
+    <div class="menu {align}" onclick={() => (open = false)}>{@render children()}</div>
   {/if}
 </div>
 

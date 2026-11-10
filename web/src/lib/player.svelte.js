@@ -2,7 +2,7 @@
 // detached host node, and that node is *moved* between the watch page and
 // the mini-player dock, so playback never stops while you browse.
 import { mount } from 'svelte';
-import Player from '../ui/Player.svelte';
+import Player from '../parts/Player.svelte';
 
 // next: URL to go to when the video ends
 export const player = $state({ video: null, mode: 'full', paused: true, time: 0, views: null, next: null });

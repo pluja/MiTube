@@ -7,7 +7,7 @@
   import { setTitle, watchUrl } from '../lib/router.svelte.js';
   import { store } from '../lib/store.svelte.js';
   import { ageAt } from '../lib/people.js';
-  import { fullDate, isoDate, relTime } from '../lib/format.js';
+  import { fullDate, isoDate, relTime, plural } from '../lib/format.js';
 
   let { name } = $props();
   let person = $state(null);
@@ -30,7 +30,7 @@
     <div class="info">
       <h1>{name}</h1>
       <p class="meta">
-        {person?.videos ?? 0} {person?.videos === 1 ? 'video' : 'videos'}
+        {plural(person?.videos ?? 0, 'video')}
         {#if age != null} · {age} years old (born {fullDate(person.birthday)}){/if}
         {#if person?.accountName} · signs in as {person.accountName}{/if}
       </p>

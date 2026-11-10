@@ -1,10 +1,10 @@
 <script>
-  import Button from './Button.svelte';
-  import Logo from './Logo.svelte';
+  import Button from '../ui/Button.svelte';
+  import Logo from '../ui/Logo.svelte';
   import SearchBox from './SearchBox.svelte';
-  import Menu from './Menu.svelte';
-  import MenuItem from './MenuItem.svelte';
-  import Avatar from './Avatar.svelte';
+  import Menu from '../ui/Menu.svelte';
+  import MenuItem from '../ui/MenuItem.svelte';
+  import Avatar from '../ui/Avatar.svelte';
   import { session, isAdmin, logout } from '../lib/session.svelte.js';
   import { theme, toggleTheme } from '../lib/theme.svelte.js';
 

@@ -7,7 +7,9 @@
   import { uploads, addFiles, publish, clearDone } from '../lib/uploads.svelte.js';
   import { isAdmin } from '../lib/session.svelte.js';
 
-  const ACCEPT = 'video/*,.mov,.mkv,.avi,.mts,.m2ts,.3gp,.wmv,.mpg';
+  const EXTRA = ['mov', 'mkv', 'avi', 'mts', 'm2ts', '3gp', 'wmv', 'mpg']; // video/* misses these
+  const ACCEPT = ['video/*', ...EXTRA.map((e) => '.' + e)].join(',');
+  const isVideo = (f) => f.type.startsWith('video/') || EXTRA.includes(f.name.split('.').pop().toLowerCase());
   let input = $state();
   let dragging = $state(false);
 
@@ -17,7 +19,7 @@
   function drop(e) {
     e.preventDefault();
     dragging = false;
-    const files = [...e.dataTransfer.files].filter((f) => f.type.startsWith('video/') || /\.(mov|mkv|avi|mts|m2ts|3gp|wmv|mpg)$/i.test(f.name));
+    const files = [...e.dataTransfer.files].filter(isVideo);
     if (files.length) addFiles(files);
   }
 

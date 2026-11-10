@@ -41,11 +41,11 @@
     load(true);
   });
 
+  // A new observer reports where the sentinel is right away: after a page
+  // loads, if it's still near the screen, the next one follows.
   $effect(() => {
-    if (!sentinel) return;
-    const io = new IntersectionObserver(([e]) => {
-      if (e.isIntersecting && !loading && items.length < total) load(false);
-    }, { rootMargin: '800px' });
+    if (!sentinel || loading || items.length >= total) return;
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && load(false), { rootMargin: '800px' });
     io.observe(sentinel);
     return () => io.disconnect();
   });
@@ -54,7 +54,7 @@
 {#if error}
   {#if session.offline || !navigator.onLine}
     <EmptyState icon="cloud-off" title="You're offline">
-      <p style="margin-bottom: 16px">Videos saved on this device still play.</p>
+      <p>Videos saved on this device still play.</p>
       <Button href="/offline" variant="filled">Saved offline</Button>
     </EmptyState>
   {:else}

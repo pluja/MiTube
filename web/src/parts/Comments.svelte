@@ -7,12 +7,12 @@
   import { api } from '../lib/api.js';
   import { session, isAdmin } from '../lib/session.svelte.js';
   import { seekTo } from '../lib/player.svelte.js';
-  import { relTime } from '../lib/format.js';
+  import { plural, relTime } from '../lib/format.js';
   import { personOf } from '../lib/people.js';
   import { personUrl } from '../lib/router.svelte.js';
   import { showToast } from '../lib/toast.svelte.js';
 
-  let { videoId, onchange } = $props();
+  let { videoId } = $props();
 
   let comments = $state([]);
   let replyTo = $state(null);
@@ -22,10 +22,8 @@
   $effect(() => {
     const id = videoId;
     comments = [];
-    api.comments(id).then((c) => { if (id === videoId) comments = c; });
+    api.comments(id).then((c) => { if (id === videoId) comments = c; }, () => {}); // offline: there are none to show
   });
-
-  $effect(() => onchange?.(comments.length));
 
   const top = $derived(comments.filter((c) => !c.parent).toReversed());
   const repliesOf = (id) => comments.filter((c) => c.parent === id);
@@ -81,7 +79,7 @@
 {/snippet}
 
 <section class="comments" aria-label="Comments">
-  <h2>{comments.length} {comments.length === 1 ? 'Comment' : 'Comments'}</h2>
+  <h2>{plural(comments.length, 'Comment')}</h2>
   <CommentComposer onsubmit={(t) => add(t)} />
 
   {#each top as c (c.id)}
@@ -92,7 +90,7 @@
         {#if replies.length}
           <button class="toggle" type="button" onclick={() => (expanded[c.id] = !expanded[c.id])}>
             <Icon name={expanded[c.id] ? 'chevron-up' : 'chevron-down'} size={20} />
-            {expanded[c.id] ? 'Hide' : replies.length} {replies.length === 1 ? 'reply' : 'replies'}
+            {expanded[c.id] ? `Hide ${replies.length === 1 ? 'reply' : 'replies'}` : plural(replies.length, 'reply', 'replies')}
           </button>
           {#if expanded[c.id]}
             {#each replies as r (r.id)}{@render comment(r, true)}{/each}

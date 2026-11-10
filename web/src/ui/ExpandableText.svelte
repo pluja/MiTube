@@ -6,9 +6,15 @@
   let el = $state();
   let overflowing = $state(false);
 
+  // Measured again when the width changes: a turned phone fits more per line.
   $effect(() => {
     text; open;
-    if (el && !open) overflowing = el.scrollHeight > el.clientHeight + 1;
+    if (!el || open) return;
+    const measure = () => (overflowing = el.scrollHeight > el.clientHeight + 1);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
   });
 </script>
 

@@ -6,6 +6,6 @@ export const working = (status) => status?.state === 'queued' || status?.state =
 /** Returns the cleanup, so it can be an $effect's return value. */
 export function every(busy, check, ms = 3000) {
   if (!busy) return;
-  const t = setInterval(check, ms);
+  const t = setInterval(() => Promise.resolve().then(check).catch(() => {}), ms); // offline: try again next time
   return () => clearInterval(t);
 }

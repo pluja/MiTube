@@ -1,5 +1,5 @@
 <script>
-  import Icon from './Icon.svelte';
+  import Icon from '../ui/Icon.svelte';
   import { route, query, navigate } from '../lib/router.svelte.js';
 
   let { autofocus = false, onsubmit } = $props();
@@ -22,7 +22,7 @@
   }
 
   function onKey(e) {
-    if (e.key === '/' && !e.target.closest('input, textarea')) {
+    if (e.key === '/' && !e.target.closest('input, textarea, select')) {
       e.preventDefault();
       input?.focus();
     }

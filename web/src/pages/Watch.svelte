@@ -20,14 +20,17 @@
   let data = $state(null);
   let error = $state('');
   let slot = $state();
-  const listId = $derived((route.search, query().get('list')));
+  const listId = $derived(query().get('list'));
 
   $effect(() => {
+    // The last video stays until this one arrives: clearing it would send the
+    // player to the mini-player and back.
     const want = id;
-    data = null; error = '';
+    error = '';
     api.video(want)
       .then((r) => { if (want === id) data = r; })
       .catch((e) => {
+        if (want !== id) return;
         // Offline? Play the copy saved on this device, if there is one.
         const copy = untrack(() => saved[want]);
         if (copy) data = { video: copy.video, social: { views: 0, likes: [], liked: false, comments: 0 }, related: [] };

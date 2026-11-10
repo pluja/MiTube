@@ -11,7 +11,7 @@
   import { api } from '../lib/api.js';
   import { session, isAdmin } from '../lib/session.svelte.js';
   import { watchUrl, playlistUrl } from '../lib/router.svelte.js';
-  import { relTime, fullDate } from '../lib/format.js';
+  import { relTime, fullDate, plural } from '../lib/format.js';
   import { copy } from '../lib/clipboard.js';
   import { showToast } from '../lib/toast.svelte.js';
 
@@ -25,7 +25,21 @@
   let created = $state(null); // { url, title, text }
 
   async function load() {
-    [users, invites, links] = await Promise.all([api.users(), api.invites(), api.guestLinks()]);
+    try {
+      [users, invites, links] = await Promise.all([api.users(), api.invites(), api.guestLinks()]);
+    } catch (e) {
+      showToast(e.message);
+    }
+  }
+
+  // Runs a change, then shows the list as it is now; a failure is said, not swallowed.
+  async function change(action) {
+    try {
+      await action();
+    } catch (e) {
+      showToast(e.message);
+    }
+    load();
   }
   $effect(() => { if (isAdmin()) load(); });
 
@@ -33,36 +47,31 @@
   const visibleLinks = $derived(showRevoked ? links : links.filter((l) => l.active));
   const inactiveCount = $derived(links.filter((l) => !l.active).length);
 
-  async function createInvite() {
+  const createInvite = () => change(async () => {
     const r = await api.createInvite(inviteRole);
     inviteOpen = false;
     created = { url: `${location.origin}/join/${r.token}`, title: 'Invite link ready',
       text: `Send this to the person you're inviting. It works once and expires ${relTime(r.invite.expires)}.` };
-    load();
-  }
+  });
 
-  async function resetPassword(u) {
+  const resetPassword = (u) => change(async () => {
     const r = await api.createInvite(u.role, u.id);
     created = { url: `${location.origin}/join/${r.token}`, title: `Password reset for ${u.name}`,
       text: `Send this to ${u.name}. They can choose a new password once; it expires ${relTime(r.invite.expires)}.` };
-    load();
+  });
+
+  function removeUser(u) {
+    if (confirm(`Remove ${u.name}? They'll be signed out everywhere. Their comments stay.`)) change(() => api.removeUser(u.id));
   }
 
-  async function removeUser(u) {
-    if (!confirm(`Remove ${u.name}? They'll be signed out everywhere. Their comments stay.`)) return;
-    try { await api.removeUser(u.id); load(); } catch (e) { showToast(e.message); }
-  }
+  const revokeInvite = (i) => change(() => api.revokeInvite(i.id));
 
-  async function revokeInvite(i) {
-    await api.revokeInvite(i.id);
-    load();
-  }
-
-  async function revokeLink(l) {
+  function revokeLink(l) {
     if (!confirm(`Switch off this link${l.label ? ` for ${l.label}` : ''}? Anyone using it loses access immediately.`)) return;
-    await api.revokeGuestLink(l.id);
-    showToast('Link switched off');
-    load();
+    change(async () => {
+      await api.revokeGuestLink(l.id);
+      showToast('Link switched off');
+    });
   }
 
   function linkStatus(l) {
@@ -128,7 +137,7 @@
               {#snippet title()}{#if l.playlistId}<span class="muted">Playlist </span>{/if}<a href={l.playlistId ? playlistUrl(l.playlistId) : watchUrl(l.videoId)}>{l.title}</a>{#if l.label}<span class="muted">{` · for ${l.label}`}</span>{/if}{/snippet}
               {#snippet meta()}
                 {l.hasPin ? 'PIN protected' : 'No PIN'}{l.allowDownload ? ' · downloads allowed' : ''}
-                · opened {l.views} {l.views === 1 ? 'time' : 'times'}{l.lastUsed ? `, last ${relTime(l.lastUsed)}` : ''}
+                · opened {plural(l.views, 'time')}{l.lastUsed ? `, last ${relTime(l.lastUsed)}` : ''}
                 · by {l.createdBy}
               {/snippet}
               <Badge tone={st.tone}>{st.text}</Badge>
@@ -139,7 +148,7 @@
       {/if}
       {#if inactiveCount}
         <Button variant="ghost" size="sm" onclick={() => (showRevoked = !showRevoked)}>
-          {showRevoked ? 'Hide' : 'Show'} {inactiveCount} expired or switched-off {inactiveCount === 1 ? 'link' : 'links'}
+          {showRevoked ? 'Hide' : 'Show'} {plural(inactiveCount, 'expired or switched-off link')}
         </Button>
       {/if}
     </section>

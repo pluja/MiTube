@@ -1,5 +1,6 @@
 <script>
   import Page from '../ui/Page.svelte';
+  import Button from '../ui/Button.svelte';
   import EmptyState from '../ui/EmptyState.svelte';
   import EventCard from '../parts/EventCard.svelte';
   import { api } from '../lib/api.js';
@@ -23,7 +24,7 @@
       {#each events.slice(0, shown) as e (e.id)}<EventCard event={e} />{/each}
     </div>
     {#if shown < events.length}
-      <button class="more" type="button" onclick={() => (shown += 48)}>Show more ({events.length - shown} left)</button>
+      <div class="more"><Button onclick={() => (shown += 48)}>Show more ({events.length - shown} left)</Button></div>
     {/if}
   {/if}
 </Page>
@@ -31,6 +32,5 @@
 <style>
   .sub { color: var(--text-2); font-size: var(--fs-sm); margin-top: var(--sp-1); }
   .grid { display: grid; gap: var(--sp-5) var(--sp-4); grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
-  .more { align-self: center; padding: var(--sp-2) var(--sp-4); border: 0; border-radius: var(--r-pill); background: var(--surface); cursor: pointer; }
-  .more:hover { background: var(--surface-hover); }
+  .more { display: flex; justify-content: center; margin-top: var(--sp-4); }
 </style>

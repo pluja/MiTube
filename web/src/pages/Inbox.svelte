@@ -7,11 +7,11 @@
   import EmptyState from '../ui/EmptyState.svelte';
   import InboxCard from '../parts/InboxCard.svelte';
   import SourceDialog from '../parts/SourceDialog.svelte';
-  import { api } from '../lib/api.js';
+  import { api, inboxVideoSrc } from '../lib/api.js';
   import { isAdmin, session } from '../lib/session.svelte.js';
   import { store, libraryChanged, rescan } from '../lib/store.svelte.js';
   import { showToast } from '../lib/toast.svelte.js';
-  import { duration } from '../lib/format.js';
+  import { duration, plural } from '../lib/format.js';
   import { every } from '../lib/jobs.js';
 
   let data = $state(null); // { loose, sources, items, total, hidden }
@@ -43,20 +43,23 @@
   }
   $effect(() => { store.version; showHidden; if (isAdmin()) load(); });
 
+  /** Answers whether it worked, for a dialog that should stay open if not. */
   async function run(action, done) {
     busy = true;
     try {
       const r = await action();
       if (done) showToast(done(r));
       libraryChanged();
+      return true;
     } catch (e) {
       showToast(e.message);
+      return false;
     } finally {
       busy = false;
     }
   }
 
-  const videos = (n) => `${n} ${n === 1 ? 'video' : 'videos'}`;
+  const videos = (n) => plural(n, 'video');
   const decide = (v, decision) => run(() => api.decide({ ids: [v.id], decision }));
   const decideAll = (decision) => {
     if (decision === 'hidden' && !confirm(`Hide all ${videos(data.total)}? You can put them back later.`)) return;
@@ -223,7 +226,7 @@
   <Dialog open={!!preview} title={preview?.title} onclose={() => (preview = null)}>
     {#if preview}
       <!-- svelte-ignore a11y_media_has_caption -->
-      <video src="/media/inbox/{encodeURIComponent(preview.id)}/video" controls autoplay playsinline></video>
+      <video src={inboxVideoSrc(preview.id)} controls autoplay playsinline></video>
       <p class="muted">{preview.path}</p>
     {/if}
     {#snippet actions()}

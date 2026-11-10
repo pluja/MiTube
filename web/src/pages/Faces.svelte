@@ -75,7 +75,7 @@
       {#if status?.pending || status?.scanned < status?.videos}
         <EmptyState icon="person" title="Looking for faces…">
           Groups appear here as videos are scanned. It runs in the background: you can close this page.
-          {#if !status?.pending}<p style="margin-top: 16px"><Button onclick={lookNow}>Look now</Button></p>{/if}
+          {#if !status?.pending}<Button onclick={lookNow}>Look now</Button>{/if}
         </EmptyState>
       {:else}
         <EmptyState icon="check" title="Everyone's named">New videos are scanned as they arrive.</EmptyState>
