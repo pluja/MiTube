@@ -8,6 +8,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -55,29 +57,44 @@ type Store struct {
 
 func NewStore() *Store { return &Store{cache: map[string]*Data{}} }
 
-func (s *Store) load(dir string) *Data {
+// load fails on a file it can't read or parse, and then caches nothing: an
+// update would write over comments someone could still repair.
+func (s *Store) load(dir string) (*Data, error) {
 	if d, ok := s.cache[dir]; ok {
-		return d
+		return d, nil
 	}
 	d := &Data{}
-	if b, err := os.ReadFile(filepath.Join(dir, File)); err == nil {
-		json.Unmarshal(b, d)
+	b, err := os.ReadFile(filepath.Join(dir, File))
+	if err == nil {
+		err = json.Unmarshal(b, d)
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("%s: %w", filepath.Join(dir, File), err)
 	}
 	s.cache[dir] = d
-	return d
+	return d, nil
 }
 
+// Get shows nothing for a file that can't be read.
 func (s *Store) Get(dir string) Data {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.load(dir).clone()
+	d, err := s.load(dir)
+	if err != nil {
+		log.Print("social: ", err)
+		return Data{}
+	}
+	return d.clone()
 }
 
 // If fn fails, nothing changes.
 func (s *Store) Update(dir string, fn func(*Data) error) (Data, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	cur := s.load(dir)
+	cur, err := s.load(dir)
+	if err != nil {
+		return Data{}, err
+	}
 	next := cur.clone()
 	if err := fn(&next); err != nil {
 		return cur.clone(), err
@@ -98,7 +115,7 @@ func (s *Store) Forget(dir string) {
 func (s *Store) Move(from, to string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	err := os.Rename(filepath.Join(from, File), filepath.Join(to, File))
+	err := atomicfile.Move(filepath.Join(from, File), filepath.Join(to, File))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -115,7 +132,9 @@ func (s *Store) Reindex(dirs []string) {
 	go func() {
 		for _, dir := range dirs {
 			s.mu.Lock()
-			s.load(dir)
+			if _, err := s.load(dir); err != nil {
+				log.Print("social: ", err)
+			}
 			s.mu.Unlock()
 		}
 	}()

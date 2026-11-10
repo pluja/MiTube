@@ -4,6 +4,9 @@ package progress
 
 import (
 	"encoding/json"
+	"errors"
+	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -30,33 +33,43 @@ func Open(dataDir string) (*Store, error) {
 	return &Store{dir: dir, cache: map[string]map[string]Entry{}}, os.MkdirAll(dir, 0o700)
 }
 
-func (s *Store) load(user string) map[string]Entry {
+// load fails on a file it can't read, so a later Set doesn't write over
+// what someone could still repair.
+func (s *Store) load(user string) (map[string]Entry, error) {
 	if m, ok := s.cache[user]; ok {
-		return m
+		return m, nil
 	}
 	m := map[string]Entry{}
-	if b, err := os.ReadFile(filepath.Join(s.dir, user+".json")); err == nil {
-		json.Unmarshal(b, &m)
+	b, err := os.ReadFile(filepath.Join(s.dir, user+".json"))
+	if err == nil {
+		err = json.Unmarshal(b, &m)
+	}
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
 	}
 	s.cache[user] = m
-	return m
+	return m, nil
 }
 
 func (s *Store) All(user string) map[string]Entry {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := map[string]Entry{}
-	for k, v := range s.load(user) {
-		out[k] = v
+	m, err := s.load(user)
+	if err != nil {
+		log.Printf("progress: %s: %v", user, err)
+		return map[string]Entry{}
 	}
-	return out
+	return maps.Clone(m)
 }
 
 // Positions near the start or end clear the entry.
 func (s *Store) Set(user, video string, t, d float64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	m := s.load(user)
+	m, err := s.load(user)
+	if err != nil {
+		return err
+	}
 	if d <= 0 || t < 5 || t > d-5 {
 		delete(m, video)
 	} else {

@@ -1,7 +1,11 @@
 // Package words normalizes text for searching, the same way everywhere.
 package words
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
 
 // Fold makes "Cap d'Any" match "cap dany", "cumpleaños" match "cumpleanos"
 // and "Saint-Jean" match "saint jean".
@@ -33,7 +37,25 @@ var unaccented = func() map[rune]rune {
 	return m
 }()
 
-// Has matches whole words only, after folding both sides.
+// Has matches whole words only: text and phrase are folded already, and
+// punctuation around the phrase doesn't matter.
 func Has(text, phrase string) bool {
-	return strings.Contains(" "+text+" ", " "+phrase+" ")
+	if phrase == "" {
+		return false
+	}
+	for from := 0; ; {
+		i := strings.Index(text[from:], phrase)
+		if i < 0 {
+			return false
+		}
+		i += from
+		prev, _ := utf8.DecodeLastRuneInString(text[:i])
+		next, _ := utf8.DecodeRuneInString(text[i+len(phrase):])
+		if (i == 0 || !isWord(prev)) && (i+len(phrase) == len(text) || !isWord(next)) {
+			return true
+		}
+		from = i + 1
+	}
 }
+
+func isWord(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
