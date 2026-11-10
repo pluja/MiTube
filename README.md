@@ -185,6 +185,10 @@ Browsers stream `web.mp4`; *Download* always gives the original. `web.mp4` can b
 - **On this day:** the home page shows videos filmed on today's date in earlier years, or within a
   week either side if there are none on the exact day. Around an occasion it also shows, say,
   *Christmas through the years*.
+- **Events:** videos filmed within a day of each other (in the same country, three or more) are
+  grouped into an event, a trip or a party, titled by its occasion or by town and dates
+  (*Christmas 2009*, *Chaniá · 1–4 August 2026*). *Events* in the sidebar lists them; an event plays
+  in the order it was filmed. Events aren't stored: they follow the dates, so edits regroup them.
 - **Search understands time**, in English, Spanish, Catalan, Italian, French, German and
   Portuguese: *Christmas 2002*, *Semana Santa 2009*, *Nadal*, *Cap d'Any*, *Ferragosto*,
   *Oktoberfest 2023*, *verano 2015 playa*, *agosto 2015*. It finds what was filmed then (Christmas
@@ -294,13 +298,14 @@ accepts a guest session, but only for that guest's one video.
 |---|---|---|
 | GET | `/api/auth/me` · POST `/api/auth/login` · `/logout` · `/setup` · `/join` | accounts |
 | POST | `/api/guest/open` | open a guest link (with PIN) |
-| GET | `/api/videos?q=&tag=&year=&person=&source=&place=&camera=&offset=&limit=` | list / search |
+| GET | `/api/videos?q=&tag=&year=&person=&source=&place=&camera=&from=&to=&order=oldest&offset=&limit=` | list / search |
 | GET | `/api/videos/{id}` | one video + likes/views + related |
 | GET/POST/PATCH/DELETE | `/api/videos/{id}/comments[/{cid}]` | comments |
 | PUT | `/api/videos/{id}/like` · POST `/api/videos/{id}/view` | likes, views |
 | GET | `/api/continue` · GET `/api/progress` · PUT `/api/progress/{id}` | continue watching |
 | GET | `/api/facets` | years, tags, people with counts; `loading` while the first scan runs |
-| GET | `/api/memories?date=YYYY-MM-DD` | on this day in earlier years |
+| GET | `/api/memories?date=YYYY-MM-DD` | on this day in earlier years; this occasion through the years |
+| GET | `/api/events[/{id}]` | events (videos filmed close together), newest first; one event |
 | GET | `/api/people[/{name}[/comments]]` | people with video counts; one profile; their comments |
 | PUT | `/api/people/{name}` · `/api/people/{name}/photo` | profile (bio, birthday) · photo. Admin or the linked person |
 | PUT | `/api/admin/people/{name}/account` | link a profile to a family account (admin) |

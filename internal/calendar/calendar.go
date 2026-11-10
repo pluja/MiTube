@@ -224,6 +224,22 @@ func LongDate(t time.Time, lang string) string {
 	return d + " " + name + " " + y
 }
 
+// DateRange writes two dates out briefly: "2–9 August 2009",
+// "2.–9. August 2009", or "28 July 2009 – 3 August 2009".
+func DateRange(from, to time.Time, lang string) string {
+	switch {
+	case from.Equal(to):
+		return LongDate(to, lang)
+	case from.Year() == to.Year() && from.Month() == to.Month():
+		d := strconv.Itoa(from.Day())
+		if lang == "de" {
+			d += "."
+		}
+		return d + "–" + LongDate(to, lang)
+	}
+	return LongDate(from, lang) + " – " + LongDate(to, lang)
+}
+
 // allNames: every occasion name, folded, longest first.
 type namedOccasion struct {
 	name string

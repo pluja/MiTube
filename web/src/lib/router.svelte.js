@@ -35,6 +35,7 @@ export const watchUrl = (id, list) => `/watch/${encodeURIComponent(id)}${list ? 
 export const playlistUrl = (id) => `/playlist/${encodeURIComponent(id)}`;
 export const personUrl = (name) => `/person/${encodeURIComponent(name)}`;
 export const editUrl = (id) => `/edit/${encodeURIComponent(id)}`;
+export const eventUrl = (id) => `/event/${encodeURIComponent(id)}`;
 /** Home page filtered by year, tag, person or source, e.g. filterUrl('tag', 'summer'). */
 export const filterUrl = (key, value) => `/?${key}=${encodeURIComponent(value)}`;
 

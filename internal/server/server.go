@@ -87,6 +87,8 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("GET /api/progress", s.user(s.getProgress))
 	m.HandleFunc("PUT /api/progress/{id}", s.user(s.putProgress))
 	m.HandleFunc("GET /api/memories", s.user(s.memories))
+	m.HandleFunc("GET /api/events", s.user(s.listEvents))
+	m.HandleFunc("GET /api/events/{id}", s.user(s.getEvent))
 	m.HandleFunc("GET /api/playlists", s.user(s.listPlaylists))
 	m.HandleFunc("GET /api/playlists/{id}", s.user(s.getPlaylist))
 	m.HandleFunc("GET /api/people", s.user(s.listPeople))

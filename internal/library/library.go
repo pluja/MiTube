@@ -344,14 +344,16 @@ func (v *Video) refreshThumb() {
 	}
 }
 
-var datePrefix = regexp.MustCompile(`^(\d{4}-\d{2}-\d{2})`)
+// nameDateRe finds a date in a name: "2025-07-14_crete", but also what
+// phones write: "VID_20250714_101500", "PXL_20250714…", "20250714_101500",
+// "WhatsApp Video 2025-07-14 at 10.15.00".
+var nameDateRe = regexp.MustCompile(`(?:^|\D)((?:19|20)\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?:\D|$)`)
 
-// nameDate is the date a name starts with ("2025-07-14_crete" →
-// "2025-07-14"), or else the fallback's, with guessed true.
+// nameDate is the date in a name, or else the fallback's, with guessed true.
 func nameDate(name string, fallback time.Time) (date string, guessed bool) {
-	if m := datePrefix.FindStringSubmatch(name); m != nil {
-		if _, err := time.Parse(time.DateOnly, m[1]); err == nil {
-			return m[1], false
+	if m := nameDateRe.FindStringSubmatch(name); m != nil {
+		if t, err := time.Parse(time.DateOnly, m[1]+"-"+m[2]+"-"+m[3]); err == nil && plausible(t) != "" {
+			return m[1] + "-" + m[2] + "-" + m[3], false
 		}
 	}
 	return fallback.Format(time.DateOnly), true

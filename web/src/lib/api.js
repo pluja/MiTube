@@ -43,6 +43,8 @@ export const api = {
   facets: () => req('GET', '/api/facets'),
   continueWatching: () => req('GET', '/api/continue'),
   memories: (date) => req('GET', `/api/memories?date=${date}`),
+  events: () => req('GET', '/api/events'),
+  event: (id) => req('GET', `/api/events/${enc(id)}`),
   playlists: () => req('GET', '/api/playlists'),
   people: () => req('GET', '/api/people'),
   person: (name) => req('GET', `/api/people/${enc(name)}`),

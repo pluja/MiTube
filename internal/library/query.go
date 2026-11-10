@@ -12,6 +12,8 @@ import (
 
 type Query struct {
 	Q, Tag, Person, Year, Source, Place, Camera string
+	From, To                                    string // filming dates, inclusive (an event)
+	Oldest                                      bool   // oldest first, to watch in order
 	Offset, Limit                               int
 }
 
@@ -31,7 +33,8 @@ func (l *Library) List(q Query) (items []Video, total int) {
 			q.Person != "" && !containsFold(v.People, q.Person) ||
 			q.Source != "" && v.Source != q.Source ||
 			q.Place != "" && v.Place != q.Place ||
-			q.Camera != "" && v.Camera != q.Camera {
+			q.Camera != "" && v.Camera != q.Camera ||
+			q.From != "" && v.Date < q.From || q.To != "" && v.Date > q.To {
 			continue
 		}
 		if len(terms) == 0 && when == nil {
@@ -59,6 +62,9 @@ func (l *Library) List(q Query) (items []Video, total int) {
 		}
 	}
 	items = append(titleHits, otherHits...)
+	if q.Oldest {
+		slices.Reverse(items)
+	}
 	total = len(items)
 	items = items[min(q.Offset, total):]
 	if q.Limit > 0 && len(items) > q.Limit {

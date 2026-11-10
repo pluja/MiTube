@@ -51,6 +51,7 @@ func main() {
 	log.Print("making sample clips (needs ffmpeg)…")
 	run("scripts/make-sample-library.sh", *libDir)
 	extraClips()
+	creteTrip()
 	phoneDump()
 	cameraRoll()
 
@@ -151,6 +152,22 @@ func extraClips() {
 		`{"title":"Pancake morning","description":"Flipped one onto the ceiling.","date":"`+day+`","tags":["daily"],"people":["Leo","Grandma"],"video":"video.mp4"}`,
 		"-f", "lavfi", "-i", "mandelbrot=size=1280x720:rate=25", "-f", "lavfi", "-i", "sine=frequency=520:duration=10",
 		"-t", "10", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest")
+}
+
+// creteTrip adds a few days in Crete around the beach day, so there's an
+// event to see (Events in the sidebar).
+func creteTrip() {
+	clips, _ := filepath.Glob(filepath.Join(*libDir, "*", "*", "*.mp4"))
+	for i, c := range []struct{ folder, title string }{
+		{"2026-08-01_arrival", "Arrival at the hotel"}, {"2026-08-03_boat-trip", "Boat trip to Balos"},
+		{"2026-08-04_old-harbour", "Old harbour at night"},
+	} {
+		dir := filepath.Join(*libDir, "2026", c.folder)
+		must(os.MkdirAll(dir, 0o755))
+		must(os.Link(clips[i%len(clips)], filepath.Join(dir, "video.mp4")))
+		must(os.WriteFile(filepath.Join(dir, "meta.json"), []byte(`{"title":"`+c.title+`","date":"`+c.folder[:10]+
+			`","place":"Chaniá, Greece","people":["Maya","Leo"],"tags":["holiday","greece"],"video":"video.mp4"}`), 0o644))
+	}
 }
 
 // phoneDump copies a few clips into one folder, as a copied phone backup

@@ -43,6 +43,7 @@
   {/if}
 
   {@render item('/', 'Home', 'home')}
+  {@render item('/events', 'Events', 'calendar')}
   {#if variant === 'rail'}
     {@render item('/styleguide', 'Design', 'palette')}
   {:else}

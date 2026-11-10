@@ -32,7 +32,7 @@ func (s *Server) listVideos(w http.ResponseWriter, r *http.Request, _ *auth.User
 	}
 	items, total := s.lib.List(library.Query{
 		Q: q.Get("q"), Tag: q.Get("tag"), Person: q.Get("person"), Year: q.Get("year"), Source: q.Get("source"),
-		Place: q.Get("place"), Camera: q.Get("camera"),
+		Place: q.Get("place"), Camera: q.Get("camera"), From: q.Get("from"), To: q.Get("to"), Oldest: q.Get("order") == "oldest",
 		Offset: offset, Limit: limit,
 	})
 	writeJSON(w, map[string]any{"items": s.cards(items), "total": total})
@@ -65,6 +65,19 @@ func (s *Server) getVideo(w http.ResponseWriter, r *http.Request, u *auth.User) 
 		"social":  summarize(s.social.Get(v.Dir()), u),
 		"related": s.cards(s.lib.Related(v, 20)),
 	})
+}
+
+func (s *Server) listEvents(w http.ResponseWriter, r *http.Request, _ *auth.User) {
+	writeJSON(w, nonNil(s.lib.Events()))
+}
+
+func (s *Server) getEvent(w http.ResponseWriter, r *http.Request, _ *auth.User) {
+	e, ok := s.lib.Event(r.PathValue("id"))
+	if !ok {
+		writeErr(w, http.StatusNotFound, "Event not found.")
+		return
+	}
+	writeJSON(w, e)
 }
 
 func (s *Server) facets(w http.ResponseWriter, r *http.Request, _ *auth.User) {

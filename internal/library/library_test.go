@@ -3,6 +3,7 @@ package library
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -533,6 +534,24 @@ func TestSearchByOccasion(t *testing.T) {
 	}
 }
 
+func TestNameDate(t *testing.T) {
+	fallback := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+	for name, want := range map[string]string{
+		"2025-07-14_crete-beach":                "2025-07-14",
+		"VID_20250714_101500.mp4":               "2025-07-14",
+		"PXL_20240101_120000123.mp4":            "2024-01-01",
+		"20230812_193000.mp4":                   "2023-08-12",
+		"WhatsApp Video 2022-03-04 at 10.15.00": "2022-03-04",
+		"IMG_4821.MOV":                          "2026-01-02", // no date: the fallback
+		"DS9100A0.MP4":                          "2026-01-02",
+		"clip 20251399.mp4":                     "2026-01-02", // month 13: not a date
+	} {
+		if got, _ := nameDate(name, fallback); got != want {
+			t.Errorf("nameDate(%q) = %s, want %s", name, got, want)
+		}
+	}
+}
+
 func TestMeaningfulNames(t *testing.T) {
 	for name, want := range map[string]string{
 		"2025-07-14_crete-beach-day": "Crete beach day",
@@ -597,5 +616,36 @@ func TestGeneratedTitles(t *testing.T) {
 	v, _ := lib.SetDetails("IMG_0002", Details{Title: "Presents!", Date: "2010-12-24"})
 	if v.AutoTitle {
 		t.Error("an edited title must not stay automatic")
+	}
+}
+
+func TestEvents(t *testing.T) {
+	root := t.TempDir()
+	for _, c := range []struct{ name, place string }{
+		{"2009-08-02_a", "Chaniá, Greece"}, {"2009-08-03_b", "Chaniá, Greece"}, {"2009-08-05_c", "Réthymno, Greece"}, // gap of 2 days: two trips…
+		{"2009-08-06_d", "Réthymno, Greece"}, {"2009-08-06_e", ""}, {"2009-08-07_f", "Réthymno, Greece"},
+		{"2009-12-23_g", ""}, {"2009-12-24_h", ""}, {"2009-12-25_i", ""}, // Christmas
+		{"2010-03-01_j", ""}, {"2010-03-02_k", ""}, // only two: not an event
+	} {
+		dir := filepath.Join(root, c.name)
+		os.MkdirAll(dir, 0o755)
+		os.WriteFile(filepath.Join(dir, "video.mp4"), []byte("x"), 0o644)
+		os.WriteFile(filepath.Join(dir, MetaFile), []byte(`{"title":"t","date":"`+c.name[:10]+`","place":"`+c.place+`","people":["Maya"],"video":"video.mp4","duration":1,"videoCodec":"h264","probed":99}`), 0o644)
+	}
+	lib := openLib(t, root, Options{})
+	lib.Scan()
+	var got []string
+	for _, e := range lib.Events() {
+		got = append(got, fmt.Sprintf("%s (%d)", e.Title, e.Count))
+	}
+	want := "Christmas 2009 (3) | Réthymno · 5–7 August 2009 (4)"
+	if strings.Join(got, " | ") != want {
+		t.Errorf("events:\n got %s\nwant %s", strings.Join(got, " | "), want)
+	}
+	if e, ok := lib.Event("2009-08-05_2009-08-07"); !ok || e.People[0] != "Maya" {
+		t.Errorf("event by id: %+v", e)
+	}
+	if items, _ := lib.List(Query{From: "2009-08-05", To: "2009-08-07"}); len(items) != 4 {
+		t.Errorf("videos of the event: %d", len(items))
 	}
 }

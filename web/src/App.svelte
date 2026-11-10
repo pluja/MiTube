@@ -19,6 +19,8 @@
   import People from './pages/People.svelte';
   import Person from './pages/Person.svelte';
   import Inbox from './pages/Inbox.svelte';
+  import Events from './pages/Events.svelte';
+  import Event from './pages/Event.svelte';
   import { session, loadSession } from './lib/session.svelte.js';
   import { route } from './lib/router.svelte.js';
   import { setDock } from './lib/player.svelte.js';
@@ -39,6 +41,9 @@
     if (p === '/admin') return { C: Admin };
     if (p === '/upload') return { C: Upload };
     if (p === '/inbox') return { C: Inbox };
+    if (p === '/events') return { C: Events };
+    const ev = p.match(/^\/event\/([^/]+)$/);
+    if (ev) return { C: Event, props: { id: decodeURIComponent(ev[1]) } };
     if (p === '/offline') return { C: Offline };
     if (p === '/people') return { C: People };
     const pe = p.match(/^\/person\/([^/]+)$/);
