@@ -12,6 +12,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"mitube/scripts/must"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -43,52 +44,52 @@ func main() {
 		if !strings.Contains(filepath.ToSlash(d), "seed") {
 			log.Fatalf("refusing to replace %s: seed folders must have \"seed\" in their path", d)
 		}
-		must(os.RemoveAll(d))
+		must.Ok(os.RemoveAll(d))
 	}
 
 	log.Print("making sample clips (needs ffmpeg)…")
-	run("scripts/make-sample-library.sh", *libDir)
+	must.Run("scripts/make-sample-library.sh", *libDir)
 	extraClips()
 	creteTrip()
 	phoneDump()
 	cameraRoll()
 
 	// The server makes web copies when it starts.
-	lib := get(library.Open(*libDir, library.Options{Sources: *srcDir, Data: *dataDir}))
-	must(lib.Scan())
+	lib := must.Get(library.Open(*libDir, library.Options{Sources: *srcDir, Data: *dataDir}))
+	must.Ok(lib.Scan())
 	lib.Wait()
 
-	st := get(auth.Open(*dataDir))
-	niri, _ := get2(st.Setup(st.SetupToken(), "Niri", password))
+	st := must.Get(auth.Open(*dataDir))
+	niri, _ := must.Get2(st.Setup(st.SetupToken(), "Niri", password))
 	join := func(name string) *auth.User {
-		tok, _ := get2(st.CreateInvite(niri, auth.Family, ""))
-		u, _ := get2(st.Join(tok, name, password))
+		tok, _ := must.Get2(st.CreateInvite(niri, auth.Family, ""))
+		u, _ := must.Get2(st.Join(tok, name, password))
 		return u
 	}
 	maya, leo, grandma := join("Maya"), join("Leo"), join("Grandma")
 
-	ppl := get(people.Open(lib.Root))
+	ppl := must.Get(people.Open(lib.Root))
 	profile := func(name, bio, birthday, color string, u *auth.User) {
-		get(ppl.SetProfile(name, people.Profile{Bio: bio, Birthday: birthday}, niri))
-		get(ppl.SetPhoto(name, bytes.NewReader(photo(color)), niri))
+		must.Get(ppl.SetProfile(name, people.Profile{Bio: bio, Birthday: birthday}, niri))
+		must.Get(ppl.SetPhoto(name, bytes.NewReader(photo(color)), niri))
 		if u != nil {
-			get(ppl.Link(name, u.ID, u.Name, niri))
+			must.Get(ppl.Link(name, u.ID, u.Name, niri))
 		}
 	}
 	profile("Maya", "Loves dinosaurs, cartwheels and sandcastles.", "2021-05-05", "0xffb36b", maya)
 	profile("Leo", "Collects rocks. Will not leave the water.", "2023-02-11", "0x6bb8ff", leo)
 	profile("Grandma", "Bakes the cookies. Knows every song.", "1952-09-30", "0x9be37a", grandma)
 
-	pls := get(playlists.Open(lib.Root))
-	get(pls.Create(playlists.Edit{Title: "Summer memories", Description: "Beaches, picnics and long evenings.", Visibility: playlists.Family,
+	pls := must.Get(playlists.Open(lib.Root))
+	must.Get(pls.Create(playlists.Edit{Title: "Summer memories", Description: "Beaches, picnics and long evenings.", Visibility: playlists.Family,
 		Videos: []string{"2026-08-02_crete-beach-day", "2025-06-21_summer-solstice-picnic", "2024-07-20_lake-weekend"}}, niri.ID, niri.Name))
-	get(pls.Create(playlists.Edit{Title: "Leo's favourites", Visibility: playlists.Private,
+	must.Get(pls.Create(playlists.Edit{Title: "Leo's favourites", Visibility: playlists.Private,
 		Videos: []string{"2025-02-09_snow-day", "2024-09-01_leo-first-day-of-school"}}, leo.ID, leo.Name))
 
 	soc := social.NewStore()
 	comment := func(videoID string, u *auth.User, text string, ago time.Duration) {
 		v, _ := lib.Get(videoID)
-		get(soc.Update(v.Dir(), func(d *social.Data) error {
+		must.Get(soc.Update(v.Dir(), func(d *social.Data) error {
 			d.Comments = append(d.Comments, social.Comment{ID: randid.New("c_"), AuthorID: u.ID, Author: u.Name, Text: text, Created: time.Now().Add(-ago).UTC()})
 			d.Likes = append(d.Likes, social.Like{UserID: u.ID, Name: u.Name, At: time.Now().Add(-ago).UTC()})
 			d.Views += 3
@@ -100,13 +101,13 @@ func main() {
 	comment("2025-12-24_christmas-eve", grandma, "Best paper hats yet.", 300*time.Hour)
 	comment("2026-03-14_maya-first-bike-ride", leo, "I want a bike too", 2*time.Hour)
 
-	get(lib.UpdateMeta("2026-08-02_crete-beach-day", func(m *library.Meta) error {
+	must.Get(lib.UpdateMeta("2026-08-02_crete-beach-day", func(m *library.Meta) error {
 		m.Description = "Sand everywhere, a jellyfish scare, and Leo refusing to leave the water.\n\n0:00 Arrival\n0:08 Swimming\n0:16 Ice cream"
 		m.Downloadable = true
 		return nil
 	}))
 
-	guestTok, _ := get2(st.CreateGuestLink(niri, auth.NewGuestLink{VideoID: "2025-12-24_christmas-eve", Label: "Aunt Sue",
+	guestTok, _ := must.Get2(st.CreateGuestLink(niri, auth.NewGuestLink{VideoID: "2025-12-24_christmas-eve", Label: "Aunt Sue",
 		Pin: "123456", TTL: 30 * 24 * time.Hour}))
 
 	if *bulk > 0 {
@@ -129,9 +130,9 @@ Seeded %s, %s and %s.
 func extraClips() {
 	clip := func(folder, file string, meta string, args ...string) {
 		dir := filepath.Join(*libDir, folder[:4], folder)
-		must(os.MkdirAll(dir, 0o755))
-		run("ffmpeg", append(append([]string{"-v", "error", "-y"}, args...), filepath.Join(dir, file))...)
-		must(os.WriteFile(filepath.Join(dir, "meta.json"), []byte(meta), 0o644))
+		must.Ok(os.MkdirAll(dir, 0o755))
+		must.Run("ffmpeg", append(append([]string{"-v", "error", "-y"}, args...), filepath.Join(dir, file))...)
+		must.Ok(os.WriteFile(filepath.Join(dir, "meta.json"), []byte(meta), 0o644))
 	}
 	clip("2025-06-01_sandcastle-contest", "IMG_4821.MOV",
 		`{"title":"Sandcastle contest","description":"Maya built a moat. Leo built a second moat.","date":"2025-06-01","tags":["summer","beach"],"people":["Maya","Leo"],"video":"IMG_4821.MOV"}`,
@@ -159,9 +160,9 @@ func creteTrip() {
 		{"2026-08-04_old-harbour", "Old harbour at night"},
 	} {
 		dir := filepath.Join(*libDir, "2026", c.folder)
-		must(os.MkdirAll(dir, 0o755))
-		must(os.Link(clips[i%len(clips)], filepath.Join(dir, "video.mp4")))
-		must(os.WriteFile(filepath.Join(dir, "meta.json"), []byte(`{"title":"`+c.title+`","date":"`+c.folder[:10]+
+		must.Ok(os.MkdirAll(dir, 0o755))
+		must.Ok(os.Link(clips[i%len(clips)], filepath.Join(dir, "video.mp4")))
+		must.Ok(os.WriteFile(filepath.Join(dir, "meta.json"), []byte(`{"title":"`+c.title+`","date":"`+c.folder[:10]+
 			`","place":"Chaniá, Greece","people":["Maya","Leo"],"tags":["holiday","greece"],"video":"video.mp4"}`), 0o644))
 	}
 }
@@ -170,9 +171,9 @@ func creteTrip() {
 func phoneDump() {
 	clips, _ := filepath.Glob(filepath.Join(*libDir, "*", "*", "*.mp4"))
 	dir := filepath.Join(*libDir, "Phone dump")
-	must(os.MkdirAll(dir, 0o755))
+	must.Ok(os.MkdirAll(dir, 0o755))
 	for i, c := range clips[:3] {
-		must(os.Link(c, filepath.Join(dir, fmt.Sprintf("VID_%d.mp4", i+1))))
+		must.Ok(os.Link(c, filepath.Join(dir, fmt.Sprintf("VID_%d.mp4", i+1))))
 	}
 }
 
@@ -181,8 +182,8 @@ func cameraRoll() {
 	clips, _ := filepath.Glob(filepath.Join(*libDir, "*", "*", "*.mp4"))
 	for i, name := range []string{"2025/07/VID_20250714_101500.mp4", "2025/08/VID_20250802_183000.mp4", "Edits/2025-12-31 New Year.mp4", "Edits/Summer recap.mp4"} {
 		dest := filepath.Join(*srcDir, "Camera roll", name)
-		must(os.MkdirAll(filepath.Dir(dest), 0o755))
-		must(os.Link(clips[(i+3)%len(clips)], dest))
+		must.Ok(os.MkdirAll(filepath.Dir(dest), 0o755))
+		must.Ok(os.Link(clips[(i+3)%len(clips)], dest))
 	}
 }
 
@@ -195,8 +196,8 @@ func bulkCopies(lib *library.Library, n int) {
 		src := srcs[i%len(srcs)]
 		date := time.Date(2005+i%22, time.Month(1+i%12), 1+i%28, 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
 		dir := filepath.Join(lib.Root, date[:4], fmt.Sprintf("%s_bulk-%d", date, i))
-		must(os.MkdirAll(dir, 0o755))
-		must(os.Link(src.VideoFile(), filepath.Join(dir, src.Video)))
+		must.Ok(os.MkdirAll(dir, 0o755))
+		must.Ok(os.Link(src.VideoFile(), filepath.Join(dir, src.Video)))
 		if src.Thumb != "" {
 			os.Link(src.ThumbFile(), filepath.Join(dir, library.ThumbFile))
 		}
@@ -204,7 +205,7 @@ func bulkCopies(lib *library.Library, n int) {
 		m.Title, m.Date, m.Description, m.Web = fmt.Sprintf("Bulk clip %d", i), date, "", ""
 		m.Tags = []string{tags[i%len(tags)], tags[(i/3)%len(tags)]}
 		m.People = []string{names[i%len(names)], names[(i/5)%len(names)]}
-		must(atomicfile.WriteJSON(filepath.Join(dir, library.MetaFile), m, 0o644))
+		must.Ok(atomicfile.WriteJSON(filepath.Join(dir, library.MetaFile), m, 0o644))
 	}
 	log.Printf("added %d bulk videos", n)
 }
@@ -212,28 +213,6 @@ func bulkCopies(lib *library.Library, n int) {
 func photo(color string) []byte {
 	out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi",
 		"-i", "gradients=size=400x400:c0="+color+":c1=0x5a3d8a:seed=3", "-frames:v", "1", "-f", "image2pipe", "-c:v", "mjpeg", "-").Output()
-	must(err)
+	must.Ok(err)
 	return out
-}
-
-func run(name string, args ...string) {
-	cmd := exec.Command(name, args...)
-	cmd.Stderr = os.Stderr
-	must(cmd.Run())
-}
-
-func must(err error) {
-	if err != nil {
-		log.Fatal(err)
-	}
-}
-
-func get[T any](v T, err error) T {
-	must(err)
-	return v
-}
-
-func get2[A, B any](a A, b B, err error) (A, B) {
-	must(err)
-	return a, b
 }

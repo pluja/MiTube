@@ -79,8 +79,11 @@ func (s *Service) Untitled() []string {
 
 func (s *Service) RequestAll() int {
 	n := 0
+	if !s.Enabled() {
+		return 0
+	}
 	for _, id := range s.Untitled() {
-		if s.check(id) == nil && s.batch.Add(id) {
+		if s.batch.Add(id) {
 			n++
 		}
 	}
@@ -145,12 +148,21 @@ func (s *Service) suggest(id string) (Suggestion, error) {
 	if err := ai.JSONIn(answer, &sug); err != nil {
 		return Suggestion{}, err
 	}
-	sug.Title = strings.Trim(strings.TrimSpace(sug.Title), `"'«»`)
+	sug.Title = tidyTitle(sug.Title)
 	sug.Description = strings.TrimSpace(sug.Description)
 	if len(sug.Tags) > 5 {
 		sug.Tags = sug.Tags[:5]
 	}
 	return sug, nil
+}
+
+// tidyTitle makes a model's title one line a form would accept.
+func tidyTitle(t string) string {
+	t = strings.Join(strings.Fields(strings.Trim(strings.TrimSpace(t), `"'«»`)), " ")
+	if r := []rune(t); len(r) > library.MaxTitle {
+		return string(r[:library.MaxTitle])
+	}
+	return t
 }
 
 func facts(v library.Video, lang string) string {

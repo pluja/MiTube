@@ -49,18 +49,25 @@ func (s *Service) Request(id string) error {
 	if !ok {
 		return library.ErrNotFound
 	}
-	if v.AudioCodec == "" {
+	switch {
+	case v.AudioCodec == "":
 		return usererr.Error("This video has no sound.")
+	case tooLong(v):
+		return usererr.Error(fmt.Sprintf("This video is longer than %s, more than a transcription service takes.", maxDuration))
 	}
 	s.jobs.Add(id)
 	return nil
+}
+
+func tooLong(v library.Video) bool {
+	return time.Duration(v.Duration*float64(time.Second)) > maxDuration
 }
 
 func (s *Service) Missing() []string {
 	all, _ := s.lib.List(library.Query{})
 	var ids []string
 	for _, v := range all {
-		if v.AudioCodec != "" && v.Subtitles == "" {
+		if v.AudioCodec != "" && v.Subtitles == "" && !tooLong(v) {
 			ids = append(ids, v.ID)
 		}
 	}
@@ -90,9 +97,6 @@ func (s *Service) transcribe(id string) error {
 	v, ok := s.lib.Get(id)
 	if !ok {
 		return library.ErrNotFound
-	}
-	if time.Duration(v.Duration*float64(time.Second)) > maxDuration {
-		return fmt.Errorf("longer than %s", maxDuration)
 	}
 	audio, err := extractAudio(v.VideoFile())
 	if err != nil {

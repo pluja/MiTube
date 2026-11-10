@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"mitube/scripts/must"
 	"net/http"
 	"net/url"
 	"os"
@@ -195,13 +196,13 @@ func private() []clip {
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
-	must(err)
+	must.Ok(err)
 	var list []struct {
 		URL, Credit, To, Meta, Modified string
 		From, Secs                      int
 		Tags                            []string
 	}
-	must(json.Unmarshal(b, &list))
+	must.Ok(json.Unmarshal(b, &list))
 	out := make([]clip, len(list))
 	for i, c := range list {
 		out[i] = clip{src: source{c.URL, c.Credit}, from: c.From, secs: c.Secs, to: c.To, meta: c.Meta, tags: c.Tags, modified: c.Modified}
@@ -216,10 +217,10 @@ func main() {
 		log.Fatalf("refusing to use %s: the demo folder must have \"demo\" in its path", *dir)
 	}
 	for _, d := range []string{"library", "data", "sources"} {
-		must(os.RemoveAll(filepath.Join(*dir, d)))
+		must.Ok(os.RemoveAll(filepath.Join(*dir, d)))
 	}
 	cache := filepath.Join(*dir, "cache")
-	must(os.MkdirAll(cache, 0o755))
+	must.Ok(os.MkdirAll(cache, 0o755))
 
 	all := slices.Concat(clips, private())
 	var credits []string
@@ -234,15 +235,15 @@ func main() {
 			credits = append(credits, c.src.credit)
 		}
 	}
-	must(os.WriteFile(filepath.Join(*dir, "CREDITS.md"), []byte("# Where the demo videos come from\n\n- "+strings.Join(credits, "\n- ")+"\n"), 0o644))
+	must.Ok(os.WriteFile(filepath.Join(*dir, "CREDITS.md"), []byte("# Where the demo videos come from\n\n- "+strings.Join(credits, "\n- ")+"\n"), 0o644))
 
-	lib := get(library.Open(filepath.Join(*dir, "library"), library.Options{Sources: filepath.Join(*dir, "sources"), Data: filepath.Join(*dir, "data")}))
-	must(lib.Scan())
+	lib := must.Get(library.Open(filepath.Join(*dir, "library"), library.Options{Sources: filepath.Join(*dir, "sources"), Data: filepath.Join(*dir, "data")}))
+	must.Ok(lib.Scan())
 	lib.Wait()
-	st := get(auth.Open(filepath.Join(*dir, "data")))
-	niri, _ := get2(st.Setup(st.SetupToken(), "Niri", password))
-	tok, _ := get2(st.CreateInvite(niri, auth.Family, ""))
-	get2(st.Join(tok, "Grandma", password))
+	st := must.Get(auth.Open(filepath.Join(*dir, "data")))
+	niri, _ := must.Get2(st.Setup(st.SetupToken(), "Niri", password))
+	tok, _ := must.Get2(st.CreateInvite(niri, auth.Family, ""))
+	must.Get2(st.Join(tok, "Grandma", password))
 
 	fmt.Printf(`
 Built %s: %d videos, credits in %s.
@@ -276,7 +277,7 @@ func download(c clip, out string) {
 				err = fmt.Errorf("only %.0f s came out", duration(tmp))
 			}
 			if err == nil {
-				must(os.Rename(tmp, out))
+				must.Ok(os.Rename(tmp, out))
 				return
 			}
 			os.Remove(tmp)
@@ -378,7 +379,7 @@ func duration(file string) float64 {
 
 func (c clip) place(part string) {
 	dest := filepath.Join(*dir, c.to)
-	must(os.MkdirAll(filepath.Dir(dest), 0o755))
+	must.Ok(os.MkdirAll(filepath.Dir(dest), 0o755))
 	args := []string{"-v", "error", "-y", "-i", part, "-map", "0:v:0", "-map", "0:a:0?", "-c", "copy", "-map_metadata", "-1", "-movflags", "use_metadata_tags"}
 	for _, t := range c.tags {
 		k, v, _ := strings.Cut(t, "=")
@@ -388,15 +389,15 @@ func (c clip) place(part string) {
 			args = append(args, "-metadata", k+"="+v)
 		}
 	}
-	run("ffmpeg", append(args, dest)...)
+	must.Run("ffmpeg", append(args, dest)...)
 	if c.meta != "" {
 		meta := strings.TrimSuffix(c.meta, "}") + `,"video":"` + filepath.Base(dest) + `"}`
-		must(os.WriteFile(filepath.Join(filepath.Dir(dest), library.MetaFile), []byte(meta), 0o644))
+		must.Ok(os.WriteFile(filepath.Join(filepath.Dir(dest), library.MetaFile), []byte(meta), 0o644))
 	}
 	if day := c.date(); day != "" {
 		t, _ := time.ParseInLocation(time.DateOnly, day, time.Local)
 		t = t.Add(12 * time.Hour)
-		must(os.Chtimes(dest, t, t))
+		must.Ok(os.Chtimes(dest, t, t))
 	}
 }
 
@@ -414,26 +415,4 @@ func (c clip) date() string {
 		}
 	}
 	return ""
-}
-
-func run(name string, args ...string) {
-	cmd := exec.Command(name, args...)
-	cmd.Stderr = os.Stderr
-	must(cmd.Run())
-}
-
-func must(err error) {
-	if err != nil {
-		log.Fatal(err)
-	}
-}
-
-func get[T any](v T, err error) T {
-	must(err)
-	return v
-}
-
-func get2[A, B any](a A, b B, err error) (A, B) {
-	must(err)
-	return a, b
 }

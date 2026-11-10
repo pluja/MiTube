@@ -41,6 +41,9 @@ func main() {
 	sc.Buffer(nil, 1<<20)
 	for sc.Scan() {
 		c := strings.Split(sc.Text(), "\t")
+		if len(c) < 15 { // GeoNames rows have 19 columns; a short line is damage
+			continue
+		}
 		if c[7] == "PPLX" { // a district of a city: "Barcelona" says more than "Eixample"
 			continue
 		}
