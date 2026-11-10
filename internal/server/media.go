@@ -12,6 +12,7 @@ import (
 
 	"mitube/internal/auth"
 	"mitube/internal/library"
+	"mitube/internal/playlists"
 )
 
 // Guests reach only their link's video or whatever is in its playlist right
@@ -36,8 +37,16 @@ func (s *Server) grantCovers(g auth.Grant, videoID string) bool {
 	if g.VideoID != "" {
 		return g.VideoID == videoID
 	}
-	p, ok := s.playlists.Get(g.PlaylistID)
+	p, ok := s.sharedPlaylist(g.PlaylistID, g.SharedByID)
 	return ok && slices.Contains(p.Videos, videoID)
+}
+
+// sharedPlaylist is the playlist a guest link shares, for as long as the
+// person who made the link could still share it: once the owner makes a
+// playlist private, links made by others stop working.
+func (s *Server) sharedPlaylist(id, sharerID string) (playlists.Playlist, bool) {
+	p, ok := s.playlists.Get(id)
+	return p, ok && (p.Visibility == playlists.Family || p.OwnerID == sharerID)
 }
 
 // PlayFile prefers the web copy (e.g. for iPhone HEVC). http.ServeContent

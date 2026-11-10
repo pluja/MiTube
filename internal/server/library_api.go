@@ -2,7 +2,6 @@ package server
 
 import (
 	"net/http"
-	"strconv"
 
 	"mitube/internal/auth"
 	"mitube/internal/library"
@@ -17,20 +16,14 @@ type card struct {
 func (s *Server) cards(vs []library.Video) []card {
 	out := make([]card, len(vs))
 	for i, v := range vs {
-		out[i] = card{v, s.social.Get(v.Dir()).Views}
+		out[i] = card{v, s.social.Views(v.Dir())}
 	}
 	return out
 }
 
 func (s *Server) listVideos(w http.ResponseWriter, r *http.Request, _ *auth.User) {
-	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset"))
-	limit, _ := strconv.Atoi(q.Get("limit"))
-	if limit <= 0 || limit > 200 {
-		limit = 60
-	}
 	lq := libraryQuery(r)
-	lq.Offset, lq.Limit = offset, limit
+	lq.Offset, lq.Limit = page(r, 60, 200)
 	items, total := s.lib.List(lq)
 	writeJSON(w, map[string]any{"items": s.cards(items), "total": total})
 }
@@ -60,9 +53,8 @@ func summarize(d social.Data, u *auth.User) socialSummary {
 }
 
 func (s *Server) getVideo(w http.ResponseWriter, r *http.Request, u *auth.User) {
-	v, ok := s.lib.Get(r.PathValue("id"))
+	v, ok := s.videoOr404(w, r)
 	if !ok {
-		writeErr(w, http.StatusNotFound, "Video not found.")
 		return
 	}
 	writeJSON(w, map[string]any{
@@ -120,12 +112,12 @@ func (s *Server) putProgress(w http.ResponseWriter, r *http.Request, u *auth.Use
 	if !readJSON(w, r, &body) {
 		return
 	}
-	if _, ok := s.lib.Get(r.PathValue("id")); !ok {
-		writeErr(w, http.StatusNotFound, "Video not found.")
+	v, ok := s.videoOr404(w, r)
+	if !ok {
 		return
 	}
-	if err := s.progress.Set(u.ID, r.PathValue("id"), body.T, body.D); err != nil {
-		writeErr(w, http.StatusInternalServerError, "Could not save progress.")
+	if err := s.progress.Set(u.ID, v.ID, body.T, body.D); err != nil {
+		fail(w, http.StatusInternalServerError, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

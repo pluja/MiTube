@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"mitube/internal/randid"
 	"mitube/internal/usererr"
 )
 
@@ -127,13 +128,34 @@ func (st *Store) Logout(tok string) {
 	st.save()
 }
 
+// passwordHash checks the password and hashes it. The hashing is slow, so
+// it runs before the store is locked: sign-ups mustn't stall everyone else.
+func passwordHash(password string) (string, error) {
+	if err := validPassword(password); err != nil {
+		return "", err
+	}
+	return hashSecret(password), nil
+}
+
 func (st *Store) Setup(token, name, password string) (*User, string, error) {
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	if st.setupToken == "" || !subtleEq(token, st.setupToken) {
+	valid := func() bool {
+		st.mu.Lock()
+		defer st.mu.Unlock()
+		return st.setupToken != "" && subtleEq(token, st.setupToken)
+	}
+	if !valid() {
 		return nil, "", ErrInvalid
 	}
-	u, err := st.addUser(name, password, Admin)
+	hash, err := passwordHash(password)
+	if err != nil {
+		return nil, "", err
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.setupToken == "" || !subtleEq(token, st.setupToken) { // someone else finished first
+		return nil, "", ErrInvalid
+	}
+	u, err := st.addUser(name, hash, Admin)
 	if err != nil {
 		return nil, "", err
 	}
@@ -142,18 +164,16 @@ func (st *Store) Setup(token, name, password string) (*User, string, error) {
 	return u, tok, err
 }
 
-func (st *Store) addUser(name, password string, role Role) (*User, error) {
+// addUser: caller holds st.mu, and has hashed the password.
+func (st *Store) addUser(name, passHash string, role Role) (*User, error) {
 	name, err := validName(name)
 	if err != nil {
-		return nil, err
-	}
-	if err := validPassword(password); err != nil {
 		return nil, err
 	}
 	if st.userByName(name) != nil {
 		return nil, usererr.Error("Someone already uses that name. Try adding an initial.")
 	}
-	u := &User{ID: newID("u_"), Name: name, Role: role, PassHash: hashSecret(password), Created: time.Now().UTC()}
+	u := &User{ID: randid.New("u_"), Name: name, Role: role, PassHash: passHash, Created: time.Now().UTC()}
 	st.s.Users = append(st.s.Users, u)
 	return u, nil
 }

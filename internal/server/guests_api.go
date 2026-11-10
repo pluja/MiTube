@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"mitube/internal/auth"
+	"mitube/internal/library"
 	"mitube/internal/social"
 )
 
@@ -22,8 +23,8 @@ type guestVideo struct {
 }
 
 func (s *Server) guestOpen(w http.ResponseWriter, r *http.Request) {
-	ip := s.clientIP(r)
-	if throttled(w, s.tokenLimit, ip) {
+	ip, ok := s.throttle(w, r, s.tokenLimit)
+	if !ok {
 		return
 	}
 	var body struct{ Token, Pin string }
@@ -36,10 +37,10 @@ func (s *Server) guestOpen(w http.ResponseWriter, r *http.Request) {
 	}
 	gs, err := s.auth.OpenGuestLink(body.Token, body.Pin, existing)
 	switch {
-	case errors.Is(err, auth.ErrPinRequired), errors.Is(err, auth.ErrPinWrong):
-		if errors.Is(err, auth.ErrPinWrong) {
-			s.tokenLimit.Fail(ip)
-		}
+	case errors.Is(err, auth.ErrPinWrong):
+		s.tokenLimit.Fail(ip)
+		fallthrough
+	case errors.Is(err, auth.ErrPinRequired):
 		respond(w, http.StatusUnauthorized, map[string]any{"error": err.Error(), "pinRequired": true})
 		return
 	case errors.Is(err, auth.ErrPinLocked):
@@ -73,7 +74,7 @@ func (s *Server) guestOpen(w http.ResponseWriter, r *http.Request) {
 func (s *Server) guestContent(l auth.GuestLinkInfo) (playlistTitle string, videos []guestVideo, ok bool) {
 	ids := []string{l.VideoID}
 	if l.PlaylistID != "" {
-		p, found := s.playlists.Get(l.PlaylistID)
+		p, found := s.sharedPlaylist(l.PlaylistID, l.SharedByID)
 		if !found {
 			return "", nil, false
 		}
@@ -99,7 +100,7 @@ func (s *Server) listGuestLinks(w http.ResponseWriter, r *http.Request, _ *auth.
 		rows[i] = guestLinkRow{l, "(removed)"}
 		if v, ok := s.lib.Get(l.VideoID); ok {
 			rows[i].Title = v.Title
-		} else if p, ok := s.playlists.Get(l.PlaylistID); ok {
+		} else if p, ok := s.sharedPlaylist(l.PlaylistID, l.SharedByID); ok {
 			rows[i].Title = p.Title
 		}
 	}
@@ -117,7 +118,7 @@ func (s *Server) createGuestLink(w http.ResponseWriter, r *http.Request, u *auth
 	}
 	if body.VideoID != "" {
 		if _, ok := s.lib.Get(body.VideoID); !ok {
-			writeErr(w, http.StatusNotFound, "Video not found.")
+			fail(w, http.StatusNotFound, library.ErrNotFound)
 			return
 		}
 	} else if _, err := s.playlists.GetFor(body.PlaylistID, u); err != nil {

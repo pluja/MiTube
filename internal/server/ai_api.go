@@ -9,9 +9,13 @@ import (
 
 func init() { mime.AddExtensionType(".vtt", "text/vtt; charset=utf-8") }
 
-// The hosts tell admins where each service sends data before they use it.
-func (s *Server) features() map[string]any {
+// The hosts tell admins where each service sends data before they use it;
+// nobody else is told where those services are.
+func (s *Server) features(u *auth.User) map[string]any {
 	f := map[string]any{"subtitles": s.subtitles.Enabled(), "aiTitles": s.suggest.Enabled(), "faces": s.faces.Enabled()}
+	if u == nil || !u.IsAdmin() {
+		return f
+	}
 	if s.subtitles.Enabled() {
 		f["subtitlesHost"] = s.subtitles.Host()
 	}

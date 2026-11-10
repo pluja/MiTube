@@ -7,8 +7,6 @@
 package playlists
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
@@ -21,6 +19,7 @@ import (
 
 	"mitube/internal/atomicfile"
 	"mitube/internal/auth"
+	"mitube/internal/randid"
 	"mitube/internal/usererr"
 )
 
@@ -46,6 +45,12 @@ type Playlist struct {
 	CreatedBy   string    `json:"createdBy"` // owner's name, readable without the app
 	Created     time.Time `json:"created"`
 	Updated     time.Time `json:"updated"`
+}
+
+// clone is for handing out: the store's own list is edited in place.
+func (p Playlist) clone() Playlist {
+	p.Videos = slices.Clone(p.Videos)
+	return p
 }
 
 func (p Playlist) VisibleTo(u *auth.User) bool { return p.Visibility == Family || p.OwnerID == u.ID }
@@ -86,7 +91,7 @@ func (st *Store) Visible(u *auth.User) []Playlist {
 	var out []Playlist
 	for _, p := range st.lists {
 		if p.VisibleTo(u) {
-			out = append(out, p)
+			out = append(out, p.clone())
 		}
 	}
 	slices.SortStableFunc(out, func(a, b Playlist) int {
@@ -103,7 +108,7 @@ func (st *Store) Get(id string) (Playlist, bool) {
 	if i < 0 {
 		return Playlist{}, false
 	}
-	return st.lists[i], true
+	return st.lists[i].clone(), true
 }
 
 // Hidden playlists give ErrNotFound so private ones don't reveal they exist.
@@ -151,15 +156,13 @@ func (st *Store) Create(e Edit, ownerID, ownerName string) (Playlist, error) {
 	if err := e.clean(); err != nil {
 		return Playlist{}, err
 	}
-	b := make([]byte, 6)
-	rand.Read(b)
 	now := time.Now().UTC()
-	p := Playlist{ID: "pl_" + hex.EncodeToString(b), Title: e.Title, Description: e.Description,
+	p := Playlist{ID: randid.New("pl_"), Title: e.Title, Description: e.Description,
 		Visibility: e.Visibility, Videos: e.Videos, OwnerID: ownerID, CreatedBy: ownerName, Created: now, Updated: now}
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.lists = append(st.lists, p)
-	return p, st.save()
+	return p.clone(), st.save()
 }
 
 func (st *Store) Update(id string, e Edit, u *auth.User) (Playlist, error) {
@@ -177,7 +180,7 @@ func (st *Store) Update(id string, e Edit, u *auth.User) (Playlist, error) {
 		e.Visibility = p.Visibility
 	}
 	p.Title, p.Description, p.Visibility, p.Videos, p.Updated = e.Title, e.Description, e.Visibility, e.Videos, time.Now().UTC()
-	return *p, st.save()
+	return p.clone(), st.save()
 }
 
 func (st *Store) Delete(id string, u *auth.User) error {
@@ -197,6 +200,7 @@ func (st *Store) ReplaceVideo(from, to string) error {
 	changed := false
 	for i := range st.lists {
 		if j := slices.Index(st.lists[i].Videos, from); j >= 0 {
+			st.lists[i].Videos = slices.Clone(st.lists[i].Videos) // readers may hold the old one
 			st.lists[i].Videos[j] = to
 			changed = true
 		}

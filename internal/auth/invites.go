@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"mitube/internal/randid"
 	"mitube/internal/usererr"
 )
 
@@ -44,7 +45,7 @@ func (st *Store) CreateInvite(by *User, role Role, resetUserID string) (string, 
 	}
 	tok := newToken()
 	now := time.Now().UTC()
-	inv := &Invite{ID: newID("i_"), TokenHash: hashToken(tok), Role: role, ResetUserID: resetUserID,
+	inv := &Invite{ID: randid.New("i_"), TokenHash: hashToken(tok), Role: role, ResetUserID: resetUserID,
 		Created: now, Expires: now.Add(InviteTTL), CreatedBy: by.Name}
 	st.s.Invites = append(st.s.Invites, inv)
 	return tok, st.inviteInfo(inv), st.save()
@@ -71,7 +72,11 @@ func (st *Store) Invites() []InviteInfo {
 func (st *Store) RevokeInvite(id string) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()
+	n := len(st.s.Invites)
 	st.s.Invites = slices.DeleteFunc(st.s.Invites, func(i *Invite) bool { return i.ID == id })
+	if len(st.s.Invites) == n {
+		return usererr.Error("No such invite.")
+	}
 	return st.save()
 }
 
@@ -97,10 +102,17 @@ func (st *Store) CheckInvite(tok string) (InviteInfo, error) {
 }
 
 func (st *Store) Join(tok, name, password string) (*User, string, error) {
+	if _, err := st.CheckInvite(tok); err != nil {
+		return nil, "", err
+	}
+	hash, err := passwordHash(password)
+	if err != nil {
+		return nil, "", err
+	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	i := st.validInvite(tok)
-	if i == nil {
+	if i == nil { // used up meanwhile
 		return nil, "", ErrInvalid
 	}
 	var u *User
@@ -108,21 +120,15 @@ func (st *Store) Join(tok, name, password string) (*User, string, error) {
 		if u = st.userByID(i.ResetUserID); u == nil {
 			return nil, "", ErrInvalid
 		}
-		if err := validPassword(password); err != nil {
-			return nil, "", err
-		}
-		u.PassHash = hashSecret(password)
+		u.PassHash = hash
 		st.signOut(u.ID) // old devices must sign in again
-	} else {
-		var err error
-		if u, err = st.addUser(name, password, i.Role); err != nil {
-			return nil, "", err
-		}
+	} else if u, err = st.addUser(name, hash, i.Role); err != nil {
+		return nil, "", err
 	}
 	i.UsedBy = u.Name
 	if i.ID == "recovery" {
 		os.Remove(recoveryPath(filepath.Dir(st.path)))
 	}
-	tok, err := st.newSession(u)
+	tok, err = st.newSession(u)
 	return u, tok, err
 }

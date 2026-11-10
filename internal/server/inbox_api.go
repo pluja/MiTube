@@ -3,7 +3,6 @@ package server
 import (
 	"log"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"mitube/internal/auth"
@@ -11,13 +10,8 @@ import (
 )
 
 func (s *Server) inbox(w http.ResponseWriter, r *http.Request, _ *auth.User) {
-	q := r.URL.Query()
-	offset, _ := strconv.Atoi(q.Get("offset"))
-	limit, err := strconv.Atoi(q.Get("limit"))
-	if err != nil || limit < 0 || limit > 60 {
-		limit = 60
-	}
-	items, total := s.lib.Inbox(q.Get("hidden") == "1", offset, limit)
+	offset, limit := page(r, 60, 60)
+	items, total := s.lib.Inbox(r.URL.Query().Get("hidden") == "1", offset, limit)
 	_, hidden := s.lib.Inbox(true, 0, 0)
 	for i := range items { // held videos are only reachable through the inbox routes
 		items[i].Thumb = strings.Replace(items[i].Thumb, "/media/", "/media/inbox/", 1)

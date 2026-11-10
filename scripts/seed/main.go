@@ -23,6 +23,7 @@ import (
 	"mitube/internal/library"
 	"mitube/internal/people"
 	"mitube/internal/playlists"
+	"mitube/internal/randid"
 	"mitube/internal/social"
 )
 
@@ -88,7 +89,7 @@ func main() {
 	comment := func(videoID string, u *auth.User, text string, ago time.Duration) {
 		v, _ := lib.Get(videoID)
 		get(soc.Update(v.Dir(), func(d *social.Data) error {
-			d.Comments = append(d.Comments, social.Comment{ID: social.NewID(), AuthorID: u.ID, Author: u.Name, Text: text, Created: time.Now().Add(-ago).UTC()})
+			d.Comments = append(d.Comments, social.Comment{ID: randid.New("c_"), AuthorID: u.ID, Author: u.Name, Text: text, Created: time.Now().Add(-ago).UTC()})
 			d.Likes = append(d.Likes, social.Like{UserID: u.ID, Name: u.Name, At: time.Now().Add(-ago).UTC()})
 			d.Views += 3
 			return nil

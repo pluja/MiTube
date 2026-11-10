@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"mitube/internal/randid"
 	"mitube/internal/usererr"
 )
 
@@ -20,6 +21,7 @@ type GuestLink struct {
 	Created       time.Time  `json:"created"`
 	Expires       time.Time  `json:"expires"`
 	CreatedBy     string     `json:"createdBy"`
+	CreatedByID   string     `json:"createdById,omitempty"`
 	Revoked       bool       `json:"revoked"`
 	Views         int        `json:"views"`
 	LastUsed      *time.Time `json:"lastUsed,omitempty"`
@@ -45,6 +47,7 @@ type GuestLinkInfo struct {
 	Created       time.Time  `json:"created"`
 	Expires       time.Time  `json:"expires"`
 	CreatedBy     string     `json:"createdBy"`
+	SharedByID    string     `json:"-"`
 	Revoked       bool       `json:"revoked"`
 	Active        bool       `json:"active"`
 	Views         int        `json:"views"`
@@ -52,8 +55,9 @@ type GuestLinkInfo struct {
 }
 
 func (g *GuestLink) info() GuestLinkInfo {
-	return GuestLinkInfo{g.ID, g.VideoID, g.PlaylistID, g.Label, g.PinHash != "", g.AllowDownload, g.Created, g.Expires,
-		g.CreatedBy, g.Revoked, g.Active(time.Now()), g.Views, g.LastUsed}
+	return GuestLinkInfo{ID: g.ID, VideoID: g.VideoID, PlaylistID: g.PlaylistID, Label: g.Label, HasPin: g.PinHash != "",
+		AllowDownload: g.AllowDownload, Created: g.Created, Expires: g.Expires, CreatedBy: g.CreatedBy, SharedByID: g.CreatedByID,
+		Revoked: g.Revoked, Active: g.Active(time.Now()), Views: g.Views, LastUsed: g.LastUsed}
 }
 
 type NewGuestLink struct {
@@ -73,7 +77,10 @@ func (st *Store) CreateGuestLink(by *User, n NewGuestLink) (string, GuestLinkInf
 	if utf8.RuneCountInString(label) > 80 {
 		return "", GuestLinkInfo{}, usererr.Error("Keep the label under 80 characters.")
 	}
-	if n.TTL < time.Hour || n.TTL > MaxGuestTTL {
+	switch {
+	case n.TTL < time.Hour:
+		return "", GuestLinkInfo{}, usererr.Error("A link must last at least an hour.")
+	case n.TTL > MaxGuestTTL:
 		return "", GuestLinkInfo{}, usererr.Error("Links must expire within a year.")
 	}
 	var pinHash string
@@ -85,8 +92,8 @@ func (st *Store) CreateGuestLink(by *User, n NewGuestLink) (string, GuestLinkInf
 	}
 	tok := newToken()
 	now := time.Now().UTC()
-	g := &GuestLink{ID: newID("g_"), TokenHash: hashToken(tok), VideoID: n.VideoID, PlaylistID: n.PlaylistID, Label: label,
-		PinHash: pinHash, AllowDownload: n.AllowDownload, Created: now, Expires: now.Add(n.TTL), CreatedBy: by.Name}
+	g := &GuestLink{ID: randid.New("g_"), TokenHash: hashToken(tok), VideoID: n.VideoID, PlaylistID: n.PlaylistID, Label: label,
+		PinHash: pinHash, AllowDownload: n.AllowDownload, Created: now, Expires: now.Add(n.TTL), CreatedBy: by.Name, CreatedByID: by.ID}
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	st.s.GuestLinks = append(st.s.GuestLinks, g)
@@ -214,6 +221,7 @@ func (st *Store) startGuestSession(g *GuestLink) (GuestSession, error) {
 type Grant struct {
 	VideoID, PlaylistID string
 	AllowDownload       bool
+	SharedByID          string // who made the link
 }
 
 func (st *Store) GuestGrant(sess string) (Grant, bool) {
@@ -229,10 +237,8 @@ func (st *Store) GuestGrant(sess string) (Grant, bool) {
 	}
 	for _, g := range st.s.GuestLinks {
 		if g.ID == s.LinkID && g.Active(now) {
-			return Grant{g.VideoID, g.PlaylistID, g.AllowDownload}, true
+			return Grant{g.VideoID, g.PlaylistID, g.AllowDownload, g.CreatedByID}, true
 		}
 	}
 	return Grant{}, false
 }
-
-func constantEq(a, b string) bool { return subtleEq(a, b) }

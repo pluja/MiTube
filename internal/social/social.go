@@ -4,8 +4,6 @@
 package social
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +15,7 @@ import (
 	"time"
 
 	"mitube/internal/atomicfile"
+	"mitube/internal/usererr"
 )
 
 const File = "comments.json"
@@ -85,6 +84,17 @@ func (s *Store) Get(dir string) Data {
 		return Data{}
 	}
 	return d.clone()
+}
+
+func (s *Store) Views(dir string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d, err := s.load(dir)
+	if err != nil {
+		log.Print("social: ", err)
+		return 0
+	}
+	return d.Views
 }
 
 // If fn fails, nothing changes.
@@ -161,10 +171,4 @@ func (s *Store) ByAuthor(authorID string, n int) []Authored {
 	return out[:min(n, len(out))]
 }
 
-var ErrNotFound = errors.New("comment not found")
-
-func NewID() string {
-	b := make([]byte, 6)
-	rand.Read(b)
-	return "c_" + hex.EncodeToString(b)
-}
+var ErrNotFound = usererr.NotFound("Comment not found.")

@@ -1,6 +1,8 @@
 package server
 
 import (
+	"fmt"
+	"log"
 	"net/http"
 	"slices"
 	"strings"
@@ -9,7 +11,9 @@ import (
 
 	"mitube/internal/auth"
 	"mitube/internal/library"
+	"mitube/internal/randid"
 	"mitube/internal/social"
+	"mitube/internal/usererr"
 )
 
 const maxComment = 5000
@@ -30,9 +34,17 @@ func (s *Server) listComments(w http.ResponseWriter, r *http.Request, _ *auth.Us
 	writeJSON(w, nonNil(s.social.Get(v.Dir()).Comments))
 }
 
-func cleanComment(t string) (string, bool) {
+var (
+	errNotYourComment = usererr.NotFound("You can only change your own comments.")
+	errCommentLength  = usererr.Error(fmt.Sprintf("Comments must be between 1 and %d characters.", maxComment))
+)
+
+func cleanComment(t string) (string, error) {
 	t = strings.TrimSpace(t)
-	return t, t != "" && utf8.RuneCountInString(t) <= maxComment
+	if t == "" || utf8.RuneCountInString(t) > maxComment {
+		return "", errCommentLength
+	}
+	return t, nil
 }
 
 func (s *Server) addComment(w http.ResponseWriter, r *http.Request, u *auth.User) {
@@ -44,13 +56,13 @@ func (s *Server) addComment(w http.ResponseWriter, r *http.Request, u *auth.User
 	if !readJSON(w, r, &body) {
 		return
 	}
-	text, ok := cleanComment(body.Text)
-	if !ok {
-		writeErr(w, http.StatusBadRequest, "Comments must be between 1 and 5000 characters.")
+	text, err := cleanComment(body.Text)
+	if err != nil {
+		fail(w, http.StatusBadRequest, err)
 		return
 	}
-	c := social.Comment{ID: social.NewID(), AuthorID: u.ID, Author: u.Name, Text: text, Created: time.Now().UTC()}
-	_, err := s.social.Update(v.Dir(), func(d *social.Data) error {
+	c := social.Comment{ID: randid.New("c_"), AuthorID: u.ID, Author: u.Name, Text: text, Created: time.Now().UTC()}
+	_, err = s.social.Update(v.Dir(), func(d *social.Data) error {
 		if body.Parent != "" {
 			i := slices.IndexFunc(d.Comments, func(x social.Comment) bool { return x.ID == body.Parent })
 			if i < 0 {
@@ -64,11 +76,7 @@ func (s *Server) addComment(w http.ResponseWriter, r *http.Request, u *auth.User
 		d.Comments = append(d.Comments, c)
 		return nil
 	})
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, "Could not add the comment.")
-		return
-	}
-	writeJSON(w, c)
+	reply(w, c, err)
 }
 
 func (s *Server) editComment(w http.ResponseWriter, r *http.Request, u *auth.User) {
@@ -80,29 +88,23 @@ func (s *Server) editComment(w http.ResponseWriter, r *http.Request, u *auth.Use
 	if !readJSON(w, r, &body) {
 		return
 	}
-	text, ok := cleanComment(body.Text)
-	if !ok {
-		writeErr(w, http.StatusBadRequest, "Comments must be between 1 and 5000 characters.")
+	text, err := cleanComment(body.Text)
+	if err != nil {
+		fail(w, http.StatusBadRequest, err)
 		return
 	}
 	var out social.Comment
-	_, err := s.social.Update(v.Dir(), func(d *social.Data) error {
-		for i := range d.Comments {
-			c := &d.Comments[i]
-			if c.ID == r.PathValue("cid") && c.AuthorID == u.ID {
-				now := time.Now().UTC()
-				c.Text, c.Edited = text, &now
-				out = *c
-				return nil
-			}
+	_, err = s.social.Update(v.Dir(), func(d *social.Data) error {
+		i := slices.IndexFunc(d.Comments, func(c social.Comment) bool { return c.ID == r.PathValue("cid") && c.AuthorID == u.ID })
+		if i < 0 {
+			return errNotYourComment
 		}
-		return social.ErrNotFound
+		now := time.Now().UTC()
+		d.Comments[i].Text, d.Comments[i].Edited = text, &now
+		out = d.Comments[i]
+		return nil
 	})
-	if err != nil {
-		writeErr(w, http.StatusNotFound, "You can only edit your own comments.")
-		return
-	}
-	writeJSON(w, out)
+	reply(w, out, err)
 }
 
 func (s *Server) deleteComment(w http.ResponseWriter, r *http.Request, u *auth.User) {
@@ -114,13 +116,13 @@ func (s *Server) deleteComment(w http.ResponseWriter, r *http.Request, u *auth.U
 	_, err := s.social.Update(v.Dir(), func(d *social.Data) error {
 		i := slices.IndexFunc(d.Comments, func(c social.Comment) bool { return c.ID == cid })
 		if i < 0 || d.Comments[i].AuthorID != u.ID && !u.IsAdmin() {
-			return social.ErrNotFound
+			return errNotYourComment
 		}
 		d.Comments = slices.DeleteFunc(d.Comments, func(c social.Comment) bool { return c.ID == cid || c.Parent == cid })
 		return nil
 	})
 	if err != nil {
-		writeErr(w, http.StatusNotFound, "You can only delete your own comments.")
+		fail(w, http.StatusBadRequest, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -143,7 +145,7 @@ func (s *Server) setLike(w http.ResponseWriter, r *http.Request, u *auth.User) {
 		return nil
 	})
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "Could not save.")
+		fail(w, http.StatusInternalServerError, err)
 		return
 	}
 	writeJSON(w, summarize(d, u))
@@ -170,9 +172,14 @@ func (s *Server) addView(w http.ResponseWriter, r *http.Request, u *auth.User) {
 		}
 	}
 	s.viewsMu.Unlock()
-	d := s.social.Get(v.Dir())
+	views := s.social.Views(v.Dir())
 	if count {
-		d, _ = s.social.Update(v.Dir(), func(d *social.Data) error { d.Views++; return nil })
+		d, err := s.social.Update(v.Dir(), func(d *social.Data) error { d.Views++; return nil })
+		if err != nil {
+			log.Printf("server: counting a view: %v", err)
+		} else {
+			views = d.Views
+		}
 	}
-	writeJSON(w, map[string]int{"views": d.Views})
+	writeJSON(w, map[string]int{"views": views})
 }

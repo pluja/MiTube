@@ -20,20 +20,12 @@ func (s *Server) startUpload(w http.ResponseWriter, r *http.Request, _ *auth.Use
 		return
 	}
 	u, err := s.lib.StartUpload(body.Name, body.Size)
-	if err != nil {
-		fail(w, http.StatusBadRequest, err)
-		return
-	}
-	writeJSON(w, u)
+	reply(w, u, err)
 }
 
 func (s *Server) uploadStatus(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	u, err := s.lib.UploadStatus(r.PathValue("id"))
-	if err != nil {
-		fail(w, http.StatusBadRequest, err)
-		return
-	}
-	writeJSON(w, u)
+	reply(w, u, err)
 }
 
 func (s *Server) uploadChunk(w http.ResponseWriter, r *http.Request, _ *auth.User) {
@@ -47,11 +39,7 @@ func (s *Server) uploadChunk(w http.ResponseWriter, r *http.Request, _ *auth.Use
 		respond(w, http.StatusConflict, u) // tells the client where to resume
 		return
 	}
-	if err != nil {
-		fail(w, http.StatusBadRequest, err)
-		return
-	}
-	writeJSON(w, u)
+	reply(w, u, err)
 }
 
 func (s *Server) cancelUpload(w http.ResponseWriter, r *http.Request, _ *auth.User) {
@@ -68,11 +56,7 @@ func (s *Server) finishUpload(w http.ResponseWriter, r *http.Request, _ *auth.Us
 		return
 	}
 	v, err := s.lib.FinishUpload(r.PathValue("id"), body.Details, body.DateAuto)
-	if err != nil {
-		fail(w, http.StatusBadRequest, err)
-		return
-	}
-	writeJSON(w, v)
+	reply(w, v, err)
 }
 
 func (s *Server) editVideo(w http.ResponseWriter, r *http.Request, _ *auth.User) {
@@ -81,15 +65,14 @@ func (s *Server) editVideo(w http.ResponseWriter, r *http.Request, _ *auth.User)
 		return
 	}
 	v, err := s.lib.SetDetails(r.PathValue("id"), d)
-	if err != nil {
-		fail(w, http.StatusBadRequest, err)
-		return
-	}
-	writeJSON(w, v)
+	reply(w, v, err)
 }
 
 func (s *Server) trashVideo(w http.ResponseWriter, r *http.Request, _ *auth.User) {
-	v, _ := s.lib.Get(r.PathValue("id"))
+	v, ok := s.videoOr404(w, r)
+	if !ok {
+		return
+	}
 	if err := s.lib.Trash(v.ID); err != nil {
 		fail(w, http.StatusBadRequest, err)
 		return
@@ -104,20 +87,12 @@ func (s *Server) thumbFromFrame(w http.ResponseWriter, r *http.Request, _ *auth.
 		return
 	}
 	v, err := s.lib.ThumbFromFrame(r.PathValue("id"), body.At)
-	if err != nil {
-		fail(w, http.StatusBadRequest, err)
-		return
-	}
-	writeJSON(w, v)
+	reply(w, v, err)
 }
 
 func (s *Server) thumbFromImage(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	v, err := s.lib.ThumbFromImage(r.PathValue("id"), http.MaxBytesReader(w, r.Body, 25<<20))
-	if err != nil {
-		fail(w, http.StatusBadRequest, err)
-		return
-	}
-	writeJSON(w, v)
+	reply(w, v, err)
 }
 
 func (s *Server) retryWebCopy(w http.ResponseWriter, r *http.Request, _ *auth.User) {

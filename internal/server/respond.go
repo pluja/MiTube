@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strconv"
 
 	"mitube/internal/auth"
 	"mitube/internal/usererr"
@@ -44,12 +45,26 @@ func fail(w http.ResponseWriter, code int, err error) {
 	}
 }
 
-func throttled(w http.ResponseWriter, l *auth.Limiter, ip string) bool {
+// throttle answers 429 to a client that has failed too often, and says
+// who it is, for the caller to count its own failures against.
+func (s *Server) throttle(w http.ResponseWriter, r *http.Request, l *auth.Limiter) (ip string, ok bool) {
+	ip = s.clientIP(r)
 	if l.Blocked(ip) {
 		writeErr(w, http.StatusTooManyRequests, "Too many attempts. Try again in 15 minutes.")
-		return true
+		return ip, false
 	}
-	return false
+	return ip, true
+}
+
+// page reads ?offset and ?limit; a missing or out-of-range limit is def.
+func page(r *http.Request, def, most int) (offset, limit int) {
+	q := r.URL.Query()
+	offset, _ = strconv.Atoi(q.Get("offset"))
+	limit, _ = strconv.Atoi(q.Get("limit"))
+	if limit < 1 || limit > most {
+		limit = def
+	}
+	return max(0, offset), limit
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
@@ -59,6 +74,15 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 		return false
 	}
 	return true
+}
+
+// reply answers with v, or with the error if there is one.
+func reply(w http.ResponseWriter, v any, err error) {
+	if err != nil {
+		fail(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, v)
 }
 
 func nonNil[T any](s []T) []T {

@@ -17,8 +17,9 @@ type me struct {
 func meOf(u *auth.User) me { return me{u.ID, u.Name, u.Role} }
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
-	resp := map[string]any{"user": nil, "needsSetup": s.auth.SetupToken() != "", "features": s.features()}
-	if u := s.currentUser(r); u != nil {
+	u := s.currentUser(r)
+	resp := map[string]any{"user": nil, "needsSetup": s.auth.SetupToken() != "", "features": s.features(u)}
+	if u != nil {
 		resp["user"] = meOf(u)
 	}
 	writeJSON(w, resp)
@@ -30,8 +31,8 @@ func (s *Server) signedIn(w http.ResponseWriter, r *http.Request, u *auth.User, 
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
-	ip := s.clientIP(r)
-	if throttled(w, s.loginLimit, ip) {
+	ip, ok := s.throttle(w, r, s.loginLimit)
+	if !ok {
 		return
 	}
 	var body struct{ Name, Password string }
@@ -60,8 +61,8 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) { s.redeem(w, r, 
 func (s *Server) join(w http.ResponseWriter, r *http.Request)  { s.redeem(w, r, s.auth.Join) }
 
 func (s *Server) redeem(w http.ResponseWriter, r *http.Request, use func(token, name, password string) (*auth.User, string, error)) {
-	ip := s.clientIP(r)
-	if throttled(w, s.tokenLimit, ip) {
+	ip, ok := s.throttle(w, r, s.tokenLimit)
+	if !ok {
 		return
 	}
 	var body struct{ Token, Name, Password string }
@@ -80,8 +81,8 @@ func (s *Server) redeem(w http.ResponseWriter, r *http.Request, use func(token, 
 }
 
 func (s *Server) checkInvite(w http.ResponseWriter, r *http.Request) {
-	ip := s.clientIP(r)
-	if throttled(w, s.tokenLimit, ip) {
+	ip, ok := s.throttle(w, r, s.tokenLimit)
+	if !ok {
 		return
 	}
 	info, err := s.auth.CheckInvite(r.PathValue("token"))
