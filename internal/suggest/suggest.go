@@ -116,9 +116,11 @@ const instructions = `You title home videos in a family's private video library.
 Look at the frames (in order, from start to end) and read the facts. Answer with JSON only:
 {"title": "...", "description": "...", "tags": ["...", "..."]}
 - title: at most 8 words, specific and warm: what happens, and who or where if known. Names only
-  from the facts. No quotes, emojis or dates (an occasion's name is fine).
-- description: one or two short sentences about what can be seen and heard. Don't invent names,
-  places or events that aren't in the facts or clearly visible.
+  from the facts. Sentence case: capitals only to start and for names. No quotes, emojis or dates
+  (an occasion's name is fine).
+- description: one or two short sentences, as a family member would caption the moment itself:
+  never "the video", "the footage", "the narrator" or "the audio". Don't invent names, places or
+  events that aren't in the facts or clearly visible.
 - tags: up to 5 lowercase words for what's in it (beach, snow, birthday, cake, bike…).
 Write in %s.`
 
