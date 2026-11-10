@@ -15,8 +15,12 @@ import (
 	"mitube/internal/usererr"
 )
 
-// Longer audio is too big for the API's 25 MB upload limit.
-const maxDuration = 3 * time.Hour
+// Speech-quality Opus at audioBitrate keeps maxDuration of audio (21.6 MB)
+// under the 25 MB upload limit of OpenAI-compatible APIs.
+const (
+	audioBitrate = "16k"
+	maxDuration  = 3 * time.Hour
+)
 
 type Service struct {
 	lib  *library.Library
@@ -105,7 +109,6 @@ func (s *Service) transcribe(id string) error {
 	return err
 }
 
-// A speech-quality copy, about 9 MB an hour.
 func extractAudio(video string) (string, error) {
 	f, err := os.CreateTemp("", "mitube-audio-*.ogg")
 	if err != nil {
@@ -113,7 +116,7 @@ func extractAudio(video string) (string, error) {
 	}
 	f.Close()
 	out, err := exec.Command("ffmpeg", "-v", "error", "-y", "-i", video, "-vn", "-ac", "1", "-ar", "16000",
-		"-c:a", "libopus", "-b:a", "20k", f.Name()).CombinedOutput()
+		"-c:a", "libopus", "-b:a", audioBitrate, f.Name()).CombinedOutput()
 	if err != nil {
 		os.Remove(f.Name())
 		return "", fmt.Errorf("extracting the sound: %v: %s", err, out)
