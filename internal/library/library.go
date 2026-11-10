@@ -58,8 +58,9 @@ type Meta struct {
 	Height       int     `json:"height,omitempty"`
 	VideoCodec   string  `json:"videoCodec,omitempty"`
 	AudioCodec   string  `json:"audioCodec,omitempty"`
-	Web          string  `json:"web,omitempty"`   // browser-friendly copy, if one was made
-	Added        string  `json:"added,omitempty"` // RFC 3339, when it entered the library
+	Web          string  `json:"web,omitempty"`       // browser-friendly copy, if one was made
+	Subtitles    string  `json:"subtitles,omitempty"` // WebVTT file, e.g. "video.es.vtt" (subtitles.go)
+	Added        string  `json:"added,omitempty"`     // RFC 3339, when it entered the library
 	// Recorded by the camera, when it did: see metadata.go.
 	Camera   string `json:"camera,omitempty"`   // "Apple iPhone 15 Pro"
 	Place    string `json:"place,omitempty"`    // nearest town: "Chaniá, Greece"
@@ -78,9 +79,11 @@ type Video struct {
 	Size  int64  `json:"size"`
 	Thumb string `json:"thumb,omitempty"` // URL, empty if no thumbnail yet
 	// Transcode reports progress while a web copy is being made.
-	Transcode *TranscodeStatus `json:"transcode,omitempty"`
-	dir       string           // the video's folder; for source videos, its folder in data/sources
-	file      string           // source videos: the video file, outside the library
+	Transcode  *TranscodeStatus `json:"transcode,omitempty"`
+	Captions   bool             `json:"captions,omitempty"` // the subtitles have words in them
+	transcript string           // the subtitles' text, for search
+	dir        string           // the video's folder; for source videos, its folder in data/sources
+	file       string           // source videos: the video file, outside the library
 	// dateGuessed: MiTube just made up the date from the file's age; the
 	// camera's date replaces it when probing finds one.
 	dateGuessed bool
@@ -334,6 +337,7 @@ func (l *Library) load(dir string, entries []os.DirEntry) (*Video, error) {
 	}
 	v.Meta = m
 	v.refreshThumb()
+	v.loadTranscript()
 	return v, nil
 }
 

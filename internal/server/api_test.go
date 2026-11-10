@@ -15,11 +15,13 @@ import (
 	"testing/fstest"
 	"time"
 
+	"mitube/internal/ai"
 	"mitube/internal/auth"
 	"mitube/internal/library"
 	"mitube/internal/people"
 	"mitube/internal/playlists"
 	"mitube/internal/progress"
+	"mitube/internal/subtitles"
 )
 
 type client struct {
@@ -57,8 +59,9 @@ func setupServer(t *testing.T) (*httptest.Server, *auth.Store) {
 	return setupServerWith(t, library.Options{})
 }
 
-// setupServerWith: two fake videos (no ffmpeg needed) and the given library options.
-func setupServerWith(t *testing.T, opt library.Options) (*httptest.Server, *auth.Store) {
+// setupServerWith: two fake videos (no ffmpeg needed), the given library
+// options, and changes to the server's dependencies before it starts.
+func setupServerWith(t *testing.T, opt library.Options, configure ...func(*Deps)) (*httptest.Server, *auth.Store) {
 	t.Helper()
 	root, data := t.TempDir(), t.TempDir()
 	opt.Data = data
@@ -77,7 +80,11 @@ func setupServerWith(t *testing.T, opt library.Options) (*httptest.Server, *auth
 	web := fstest.MapFS{"index.html": {Data: []byte("<html>")}}
 	pls, _ := playlists.Open(root)
 	ppl, _ := people.Open(root)
-	h := New(Deps{Library: lib, Auth: st, Progress: prog, Playlists: pls, People: ppl, Web: web}, Options{})
+	d := Deps{Library: lib, Auth: st, Progress: prog, Playlists: pls, People: ppl, Web: web}
+	for _, f := range configure {
+		f(&d)
+	}
+	h := New(d, Options{})
 	h.Scan()
 	lib.Wait()
 	srv := httptest.NewServer(h)
@@ -601,5 +608,72 @@ func TestSourceVideosNeedReview(t *testing.T) {
 	}
 	if _, p := fam.do("GET", "/api/playlists/"+pl["id"].(string), nil); p["playlist"].(map[string]any)["videos"].([]any)[0] != newID {
 		t.Errorf("playlist still points at the source copy: %v", p["playlist"])
+	}
+}
+
+func TestSubtitles(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	// A stand-in for an OpenAI-compatible speech-to-text service.
+	var got struct{ model, auth, file string }
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/audio/transcriptions" || r.ParseMultipartForm(10<<20) != nil {
+			http.Error(w, "bad request", 400)
+			return
+		}
+		f, h, _ := r.FormFile("file")
+		f.Close()
+		got.model, got.auth, got.file = r.FormValue("model"), r.Header.Get("Authorization"), h.Filename
+		w.Write([]byte(`{"language":"spanish","segments":[
+			{"start":0.5,"end":2.25,"text":" ¡Feliz cumpleaños, Maya!","no_speech_prob":0.01},
+			{"start":2.25,"end":3,"text":" ¡Feliz cumpleaños, Maya!","no_speech_prob":0.01},
+			{"start":3,"end":4,"text":" Subtítulos realizados por la comunidad de Amara.org","no_speech_prob":0.2}]}`))
+	}))
+	defer fake.Close()
+
+	srv, st := setupServerWith(t, library.Options{}, func(d *Deps) {
+		dir := filepath.Join(d.Library.Root, "2026-05-05_birthday")
+		os.MkdirAll(dir, 0o755)
+		if out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=duration=4", "-f", "lavfi", "-i", "sine=duration=4",
+			"-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", filepath.Join(dir, "video.mp4")).CombinedOutput(); err != nil {
+			t.Fatalf("ffmpeg: %v %s", err, out)
+		}
+		d.Subtitles = subtitles.New(d.Library, ai.Endpoint{URL: fake.URL + "/v1", Key: "sk-test", Model: "large-v3-turbo"})
+	})
+	admin, fam := adminAndFamilyOn(t, srv, st)
+	const id = "2026-05-05_birthday"
+
+	if _, me := fam.do("GET", "/api/auth/me", nil); me["features"].(map[string]any)["subtitles"] != true {
+		t.Errorf("features: %v", me["features"])
+	}
+	if code, _ := fam.do("POST", "/api/admin/videos/"+id+"/subtitles", nil); code != 403 {
+		t.Errorf("family requests subtitles: %d", code)
+	}
+	if code, res := admin.do("POST", "/api/admin/subtitles", nil); code != 200 || res["queued"] != 1.0 {
+		t.Fatalf("transcribe all: %d %v", code, res) // the fake videos have no sound
+	}
+	var v map[string]any
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		_, r := fam.do("GET", "/api/videos/"+id, nil)
+		if v = r["video"].(map[string]any); v["subtitles"] != nil || time.Now().After(deadline) {
+			break
+		}
+	}
+	if v["subtitles"] != "video.es.vtt" || v["captions"] != true {
+		t.Fatalf("video after transcribing: %v", v)
+	}
+	if got.model != "large-v3-turbo" || got.auth != "Bearer sk-test" || !strings.HasSuffix(got.file, ".ogg") {
+		t.Errorf("request to the service: %+v", got)
+	}
+	res, _ := fam.c.Get(srv.URL + "/media/" + id + "/subtitles")
+	vtt, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	want := "WEBVTT\n\n00:00:00.500 --> 00:00:02.250\n¡Feliz cumpleaños, Maya!\n"
+	if string(vtt) != want || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/vtt") {
+		t.Errorf("subtitles (%s):\n%s", res.Header.Get("Content-Type"), vtt)
+	}
+	if _, r := fam.do("GET", "/api/videos?q=cumpleanos", nil); r["total"] != 1.0 {
+		t.Errorf("search should find words said in the video: %v", r["total"])
 	}
 }

@@ -1,10 +1,10 @@
 <script>
   import Button from './Button.svelte';
   import { player, closePlayer, registerVideo } from '../lib/player.svelte.js';
-  import { api, videoSrc } from '../lib/api.js';
+  import { api, videoSrc, subtitlesSrc, subtitlesLang } from '../lib/api.js';
   import { getProgress, setProgress } from '../lib/progress.svelte.js';
   import { navigate, watchUrl } from '../lib/router.svelte.js';
-  import { people } from '../lib/format.js';
+  import { people, languageName } from '../lib/format.js';
 
   let el = $state();
   let paused = $state(true);
@@ -97,7 +97,12 @@
         ontimeupdate={timeupdate}
         onpause={() => save()}
         onended={ended}
-      ></video>
+      >
+        {#if v.captions}
+          {@const lang = subtitlesLang(v)}
+          <track kind="subtitles" src={subtitlesSrc(v)} srclang={lang} label={languageName(lang)} />
+        {/if}
+      </video>
       {#if mini}
         <button class="expand-area" type="button" aria-label="Expand player" onclick={() => navigate(watchUrl(v.id))}></button>
       {/if}

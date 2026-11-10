@@ -256,6 +256,7 @@ func (l *Library) loadSourceVideo(source, root, rel string) (*Video, error) {
 	}
 	v := &Video{ID: id, Path: source + "/" + filepath.ToSlash(rel), Meta: m, Size: fi.Size(), dir: dir, file: file, dateGuessed: guessed}
 	v.refreshThumb()
+	v.loadTranscript()
 	return v, nil
 }
 
@@ -307,7 +308,7 @@ func (l *Library) Held(id string) (Video, bool) {
 }
 
 // Import copies a source video into the library as an ordinary video
-// folder, bringing its details, thumbnail and web copy along (comments are
+// folder, bringing its details, thumbnail, web copy and subtitles along (comments are
 // the caller's to move). The source file stays where it is; MiTube shows
 // the copy from now on.
 func (l *Library) Import(id string) (Video, error) {
@@ -337,15 +338,21 @@ func (l *Library) Import(id string) (Video, error) {
 	}
 	// Bring along what MiTube made for it.
 	copyFile(v.ThumbFile(), got.ThumbFile())
-	moved := v.Web != "" && os.Rename(filepath.Join(v.dir, v.Web), filepath.Join(got.Dir(), WebFile)) == nil
+	move := func(name string) bool { // the file keeps its name (the video's does too)
+		return name != "" && os.Rename(filepath.Join(v.dir, name), filepath.Join(got.Dir(), name)) == nil
+	}
+	webMoved, subsMoved := move(v.Web), move(v.Subtitles)
 	l.UpdateMeta(got.ID, func(m *Meta) error {
 		m.AutoTitle = v.AutoTitle
-		if moved {
-			m.Web = WebFile
+		if webMoved {
+			m.Web = v.Web
+		}
+		if subsMoved {
+			m.Subtitles = v.Subtitles
 		}
 		return nil
 	})
-	l.UpdateMeta(v.ID, func(m *Meta) error { m.Decision, m.Web = Imported, ""; return nil })
+	l.UpdateMeta(v.ID, func(m *Meta) error { m.Decision, m.Web, m.Subtitles = Imported, "", ""; return nil })
 	return l.refreshed(got.ID)
 }
 

@@ -12,7 +12,7 @@
   import InboxCard from '../parts/InboxCard.svelte';
   import SourceDialog from '../parts/SourceDialog.svelte';
   import { api } from '../lib/api.js';
-  import { isAdmin } from '../lib/session.svelte.js';
+  import { isAdmin, session } from '../lib/session.svelte.js';
   import { store, libraryChanged } from '../lib/store.svelte.js';
   import { showToast } from '../lib/toast.svelte.js';
   import { duration } from '../lib/format.js';
@@ -56,6 +56,17 @@
   const importVideo = (v) => run(() => api.importVideo(v.id), () => `Copied "${v.title}" into the library`);
   const split = (f) => run(() => api.splitFolder(f.path), (r) => `Added ${videos(r.videos)}`);
   const saveSource = (s, settings) => run(() => api.setSource(s.name, settings), () => `Saved. ${s.name} was scanned again.`);
+
+  // Subtitles for everything: how many are missing, and progress while they're made.
+  let subs = $state(null); // { missing, pending }
+  const loadSubs = () => api.subtitles().then((r) => (subs = r)).catch(() => {});
+  $effect(() => { store.version; if (isAdmin() && session.features.subtitles) loadSubs(); });
+  $effect(() => {
+    if (!subs?.pending) return;
+    const t = setInterval(loadSubs, 5000);
+    return () => clearInterval(t);
+  });
+  const transcribeAll = () => run(() => api.requestAllSubtitles().then(loadSubs), () => 'Transcribing in the background');
 
   const where = (path) => (path === '.' ? 'The library folder itself' : path);
 
@@ -123,6 +134,19 @@
             </ListRow>
           {/each}
         </ul>
+      </section>
+    {/if}
+
+    {#if subs && (subs.missing || subs.pending)}
+      <section>
+        <header>
+          <div>
+            <h2>Subtitles</h2>
+            <p>{subs.pending ? `Transcribing ${videos(subs.pending)}…` : `${videos(subs.missing)} with sound ${subs.missing === 1 ? 'has' : 'have'} no subtitles yet.`}
+              Subtitles make what's said searchable. The sound is sent to <b>{session.features.subtitlesHost}</b>.</p>
+          </div>
+          {#if !subs.pending}<Button variant="filled" disabled={busy} onclick={transcribeAll}>Transcribe {videos(subs.missing)}</Button>{/if}
+        </header>
       </section>
     {/if}
 

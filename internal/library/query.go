@@ -42,7 +42,7 @@ func (l *Library) List(q Query) (items []Video, total int) {
 			continue
 		}
 		title := words.Fold(v.Title)
-		hay := words.Fold(strings.Join([]string{v.Title, v.Description, strings.Join(v.Tags, " "), strings.Join(v.People, " "), v.Place, v.Camera}, " "))
+		hay := words.Fold(strings.Join([]string{v.Title, v.Description, strings.Join(v.Tags, " "), strings.Join(v.People, " "), v.Place, v.Camera}, " ")) + " " + v.transcript
 		if when != nil {
 			filmed, _ := time.Parse(time.DateOnly, v.Date)
 			if !when(filmed) && !hasAll(hay, phrases) {

@@ -203,6 +203,31 @@ Browsers stream `web.mp4`; *Download* always gives the original. `web.mp4` can b
   with no connection, e.g. on a plane. Saved videos are listed under *Saved offline*. This needs HTTPS
   (or `localhost`), and signing out removes them from the device.
 
+## Optional AI
+
+MiTube bundles no AI models. Features below switch on when you point MiTube at a service with an
+OpenAI-compatible API, on your own hardware or in the cloud. Without them, everything else works.
+
+### Subtitles
+
+```sh
+MITUBE_TRANSCRIPTION_API_ENDPOINT=http://whisper:8000/v1   # where /audio/transcriptions lives
+MITUBE_TRANSCRIPTION_API_KEY=…                              # if the service needs one
+MITUBE_TRANSCRIPTION_API_MODEL=whisper-1                    # the default; e.g. Systran/faster-whisper-large-v3-turbo
+```
+
+- **Admins** use *Make subtitles* on a video's edit page, or *Transcribe* in the Inbox for every video
+  with sound and no subtitles. Videos are done one at a time, in the background.
+- The result is `video.<language>.vtt` next to the video: standard WebVTT, picked up by VLC and
+  other players too. The player offers it as captions, and **what's said becomes searchable**.
+- Only the sound is sent, as a small speech-quality copy (about 9 MB an hour). The edit page names the
+  service it goes to. Lines Whisper tends to invent over silence or music ("Subtitles by Amara.org",
+  "Thanks for watching") are dropped.
+- Services that work: [speaches](https://speaches.ai) (faster-whisper; `large-v3-turbo` is fast and
+  good with Spanish and Catalan), whisper.cpp's `whisper-server` started with
+  `--inference-path /v1/audio/transcriptions --convert`, LocalAI, or OpenAI itself with `whisper-1`.
+  The service must support `response_format=verbose_json` (timings).
+
 ## Family & guests
 
 - **Family accounts:** an admin creates an invite link (*Family & sharing → Invite*). It works once
@@ -320,6 +345,7 @@ accepts a guest session, but only for that guest's one video.
 | POST | `/api/admin/inbox/split` · `/api/admin/inbox/decide` | split a folder; publish / hide / put back source videos (admin) |
 | PUT | `/api/admin/sources/{name}` | a source's settings: auto, minimum length, folders (admin) |
 | POST | `/api/admin/videos/{id}/import` | copy a source video into the library (admin) |
-| GET | `/media/{id}/video` · `/original` · `/thumb` | stream (web copy if any), original download, thumbnail |
+| GET | `/media/{id}/video` · `/original` · `/thumb` · `/subtitles` | stream (web copy if any), original download, thumbnail, WebVTT subtitles |
+| GET/POST | `/api/admin/videos/{id}/subtitles` · `/api/admin/subtitles` | subtitles: status / make them for one video; how many are missing / make them for all (admin) |
 | GET | `/media/person/{name}/photo` | profile photo (family only) |
 | GET | `/media/inbox/{id}/video` · `/thumb` | preview a source video that isn't published (admins only) |

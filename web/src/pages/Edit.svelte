@@ -5,13 +5,13 @@
   import ProgressBar from '../ui/ProgressBar.svelte';
   import Badge from '../ui/Badge.svelte';
   import DetailsForm from '../parts/DetailsForm.svelte';
-  import { api, videoSrc, pollVideo } from '../lib/api.js';
-  import { isAdmin } from '../lib/session.svelte.js';
+  import { api, videoSrc, pollVideo, subtitlesLang } from '../lib/api.js';
+  import { isAdmin, session } from '../lib/session.svelte.js';
   import { navigate, watchUrl, editUrl } from '../lib/router.svelte.js';
   import { libraryChanged } from '../lib/store.svelte.js';
   import { showToast } from '../lib/toast.svelte.js';
   import { player, closePlayer } from '../lib/player.svelte.js';
-  import { bytes, duration } from '../lib/format.js';
+  import { bytes, duration, languageName } from '../lib/format.js';
 
   let { id } = $props();
 
@@ -77,6 +77,24 @@
     try { video = await api.thumbFromImage(id, file); showToast('Thumbnail updated'); }
     catch (e) { showToast(e.message); }
     thumbBusy = false;
+  }
+
+  // Subtitles: ask for them, then check every few seconds until they're done.
+  let subs = $state(null); // { state, error } while queued, working or failed
+  $effect(() => {
+    if (!session.features.subtitles) return;
+    api.subtitleStatus(id).then((r) => (subs = r.status));
+  });
+  $effect(() => {
+    if (subs?.state !== 'queued' && subs?.state !== 'working') return;
+    const t = setInterval(async () => {
+      subs = (await api.subtitleStatus(id)).status;
+      if (!subs) video = (await api.video(id)).video;
+    }, 3000);
+    return () => clearInterval(t);
+  });
+  async function makeSubtitles() {
+    try { subs = (await api.requestSubtitles(id)).status; } catch (e) { showToast(e.message); }
   }
 
   async function retryWeb() {
@@ -171,6 +189,24 @@
           {#if video.web}<p class="hint">Browsers get <code>{video.web}</code>, a copy made so it plays everywhere. Downloads always give the original.</p>{/if}
         </div>
 
+        {#if session.features.subtitles}
+          <div class="card card-body">
+            <h2>Subtitles</h2>
+            {#if subs?.state === 'queued' || subs?.state === 'working'}
+              <p class="hint">{subs.state === 'queued' ? 'Waiting for the transcription service…' : 'Listening… this takes a moment.'}</p>
+              <ProgressBar />
+            {:else}
+              {#if subs?.state === 'failed'}<p class="hint err">{subs.error}</p>{/if}
+              {#if video.subtitles}
+                <p class="hint">{video.captions ? `${languageName(subtitlesLang(video))}, from what's said in the video.` : 'No speech was found.'}
+                  Saved as <code>{video.subtitles}</code> next to the video.</p>
+              {:else}
+                <p class="hint">Writes down what's said, in its language. The sound is sent to <b>{session.features.subtitlesHost}</b>.</p>
+              {/if}
+              <Button icon="refresh" disabled={!video.audioCodec} onclick={makeSubtitles}>{video.subtitles ? 'Redo subtitles' : 'Make subtitles'}</Button>
+            {/if}
+          </div>
+        {/if}
         {#if video.source}
           <div class="card card-body">
             <h2>Keep a copy</h2>

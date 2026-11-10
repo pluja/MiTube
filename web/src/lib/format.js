@@ -95,3 +95,8 @@ export function likedBy(names) {
   if (names.length <= 3) return 'Liked by ' + names.join(', ');
   return `Liked by ${names.slice(0, 2).join(', ')} and ${names.length - 2} others`;
 }
+
+/** A language code's name in English: "es" → "Spanish". */
+export function languageName(code) {
+  try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code; } catch { return code; }
+}

@@ -11,12 +11,14 @@ import (
 	"sync"
 	"time"
 
+	"mitube/internal/ai"
 	"mitube/internal/auth"
 	"mitube/internal/library"
 	"mitube/internal/people"
 	"mitube/internal/playlists"
 	"mitube/internal/progress"
 	"mitube/internal/social"
+	"mitube/internal/subtitles"
 )
 
 const (
@@ -37,7 +39,8 @@ type Deps struct {
 	Progress  *progress.Store
 	Playlists *playlists.Store
 	People    *people.Store
-	Web       fs.FS // the built frontend
+	Subtitles *subtitles.Service // optional AI: works only if configured
+	Web       fs.FS              // the built frontend
 }
 
 type Server struct {
@@ -47,6 +50,7 @@ type Server struct {
 	progress  *progress.Store
 	playlists *playlists.Store
 	people    *people.Store
+	subtitles *subtitles.Service
 	web       fs.FS
 	mux       *http.ServeMux
 	opt       Options
@@ -61,10 +65,14 @@ type Server struct {
 func New(d Deps, opt Options) *Server {
 	s := &Server{
 		lib: d.Library, auth: d.Auth, social: social.NewStore(), progress: d.Progress, playlists: d.Playlists, people: d.People,
-		web: d.Web, mux: http.NewServeMux(), opt: opt,
+		subtitles: d.Subtitles,
+		web:       d.Web, mux: http.NewServeMux(), opt: opt,
 		loginLimit: auth.NewLimiter(10, 15*time.Minute),
 		tokenLimit: auth.NewLimiter(20, 15*time.Minute),
 		views:      map[string]time.Time{},
+	}
+	if s.subtitles == nil {
+		s.subtitles = subtitles.New(d.Library, ai.Endpoint{}) // switched off
 	}
 	m := s.mux
 
@@ -132,6 +140,10 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("PUT /api/admin/videos/{id}/thumbnail", s.admin(s.thumbFromImage))
 	m.HandleFunc("POST /api/admin/videos/{id}/web-copy", s.admin(s.retryWebCopy))
 	m.HandleFunc("POST /api/admin/videos/{id}/import", s.admin(s.importVideo))
+	m.HandleFunc("GET /api/admin/videos/{id}/subtitles", s.admin(s.subtitleStatus))
+	m.HandleFunc("POST /api/admin/videos/{id}/subtitles", s.admin(s.requestSubtitles))
+	m.HandleFunc("GET /api/admin/subtitles", s.admin(s.subtitlesOverview))
+	m.HandleFunc("POST /api/admin/subtitles", s.admin(s.requestAllSubtitles))
 
 	// Inbox and sources (admin)
 	m.HandleFunc("GET /api/admin/inbox", s.admin(s.inbox))
@@ -143,6 +155,7 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("GET /media/{id}/video", s.videoFile)
 	m.HandleFunc("GET /media/{id}/original", s.originalFile)
 	m.HandleFunc("GET /media/{id}/thumb", s.thumbFile)
+	m.HandleFunc("GET /media/{id}/subtitles", s.subtitleFile)
 	m.HandleFunc("GET /media/person/{name}/photo", s.personPhoto)
 	m.HandleFunc("GET /media/inbox/{id}/video", s.inboxMedia) // admins only
 	m.HandleFunc("GET /media/inbox/{id}/thumb", s.inboxMedia)

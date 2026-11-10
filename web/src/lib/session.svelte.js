@@ -5,7 +5,8 @@ import { navigate } from './router.svelte.js';
 import { clearOffline } from './offline.svelte.js';
 import { load, store } from './storage.js';
 
-export const session = $state({ user: null, needsSetup: false, loaded: false, offline: false });
+// features: optional services the server has set up ({ subtitles, subtitlesHost })
+export const session = $state({ user: null, needsSetup: false, loaded: false, offline: false, features: {} });
 
 // The last signed-in person, so saved videos can be watched without a
 // network. The server stays in charge: any real answer replaces it.
@@ -20,6 +21,7 @@ export async function loadSession() {
     const r = await api.me();
     session.user = r.user;
     session.needsSetup = r.needsSetup;
+    session.features = r.features ?? {};
     remember(r.user);
   } catch (e) {
     // No answer at all (not an HTTP error): we're offline.

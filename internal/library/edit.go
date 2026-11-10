@@ -126,7 +126,11 @@ func (l *Library) UpdateMeta(id string, fn func(*Meta) error) (Video, error) {
 	if wasShown {
 		l.unshow(v)
 	}
+	subtitlesChanged := v.Subtitles != m.Subtitles
 	v.Meta = m
+	if subtitlesChanged {
+		v.loadTranscript()
+	}
 	nowShown := l.place(v)
 	l.mu.Unlock()
 	if nowShown && !wasShown {

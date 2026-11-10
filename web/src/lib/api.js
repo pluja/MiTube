@@ -91,6 +91,10 @@ export const api = {
   thumbFromFrame: (id, at) => req('POST', `/api/admin/videos/${enc(id)}/thumbnail`, { at }),
   thumbFromImage: (id, file) => send('PUT', `/api/admin/videos/${enc(id)}/thumbnail`, file),
   retryWebCopy: (id) => req('POST', `/api/admin/videos/${enc(id)}/web-copy`),
+  subtitleStatus: (id) => req('GET', `/api/admin/videos/${enc(id)}/subtitles`),
+  requestSubtitles: (id) => req('POST', `/api/admin/videos/${enc(id)}/subtitles`),
+  subtitles: () => req('GET', '/api/admin/subtitles'),
+  requestAllSubtitles: () => req('POST', '/api/admin/subtitles'),
   inbox: (params = {}) => req('GET', `/api/admin/inbox?${qs(params)}`),
   /** { ids, decision } or { all: true, decision }; decision: published | hidden | '' (put back) */
   decide: (body) => req('POST', '/api/admin/inbox/decide', body),
@@ -125,3 +129,7 @@ export function pollVideo(id, onUpdate, ms = 3000) {
 /** Stream URL. `web` busts the cache once a browser-friendly copy exists. */
 export const videoSrc = (id, web) => `/media/${enc(id)}/video${web ? `?web=${enc(web)}` : ''}`;
 export const originalSrc = (id) => `/media/${enc(id)}/original`;
+/** WebVTT subtitles; the file name changes when they're redone, so it busts caches. */
+export const subtitlesSrc = (v) => `/media/${enc(v.id)}/subtitles?f=${enc(v.subtitles)}`;
+/** The language of a video's subtitles ("es"), from their file name ("video.es.vtt"). */
+export const subtitlesLang = (v) => v.subtitles?.match(/\.([a-z]{2,3})\.vtt$/)?.[1] ?? '';

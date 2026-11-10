@@ -18,7 +18,7 @@ type me struct {
 func meOf(u *auth.User) me { return me{u.ID, u.Name, u.Role} }
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
-	resp := map[string]any{"user": nil, "needsSetup": s.auth.SetupToken() != ""}
+	resp := map[string]any{"user": nil, "needsSetup": s.auth.SetupToken() != "", "features": s.features()}
 	if u := s.currentUser(r); u != nil {
 		resp["user"] = meOf(u)
 	}

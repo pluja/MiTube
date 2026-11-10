@@ -1,0 +1,96 @@
+package ai
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// Segment is a stretch of speech: when, and what was said.
+type Segment struct {
+	Start, End float64
+	Text       string
+}
+
+// Transcript is what a speech-to-text service heard.
+type Transcript struct {
+	Language string // ISO 639-1 when known ("es"), else as the service said it
+	Segments []Segment
+}
+
+// Transcribe sends an audio file to POST {endpoint}/audio/transcriptions
+// (as OpenAI's API, whisper.cpp's server with --inference-path, speaches
+// and LocalAI accept it) and returns the speech it found, minus what
+// Whisper tends to invent over silence and music.
+func (e Endpoint) Transcribe(ctx context.Context, audio string) (Transcript, error) {
+	f, err := os.Open(audio)
+	if err != nil {
+		return Transcript{}, err
+	}
+	defer f.Close()
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	part, _ := w.CreateFormFile("file", filepath.Base(audio))
+	if _, err := io.Copy(part, f); err != nil {
+		return Transcript{}, err
+	}
+	w.WriteField("model", e.Model)
+	w.WriteField("response_format", "verbose_json")
+	w.WriteField("timestamp_granularities[]", "segment")
+	w.Close()
+
+	var r struct {
+		Language string
+		Text     string
+		Segments []struct {
+			Start, End   float64
+			Text         string
+			NoSpeechProb float64 `json:"no_speech_prob"`
+		}
+	}
+	if err := e.post(ctx, "/audio/transcriptions", w.FormDataContentType(), &body, &r); err != nil {
+		return Transcript{}, err
+	}
+	if len(r.Segments) == 0 && strings.TrimSpace(r.Text) != "" {
+		return Transcript{}, fmt.Errorf("%s sent text without timings: it must support response_format=verbose_json (with OpenAI, use whisper-1)", e.Host())
+	}
+	t := Transcript{Language: languageCode(r.Language)}
+	for _, s := range r.Segments {
+		text := strings.TrimSpace(s.Text)
+		if text == "" || s.NoSpeechProb > 0.6 || invented(text) ||
+			len(t.Segments) > 0 && t.Segments[len(t.Segments)-1].Text == text { // stuck repeating itself
+			continue
+		}
+		t.Segments = append(t.Segments, Segment{s.Start, s.End, text})
+	}
+	return t, nil
+}
+
+// invented: lines Whisper is known to make up over silence or music,
+// learned from the subtitles it was trained on.
+func invented(text string) bool {
+	t := strings.ToLower(text)
+	for _, s := range []string{"amara.org", "subtítulos realizados", "subtitulado por", "subtitles by", "thanks for watching",
+		"thank you for watching", "gracias por ver", "sottotitoli", "sous-titrage", "untertitel", "legendas pela",
+		"please subscribe", "suscríbete", "www.", ".com"} {
+		if strings.Contains(t, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// languageCode turns OpenAI's language names ("spanish") into codes ("es").
+func languageCode(lang string) string {
+	codes := map[string]string{"english": "en", "spanish": "es", "catalan": "ca", "italian": "it", "french": "fr",
+		"german": "de", "portuguese": "pt", "dutch": "nl", "greek": "el", "japanese": "ja", "chinese": "zh"}
+	if c, ok := codes[strings.ToLower(lang)]; ok {
+		return c
+	}
+	return strings.ToLower(lang)
+}

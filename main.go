@@ -15,6 +15,12 @@
 //	          MITUBE_TRANSCODE=off  never make browser-friendly copies
 //	          MITUBE_LANGUAGE=es    generated titles and occasions in es, ca, it, fr, de or pt (default en)
 //	          MITUBE_HEMISPHERE=south  summer is December to March
+//
+// Optional AI, through OpenAI-compatible APIs (local or cloud):
+//
+//	MITUBE_TRANSCRIPTION_API_ENDPOINT  speech-to-text for subtitles, e.g. http://whisper:8000/v1
+//	MITUBE_TRANSCRIPTION_API_KEY       its API key, if it needs one
+//	MITUBE_TRANSCRIPTION_API_MODEL     e.g. whisper-1 (default), large-v3-turbo
 package main
 
 import (
@@ -26,6 +32,7 @@ import (
 	"strings"
 	"time"
 
+	"mitube/internal/ai"
 	"mitube/internal/auth"
 	"mitube/internal/calendar"
 	"mitube/internal/library"
@@ -33,6 +40,7 @@ import (
 	"mitube/internal/playlists"
 	"mitube/internal/progress"
 	"mitube/internal/server"
+	"mitube/internal/subtitles"
 	"mitube/web"
 )
 
@@ -81,7 +89,13 @@ func serve() {
 	if tok := st.SetupToken(); tok != "" {
 		log.Printf("FIRST RUN: create the admin account at %s/setup/%s", baseURL(), tok)
 	}
-	deps := server.Deps{Library: lib, Auth: st, Progress: prog, Playlists: pls, People: ppl, Web: web.Dist()}
+	speech := ai.Endpoint{
+		URL:   os.Getenv("MITUBE_TRANSCRIPTION_API_ENDPOINT"),
+		Key:   os.Getenv("MITUBE_TRANSCRIPTION_API_KEY"),
+		Model: env("MITUBE_TRANSCRIPTION_API_MODEL", "whisper-1"),
+	}
+	deps := server.Deps{Library: lib, Auth: st, Progress: prog, Playlists: pls, People: ppl,
+		Subtitles: subtitles.New(lib, speech), Web: web.Dist()}
 	h := server.New(deps, server.Options{TrustProxy: os.Getenv("MITUBE_TRUST_PROXY") == "1"})
 	// Serve right away; a big library on a slow disk can take minutes to scan.
 	go func() {
