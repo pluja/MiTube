@@ -5,6 +5,9 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"mitube/internal/calendar"
+	"mitube/internal/words"
 )
 
 type Query struct {
@@ -12,8 +15,13 @@ type Query struct {
 	Offset, Limit                               int
 }
 
+// List filters and searches the shown videos, newest first; videos whose
+// title matches the search come before the rest. A search may name a time
+// ("Christmas 2002", "Semana Santa", "agosto 2015"): then a video must be
+// filmed then, or say so in its text.
 func (l *Library) List(q Query) (items []Video, total int) {
-	terms := strings.Fields(fold(q.Q))
+	rest, phrases, when := calendar.Match(words.Fold(q.Q))
+	terms := strings.Fields(rest)
 	l.mu.RLock()
 	defer l.mu.RUnlock()
 	var titleHits, otherHits []Video
@@ -26,13 +34,19 @@ func (l *Library) List(q Query) (items []Video, total int) {
 			q.Camera != "" && v.Camera != q.Camera {
 			continue
 		}
-		if len(terms) == 0 {
+		if len(terms) == 0 && when == nil {
 			otherHits = append(otherHits, *v)
 			continue
 		}
-		title := fold(v.Title)
-		hay := fold(strings.Join([]string{v.Title, v.Description, strings.Join(v.Tags, " "), strings.Join(v.People, " "), v.Place, v.Camera}, " "))
-		all, inTitle := true, true
+		title := words.Fold(v.Title)
+		hay := words.Fold(strings.Join([]string{v.Title, v.Description, strings.Join(v.Tags, " "), strings.Join(v.People, " "), v.Place, v.Camera}, " "))
+		if when != nil {
+			filmed, _ := time.Parse(time.DateOnly, v.Date)
+			if !when(filmed) && !hasAll(hay, phrases) {
+				continue
+			}
+		}
+		all, inTitle := true, len(terms) > 0 || hasAll(title, phrases)
 		for _, t := range terms {
 			all = all && strings.Contains(hay, t)
 			inTitle = inTitle && strings.Contains(title, t)
@@ -172,32 +186,35 @@ func (l *Library) OnThisDay(today string) (items []Video, exact bool) {
 	return near, false
 }
 
-// fold lowercases and drops accents, so "nadal" finds "Nadal" and
-// "cumpleanos" finds "cumpleaños".
-func fold(s string) string {
-	return strings.Map(func(r rune) rune {
-		if r == '·' { // Catalan "col·legi"
-			return -1
-		}
-		if plain, ok := unaccented[r]; ok {
-			return plain
-		}
-		return r
-	}, strings.ToLower(s))
-}
-
-var unaccented = func() map[rune]rune {
-	m := map[rune]rune{}
-	for plain, accented := range map[rune]string{
-		'a': "àáâãäåāăą", 'c': "çćč", 'e': "èéêëēėęě", 'i': "ìíîïīį", 'n': "ñń",
-		'o': "òóôõöøō", 'u': "ùúûüūů", 'y': "ýÿ", 's': "śš", 'z': "źżž", 'l': "ł",
-	} {
-		for _, r := range accented {
-			m[r] = plain
+// Occasion returns the occasion today (the viewer's YYYY-MM-DD) falls in,
+// named in the library's language, and the videos of that occasion in
+// earlier years: "Christmas through the years".
+func (l *Library) Occasion(today string) (name string, items []Video) {
+	t, err := time.Parse(time.DateOnly, today)
+	if err != nil {
+		return "", nil
+	}
+	name, _, ok := calendar.Broad(t, l.opt.Language)
+	if !ok {
+		return "", nil
+	}
+	all, _ := l.List(Query{Q: name})
+	for _, v := range all {
+		if filmed, _ := time.Parse(time.DateOnly, v.Date); t.Sub(filmed) > 60*24*time.Hour { // not this year's
+			items = append(items, v)
 		}
 	}
-	return m
-}()
+	return name, items
+}
+
+func hasAll(text string, phrases []string) bool {
+	for _, p := range phrases {
+		if !words.Has(text, p) {
+			return false
+		}
+	}
+	return true
+}
 
 func containsFold(list []string, s string) bool {
 	return slices.ContainsFunc(list, func(x string) bool { return strings.EqualFold(x, s) })

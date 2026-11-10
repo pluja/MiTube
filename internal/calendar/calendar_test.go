@@ -1,0 +1,91 @@
+package calendar
+
+import (
+	"strconv"
+	"testing"
+	"time"
+
+	"mitube/internal/words"
+)
+
+func d(s string) time.Time { t, _ := time.Parse(time.DateOnly, s); return t }
+
+func TestMatch(t *testing.T) {
+	for _, c := range []struct {
+		query, rest string
+		in, out     []string
+	}{
+		{"Christmas 2002", "", []string{"2002-12-20", "2002-12-25", "2003-01-05"}, []string{"2002-12-10", "2003-12-25", "2001-12-25"}},
+		{"Semana Santa 2009", "", []string{"2009-04-05", "2009-04-13"}, []string{"2009-03-29", "2010-04-01"}},
+		{"Nadal a casa l'àvia", "a casa lavia", []string{"1999-12-24", "2020-01-02"}, []string{"2020-02-01"}},
+		{"nit de nadal", "", []string{"2010-12-24"}, []string{"2010-12-25"}},
+		{"Cap d'Any 2010", "", []string{"2010-01-01"}, []string{"2010-12-31"}},
+		{"verano 2015 playa", "playa", []string{"2015-07-10"}, []string{"2015-10-01", "2016-07-10"}},
+		{"agosto 2015", "", []string{"2015-08-01", "2015-08-31"}, []string{"2015-09-01"}},
+		{"Weihnachten", "", []string{"1995-12-24"}, []string{"1995-11-24"}},
+		{"Pâques", "", []string{"2024-03-31"}, []string{"2024-04-14"}},
+		{"Oktoberfest 2023", "", []string{"2023-09-16", "2023-10-03"}, []string{"2023-10-04"}},
+		{"thanksgiving 2024", "", []string{"2024-11-28"}, []string{"2024-11-21"}},
+		{"2009", "", []string{"2009-06-01"}, []string{"2010-06-01"}},
+		{"winter 2010", "", []string{"2010-02-01", "2010-12-25"}, []string{"2010-07-01"}},
+	} {
+		rest, _, when := Match(words.Fold(c.query))
+		if rest != c.rest || when == nil {
+			t.Errorf("%q: rest %q, when nil: %v", c.query, rest, when == nil)
+			continue
+		}
+		for _, s := range c.in {
+			if !when(d(s)) {
+				t.Errorf("%q should include %s", c.query, s)
+			}
+		}
+		for _, s := range c.out {
+			if when(d(s)) {
+				t.Errorf("%q should not include %s", c.query, s)
+			}
+		}
+	}
+	if _, _, when := Match("beach day"); when != nil {
+		t.Error("no occasion, no date filter")
+	}
+}
+
+func TestName(t *testing.T) {
+	for _, c := range []struct{ date, lang, want string }{
+		{"2003-01-03", "en", "Christmas 2002"},
+		{"2002-12-24", "es", "Nochebuena 2002"},
+		{"2009-04-10", "es", "Semana Santa 2009"}, // Good Friday: Spanish says Semana Santa…
+		{"2009-04-10", "de", "Ostern 2009"},       // …German says Easter
+		{"2009-04-23", "ca", "Sant Jordi 2009"},
+		{"2009-04-23", "en", ""}, // not an English-speaking occasion
+		{"2015-08-15", "it", "Ferragosto 2015"},
+		{"2015-07-20", "en", ""}, // just summer: no title from it
+	} {
+		got := ""
+		if name, y, ok := Name(d(c.date), c.lang); ok {
+			got = name + " " + strconv.Itoa(y)
+		}
+		if got != c.want {
+			t.Errorf("%s in %s: %q, want %q", c.date, c.lang, got, c.want)
+		}
+	}
+}
+
+func TestLongDate(t *testing.T) {
+	for lang, want := range map[string]string{
+		"en": "14 August 2009", "es": "14 de agosto de 2009", "ca": "14 d'agost de 2009",
+		"it": "14 agosto 2009", "fr": "14 août 2009", "de": "14. August 2009", "pt": "14 de agosto de 2009",
+	} {
+		if got := LongDate(d("2009-08-14"), lang); got != want {
+			t.Errorf("%s: %q, want %q", lang, got, want)
+		}
+	}
+}
+
+func TestEaster(t *testing.T) {
+	for y, want := range map[int]string{2002: "2002-03-31", 2009: "2009-04-12", 2024: "2024-03-31", 2038: "2038-04-25"} {
+		if got := easterSunday(y).Format(time.DateOnly); got != want {
+			t.Errorf("Easter %d: %s, want %s", y, got, want)
+		}
+	}
+}

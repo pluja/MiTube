@@ -13,6 +13,8 @@
 //	-addr     MITUBE_ADDR     listen address               (default :8080)
 //	          MITUBE_TRUST_PROXY=1  behind a reverse proxy: trust X-Forwarded-*
 //	          MITUBE_TRANSCODE=off  never make browser-friendly copies
+//	          MITUBE_LANGUAGE=es    generated titles and occasions in es, ca, it, fr, de or pt (default en)
+//	          MITUBE_HEMISPHERE=south  summer is December to March
 package main
 
 import (
@@ -25,6 +27,7 @@ import (
 	"time"
 
 	"mitube/internal/auth"
+	"mitube/internal/calendar"
 	"mitube/internal/library"
 	"mitube/internal/people"
 	"mitube/internal/playlists"
@@ -60,8 +63,10 @@ func main() {
 }
 
 func openLibrary() *library.Library {
+	calendar.Southern = os.Getenv("MITUBE_HEMISPHERE") == "south"
 	lib := must(library.Open(*libDir, library.Options{
 		Transcode: os.Getenv("MITUBE_TRANSCODE") != "off", Sources: *srcDir, Data: *dataDir,
+		Language: os.Getenv("MITUBE_LANGUAGE"),
 	}))
 	lib.CleanUploads()
 	return lib

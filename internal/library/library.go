@@ -30,6 +30,7 @@ import (
 	"unicode"
 
 	"mitube/internal/atomicfile"
+	"mitube/internal/calendar"
 )
 
 const (
@@ -107,6 +108,9 @@ type Options struct {
 	// Sources is the folder whose subfolders are read-only sources, and
 	// Data where MiTube keeps its files for their videos. Both optional.
 	Sources, Data string
+	// Language for generated titles and occasion names: en, es, ca, it,
+	// fr, de or pt (see calendar.Languages). Default en.
+	Language string
 }
 
 type Library struct {
@@ -141,6 +145,9 @@ func Open(root string, opt Options) (*Library, error) {
 	}
 	if err := os.MkdirAll(abs, 0o755); err != nil {
 		return nil, err
+	}
+	if !slices.Contains(calendar.Languages, opt.Language) {
+		opt.Language = "en"
 	}
 	l := &Library{Root: abs, opt: opt, byID: map[string]*Video{}, held: map[string]*Video{}, work: make(chan *Video, 4096),
 		tq: make(chan string, 4096), tstatus: map[string]*TranscodeStatus{}}

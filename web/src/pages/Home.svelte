@@ -19,7 +19,7 @@
   const none = $derived(KEYS.every((k) => !filters[k]));
 
   let resume = $state([]);
-  let memories = $state({ items: [], exact: false });
+  let memories = $state({ items: [], exact: false, occasion: { items: [] } });
   $effect(() => {
     store.version;
     api.continueWatching().then((r) => (resume = r.items)).catch(() => {});
@@ -46,6 +46,7 @@
 
   <VideoGrid {filters}>
     {#if none}
+      <VideoRow title="{memories.occasion.name} through the years" items={memories.occasion.items} />
       <VideoRow title={memories.exact ? 'On this day' : 'This week, years ago'} items={memories.items} />
       <VideoRow title="Continue watching" items={resume} />
     {/if}

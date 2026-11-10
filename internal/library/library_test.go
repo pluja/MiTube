@@ -26,6 +26,18 @@ func makeClip(t *testing.T, path string, extra ...string) {
 	}
 }
 
+// openLib opens a library whose background work is finished before the
+// test's folders are removed.
+func openLib(t *testing.T, root string, opt Options) *Library {
+	t.Helper()
+	lib, err := Open(root, opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(lib.Wait)
+	return lib
+}
+
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(60 * time.Second)
@@ -43,7 +55,7 @@ func TestChunkedUploadAndFinish(t *testing.T) {
 		"-metadata", "creation_time=2024-05-05T10:00:00Z")
 	data, _ := os.ReadFile(src)
 
-	lib, _ := Open(t.TempDir(), Options{})
+	lib := openLib(t, t.TempDir(), Options{})
 	u, err := lib.StartUpload("IMG_0042.mp4", int64(len(data)))
 	if err != nil {
 		t.Fatal(err)
@@ -123,7 +135,7 @@ func TestChunkedUploadAndFinish(t *testing.T) {
 }
 
 func TestRejectsNonVideo(t *testing.T) {
-	lib, _ := Open(t.TempDir(), Options{})
+	lib := openLib(t, t.TempDir(), Options{})
 	if _, err := lib.StartUpload("notes.txt", 10); err == nil {
 		t.Fatal("accepted a .txt upload")
 	}
@@ -149,7 +161,7 @@ func TestWebCopyForHEVC(t *testing.T) {
 		t.Fatalf("test clip isn't tagged HDR (transfer %q)", p.Transfer)
 	}
 
-	lib, _ := Open(root, Options{Transcode: true})
+	lib := openLib(t, root, Options{Transcode: true})
 	lib.Scan()
 	waitFor(t, "web copy", func() bool { v, _ := lib.Get("2025-01-01_iphone"); return v.Web != "" })
 
@@ -212,7 +224,7 @@ func TestOnThisDay(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, "video.mp4"), []byte("x"), 0o644)
 		os.WriteFile(filepath.Join(dir, MetaFile), []byte(`{"title":"t","date":"`+d+`","video":"video.mp4","duration":1,"videoCodec":"h264"}`), 0o644)
 	}
-	lib, _ := Open(root, Options{})
+	lib := openLib(t, root, Options{})
 	lib.Scan()
 
 	items, exact := lib.OnThisDay("2026-03-14")
@@ -245,7 +257,7 @@ func TestSplitLooseFolder(t *testing.T) {
 	makeClip(t, filepath.Join(root, "dropped-in-root.mp4"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
 		"-metadata", "creation_time=2020-02-02T10:00:00Z")
 
-	lib, _ := Open(root, Options{})
+	lib := openLib(t, root, Options{})
 	lib.Scan()
 	if _, total := lib.List(Query{}); total != 0 {
 		t.Fatalf("loose videos shouldn't be shown before splitting, got %d", total)
@@ -295,7 +307,7 @@ func TestRelatedPrefersNearbyAndShared(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, "video.mp4"), []byte("x"), 0o644)
 		os.WriteFile(filepath.Join(dir, MetaFile), []byte(`{"title":"t","date":"`+name[:10]+`","people":[`+people+`],"video":"video.mp4","duration":1,"videoCodec":"h264"}`), 0o644)
 	}
-	lib, _ := Open(root, Options{})
+	lib := openLib(t, root, Options{})
 	if !lib.Loading() {
 		t.Error("should report loading before the first scan")
 	}
@@ -323,7 +335,7 @@ func TestSources(t *testing.T) {
 			"-metadata", "creation_time=2019-07-14T10:00:00Z")
 	}
 	before := listFiles(t, sources)
-	lib, _ := Open(root, Options{Sources: sources, Data: data})
+	lib := openLib(t, root, Options{Sources: sources, Data: data})
 	scan := func() {
 		t.Helper()
 		if err := lib.Scan(); err != nil {
@@ -439,7 +451,7 @@ func TestCameraMetadata(t *testing.T) {
 		"-metadata", "com.apple.quicktime.creationdate=2019-07-15T01:30:00+0200", // …but filmed on the 15th
 		"-metadata", "com.apple.quicktime.make=Apple", "-metadata", "com.apple.quicktime.model=iPhone 15 Pro",
 		"-metadata", "com.apple.quicktime.location.ISO6709=+35.5138+024.0180+012.345/")
-	lib, _ := Open(filepath.Dir(dir), Options{})
+	lib := openLib(t, filepath.Dir(dir), Options{})
 	lib.Scan()
 	lib.Wait()
 	v, _ := lib.Get("IMG_0001")
@@ -476,5 +488,47 @@ func TestCameraName(t *testing.T) {
 	}
 	if got := cameraName(map[string]string{"handler_name": "\x10GoPro AVC  "}); got != "GoPro" {
 		t.Errorf("GoPro: %q", got)
+	}
+}
+
+func TestSearchByOccasion(t *testing.T) {
+	root := t.TempDir()
+	for name, title := range map[string]string{
+		"2002-12-24_eve":       "At grandma's",
+		"2003-01-02_snow":      "Snow",
+		"2003-12-25_later":     "Presents",
+		"2009-04-10_procesion": "Procesión",
+		"1999-07-01_wrongdate": "Christmas 2002 (scanned tape)",
+	} {
+		dir := filepath.Join(root, name)
+		os.MkdirAll(dir, 0o755)
+		os.WriteFile(filepath.Join(dir, "video.mp4"), []byte("x"), 0o644)
+		os.WriteFile(filepath.Join(dir, MetaFile), []byte(`{"title":"`+title+`","date":"`+name[:10]+`","video":"video.mp4","duration":1,"videoCodec":"h264","probed":99}`), 0o644)
+	}
+	lib := openLib(t, root, Options{})
+	lib.Scan()
+	ids := func(q string) string {
+		items, _ := lib.List(Query{Q: q})
+		var out []string
+		for _, v := range items {
+			out = append(out, v.ID)
+		}
+		return strings.Join(out, " ")
+	}
+	// The title that says it comes first, then what was filmed then, newest first.
+	if got := ids("Christmas 2002"); got != "1999-07-01_wrongdate 2003-01-02_snow 2002-12-24_eve" {
+		t.Errorf("Christmas 2002: %s", got)
+	}
+	if got := ids("navidad"); got != "2003-12-25_later 2003-01-02_snow 2002-12-24_eve" {
+		t.Errorf("navidad (no year): %s", got)
+	}
+	if got := ids("semana santa procesion"); got != "2009-04-10_procesion" {
+		t.Errorf("semana santa procesion: %s", got)
+	}
+	if name, items := lib.Occasion("2004-12-26"); name != "Christmas" || len(items) != 4 {
+		t.Errorf("occasion shelf: %q with %d videos", name, len(items))
+	}
+	if name, _ := lib.Occasion("2004-03-03"); name != "" {
+		t.Errorf("no occasion on 3 March, got %q", name)
 	}
 }

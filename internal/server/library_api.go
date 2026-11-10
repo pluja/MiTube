@@ -123,8 +123,14 @@ func (s *Server) continueWatching(w http.ResponseWriter, r *http.Request, u *aut
 	writeJSON(w, map[string]any{"items": s.cards(items)})
 }
 
-// memories: videos filmed on this day (the viewer's date) in earlier years.
+// memories: videos filmed on this day (the viewer's date) in earlier
+// years, and those of the occasion it is (Christmas…), if any.
 func (s *Server) memories(w http.ResponseWriter, r *http.Request, _ *auth.User) {
-	items, exact := s.lib.OnThisDay(r.URL.Query().Get("date"))
-	writeJSON(w, map[string]any{"items": s.cards(items), "exact": exact})
+	today := r.URL.Query().Get("date")
+	items, exact := s.lib.OnThisDay(today)
+	name, occasion := s.lib.Occasion(today)
+	writeJSON(w, map[string]any{
+		"items": s.cards(items), "exact": exact,
+		"occasion": map[string]any{"name": name, "items": s.cards(occasion)},
+	})
 }

@@ -177,7 +177,15 @@ Browsers stream `web.mp4`; *Download* always gives the original. `web.mp4` can b
   family account: that person's photo then appears next to their comments, their profile lists their
   recent comments, and they can edit their own profile. Admins edit any profile.
 - **On this day:** the home page shows videos filmed on today's date in earlier years, or within a
-  week either side if there are none on the exact day.
+  week either side if there are none on the exact day. Around an occasion it also shows, say,
+  *Christmas through the years*.
+- **Search understands time**, in English, Spanish, Catalan, Italian, French, German and
+  Portuguese: *Christmas 2002*, *Semana Santa 2009*, *Nadal*, *Cap d'Any*, *Ferragosto*,
+  *Oktoberfest 2023*, *verano 2015 playa*, *agosto 2015*. It finds what was filmed then (Christmas
+  runs from 20 December to Epiphany; Easter-based dates are computed for every year), plus anything
+  whose title or description says so. Accents don't matter. Occasion names follow
+  `MITUBE_LANGUAGE` (`en`, `es`, `ca`, `it`, `fr`, `de`, `pt`); set `MITUBE_HEMISPHERE=south` if
+  summer is in December where you live. The list lives in `internal/calendar/occasions.go`.
 - **Downloads are off by default.** Admins can always download; family members see *Download* and
   *Save for offline* only on videos an admin marked *Let family download* (Edit or Upload). The server
   enforces this for the original file. Guest links have their own download setting.
