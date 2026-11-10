@@ -287,6 +287,9 @@ make sample   # generate a fake library of test clips in ./dev-library
 make seed     # a full demo in ./seed: clips, Inbox items, accounts, playlists, comments, a guest link
 make seed BULK=20000   # …plus 20,000 extra videos (hard links: plays, ~no extra disk)
 make dev-seed # make dev on the demo; every account's password is "mitube-demo"
+make demo     # real footage in ./demo: old home movies, phone clips with speech (~600 MB; downloads cached)
+make dev-demo # make dev on it; with MITUBE_TRANSCRIPTION_API_* and MITUBE_LLM_* set, try the AI features
+              # Your own test clips (e.g. YouTube links) go in demo/clips.json, kept out of git
 make dev      # Go API on :8080 + Vite hot reload on http://localhost:5173
 make run      # production build, served on :8080
 make test     # Go tests, including the guest-link security tests

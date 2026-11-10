@@ -3,7 +3,7 @@ DATA    ?= data
 SOURCES ?= sources
 BULK    ?= 0
 
-.PHONY: build web run test dev sample seed dev-seed image clean
+.PHONY: build web run test dev sample seed dev-seed demo dev-demo image clean
 
 build: web          ## Build the single binary (bin/mitube) with the UI embedded
 	CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/mitube .
@@ -32,6 +32,12 @@ seed:               ## Fresh demo in seed/ (accounts, playlists, comments…); B
 
 dev-seed:           ## make dev on the seeded demo
 	$(MAKE) dev LIBRARY=seed/library DATA=seed/data SOURCES=seed/sources
+
+demo:               ## Fresh demo/ of real footage (~600 MB; downloads are cached)
+	go run ./scripts/demo
+
+dev-demo:           ## make dev on demo/
+	$(MAKE) dev LIBRARY=demo/library DATA=demo/data SOURCES=demo/sources
 
 image:              ## Build the container image
 	docker build -t mitube .
