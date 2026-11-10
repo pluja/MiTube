@@ -1,6 +1,6 @@
 // Package places names where a video was filmed from the GPS position
-// phones record, without any online service: the nearest town of over
-// 15,000 people, from GeoNames (geonames.org, CC BY 4.0). Rebuild the
+// phones record, without any online service: a town of over 15,000
+// people, from GeoNames (geonames.org, CC BY 4.0). Rebuild the
 // list with `go run ./scripts/geonames`.
 package places
 
@@ -22,6 +22,7 @@ var data []byte
 type town struct {
 	name, country string
 	lat, lon      float64
+	people        int // thousands
 }
 
 var (
@@ -29,8 +30,14 @@ var (
 	towns []town
 )
 
-// Further than this from any town, say nothing rather than mislead.
-const maxKm = 50
+const (
+	maxKm = 50 // further than this from any town, say nothing rather than mislead
+	// A town several times bigger and at most townKm further away than the
+	// nearest one wins: a clip filmed in Funchal is in "Funchal", not in the
+	// parish next door, but Sitges stays Sitges.
+	townKm    = 5
+	townTimes = 3
+)
 
 // Near returns "Town, Country", or "" if no town is within maxKm.
 func Near(lat, lon float64) string {
@@ -44,17 +51,26 @@ func Near(lat, lon float64) string {
 			f := strings.Split(sc.Text(), "\t")
 			la, _ := strconv.ParseFloat(f[1], 64)
 			lo, _ := strconv.ParseFloat(f[2], 64)
-			towns = append(towns, town{f[0], f[3], la, lo})
+			people, _ := strconv.Atoi(f[4])
+			towns = append(towns, town{f[0], f[3], la, lo, people})
 		}
 	})
-	best, bestKm := -1, math.Inf(1)
+	km := make([]float64, len(towns))
+	nearest := -1
 	for i, t := range towns {
-		if km := distanceKm(lat, lon, t.lat, t.lon); km < bestKm {
-			best, bestKm = i, km
+		km[i] = distanceKm(lat, lon, t.lat, t.lon)
+		if nearest < 0 || km[i] < km[nearest] {
+			nearest = i
 		}
 	}
-	if best < 0 || bestKm > maxKm {
+	if nearest < 0 || km[nearest] > maxKm {
 		return ""
+	}
+	best := nearest
+	for i, t := range towns {
+		if km[i] <= km[nearest]+townKm && t.people >= townTimes*towns[nearest].people && t.people > towns[best].people {
+			best = i
+		}
 	}
 	if t := towns[best]; t.country != "" {
 		return t.name + ", " + t.country

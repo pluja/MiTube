@@ -73,9 +73,10 @@ and so is what the camera recorded, when it did:
   time, so a clip filmed just after midnight lands on the right day. Old AVCHD camcorders (`.MTS`)
   are read too;
 - `camera` (`"Apple iPhone 15 Pro"`, `"GoPro"`, `"Sony"`);
-- `location` (GPS, as recorded) and `place`, the nearest town (`"Chaniá, Greece"`). Places are looked
-  up offline in a built-in list of towns over 15,000 people, from [GeoNames](https://www.geonames.org)
-  (CC BY 4.0). Nothing leaves your server.
+- `location` (GPS, as recorded) and `place`, the town it was filmed in (`"Chaniá, Greece"`): the
+  nearest, unless one several times bigger is about as close (Funchal, not the parish next door).
+  Places are looked up offline in a built-in list of towns over 15,000 people, from
+  [GeoNames](https://www.geonames.org) (CC BY 4.0). Nothing leaves your server.
 
 Place and camera are searchable, and link to every video from the same place or camera.
 Search ignores accents: `nadal` finds *Nadal*. `probed` notes which version of MiTube read the

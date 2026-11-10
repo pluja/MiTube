@@ -64,7 +64,7 @@ type Meta struct {
 	Added        string  `json:"added,omitempty"`     // RFC 3339, when it entered the library
 	// Recorded by the camera, if it did.
 	Camera   string `json:"camera,omitempty"`   // "Apple iPhone 15 Pro"
-	Place    string `json:"place,omitempty"`    // nearest town: "Chaniá, Greece"
+	Place    string `json:"place,omitempty"`    // town filmed in: "Chaniá, Greece"
 	Location string `json:"location,omitempty"` // GPS position, ISO 6709
 	Probed   int    `json:"probed,omitempty"`   // MiTube's file-reading version (re-read when it learns more)
 	// Source videos only: the source's name, and the admin's decision:

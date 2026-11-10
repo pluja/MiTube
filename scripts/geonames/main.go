@@ -44,10 +44,12 @@ func main() {
 		if c[7] == "PPLX" { // a district of a city: "Barcelona" says more than "Eixample"
 			continue
 		}
-		// name, latitude, longitude, country; ~100 m precision is plenty.
+		// name, latitude, longitude, country, thousands of people: ~100 m
+		// and rough sizes are plenty, and keep the file small.
 		lat, _ := strconv.ParseFloat(c[4], 64)
 		lon, _ := strconv.ParseFloat(c[5], 64)
-		fmt.Fprintf(gz, "%s\t%.3f\t%.3f\t%s\n", c[1], lat, lon, countries[c[8]])
+		people, _ := strconv.Atoi(c[14])
+		fmt.Fprintf(gz, "%s\t%.3f\t%.3f\t%s\t%d\n", c[1], lat, lon, countries[c[8]], people/1000)
 		n++
 	}
 	check(sc.Err())
