@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"time"
 
 	"mitube/internal/ai"
@@ -23,13 +24,14 @@ const (
 )
 
 type Service struct {
-	lib  *library.Library
-	api  ai.Endpoint
-	jobs *jobs.Queue
+	lib       *library.Library
+	api       ai.Endpoint
+	languages []string // the family's, ISO 639-1; empty trusts Whisper's guess
+	jobs      *jobs.Queue
 }
 
-func New(lib *library.Library, api ai.Endpoint) *Service {
-	s := &Service{lib: lib, api: api}
+func New(lib *library.Library, api ai.Endpoint, languages []string) *Service {
+	s := &Service{lib: lib, api: api, languages: languages}
 	s.jobs = jobs.New("subtitles", func(id string) (any, error) { return nil, s.transcribe(id) })
 	return s
 }
@@ -97,9 +99,12 @@ func (s *Service) transcribe(id string) error {
 		return err
 	}
 	defer os.Remove(audio)
-	t, err := s.api.Transcribe(context.Background(), audio)
+	t, err := s.api.Transcribe(context.Background(), audio, "")
 	if err != nil {
 		return err
+	}
+	if len(s.languages) > 0 && !slices.Contains(s.languages, t.Language) {
+		t = s.inFamilyLanguage(audio, t)
 	}
 	cues := make([]library.Cue, len(t.Segments))
 	for i, seg := range t.Segments {
@@ -107,6 +112,20 @@ func (s *Service) transcribe(id string) error {
 	}
 	_, err = s.lib.SetSubtitles(id, t.Language, cues)
 	return err
+}
+
+// Whisper guesses the language from the first 30 seconds, so music or a
+// stranger there makes it transcribe, or even translate, into the wrong one.
+// Each of the family's languages is tried instead, and the likeliest kept.
+func (s *Service) inFamilyLanguage(audio string, guess ai.Transcript) ai.Transcript {
+	best, found := guess, false
+	for _, lang := range s.languages {
+		t, err := s.api.Transcribe(context.Background(), audio, lang)
+		if err == nil && (!found || t.Confidence > best.Confidence) {
+			best, found = t, true
+		}
+	}
+	return best
 }
 
 func extractAudio(video string) (string, error) {

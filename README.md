@@ -217,19 +217,26 @@ OpenAI-compatible API, on your own hardware or in the cloud. Without them, every
 MITUBE_TRANSCRIPTION_API_ENDPOINT=http://whisper:8000/v1   # where /audio/transcriptions lives
 MITUBE_TRANSCRIPTION_API_KEY=…                              # if the service needs one
 MITUBE_TRANSCRIPTION_API_MODEL=whisper-1                    # the default; e.g. Systran/faster-whisper-large-v3-turbo
+MITUBE_TRANSCRIPTION_LANGUAGES=es,ca,en                     # optional: the languages spoken in your videos
 ```
 
 - **Admins** use *Make subtitles* on a video's edit page, or *Transcribe* in the Inbox for every video
   with sound and no subtitles. Videos are done one at a time, in the background.
 - The result is `video.<language>.vtt` next to the video: standard WebVTT, picked up by VLC and
   other players too. The player offers it as captions, and **what's said becomes searchable**.
-- Only the sound is sent, as a small speech-quality copy (about 9 MB an hour). The edit page names the
-  service it goes to. Lines Whisper tends to invent over silence or music ("Subtitles by Amara.org",
-  "Thanks for watching") are dropped.
+- Only the sound is sent, as a small speech-quality copy (about 7 MB an hour). The edit page names the
+  service it goes to.
+- Whisper invents words over music and noise ("Thanks for watching", often in Japanese or Russian).
+  MiTube drops what Whisper itself isn't sure of, its typical made-up lines and sound notes
+  (`*music*`). A video with nothing left gets an empty subtitle file, so it isn't sent again.
+- Whisper guesses the language from the first 30 seconds, so a video that starts with music can come
+  out in the wrong language, even translated. With `MITUBE_TRANSCRIPTION_LANGUAGES`, a guess outside
+  that list is redone in each listed language, and the likeliest is kept.
 - Services that work: [speaches](https://speaches.ai) (faster-whisper; `large-v3-turbo` is fast and
   good with Spanish and Catalan), whisper.cpp's `whisper-server` started with
-  `--inference-path /v1/audio/transcriptions --convert`, LocalAI, or OpenAI itself with `whisper-1`.
-  The service must support `response_format=verbose_json` (timings).
+  `--inference-path /v1/audio/transcriptions --convert`, LocalAI, OpenAI itself with `whisper-1`, or
+  [NanoGPT](https://nano-gpt.com) (`https://api.nano-gpt.com/v1`, model `Whisper-Large-V3`, about
+  $0.003 a minute). The service must support `response_format=verbose_json` (timings).
 
 ### Suggested titles and descriptions
 

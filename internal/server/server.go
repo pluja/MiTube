@@ -74,7 +74,7 @@ func New(d Deps, opt Options) *Server {
 		views:      map[string]time.Time{},
 	}
 	if s.subtitles == nil {
-		s.subtitles = subtitles.New(d.Library, ai.Endpoint{})
+		s.subtitles = subtitles.New(d.Library, ai.Endpoint{}, nil)
 	}
 	if s.suggest == nil {
 		s.suggest = suggest.New(d.Library, ai.Endpoint{}, "en")

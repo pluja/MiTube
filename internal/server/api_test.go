@@ -590,7 +590,10 @@ func TestSubtitles(t *testing.T) {
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		t.Skip("ffmpeg not installed")
 	}
-	var got struct{ model, auth, file string }
+	var got struct {
+		model, auth, file string
+		languages         []string
+	}
 	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/audio/transcriptions" || r.ParseMultipartForm(10<<20) != nil {
 			http.Error(w, "bad request", 400)
@@ -599,10 +602,18 @@ func TestSubtitles(t *testing.T) {
 		f, h, _ := r.FormFile("file")
 		f.Close()
 		got.model, got.auth, got.file = r.FormValue("model"), r.Header.Get("Authorization"), h.Filename
-		w.Write([]byte(`{"language":"spanish","segments":[
-			{"start":0.5,"end":2.25,"text":" ¡Feliz cumpleaños, Maya!","no_speech_prob":0.01},
-			{"start":2.25,"end":3,"text":" ¡Feliz cumpleaños, Maya!","no_speech_prob":0.01},
-			{"start":3,"end":4,"text":" Subtítulos realizados por la comunidad de Amara.org","no_speech_prob":0.2}]}`))
+		got.languages = append(got.languages, r.FormValue("language"))
+		switch r.FormValue("language") {
+		case "": // music first: a confident guess at the wrong language, translated
+			w.Write([]byte(`{"language":"russian","segments":[{"start":0.5,"end":4,"text":" С днём рождения!","avg_logprob":-0.3}]}`))
+		case "ca":
+			w.Write([]byte(`{"language":"catalan","segments":[{"start":0.5,"end":4,"text":" Bon dia.","avg_logprob":-1.2}]}`))
+		case "es":
+			w.Write([]byte(`{"language":"spanish","segments":[
+				{"start":0.5,"end":2.25,"text":" ¡Feliz cumpleaños, Maya!","no_speech_prob":0.01,"avg_logprob":-0.2},
+				{"start":2.25,"end":3,"text":" ¡Feliz cumpleaños, Maya!","no_speech_prob":0.01,"avg_logprob":-0.2},
+				{"start":3,"end":4,"text":" Subtítulos realizados por la comunidad de Amara.org","no_speech_prob":0.2,"avg_logprob":-0.4}]}`))
+		}
 	}))
 	defer fake.Close()
 
@@ -613,7 +624,7 @@ func TestSubtitles(t *testing.T) {
 			"-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", filepath.Join(dir, "video.mp4")).CombinedOutput(); err != nil {
 			t.Fatalf("ffmpeg: %v %s", err, out)
 		}
-		d.Subtitles = subtitles.New(d.Library, ai.Endpoint{URL: fake.URL + "/v1", Key: "sk-test", Model: "large-v3-turbo"})
+		d.Subtitles = subtitles.New(d.Library, ai.Endpoint{URL: fake.URL + "/v1", Key: "sk-test", Model: "large-v3-turbo"}, []string{"ca", "es"})
 	})
 	admin, fam := adminAndFamilyOn(t, srv, st)
 	const id = "2026-05-05_birthday"
@@ -637,8 +648,9 @@ func TestSubtitles(t *testing.T) {
 	if v["subtitles"] != "video.es.vtt" || v["captions"] != true {
 		t.Fatalf("video after transcribing: %v", v)
 	}
-	if got.model != "large-v3-turbo" || got.auth != "Bearer sk-test" || !strings.HasSuffix(got.file, ".ogg") {
-		t.Errorf("request to the service: %+v", got)
+	if got.model != "large-v3-turbo" || got.auth != "Bearer sk-test" || !strings.HasSuffix(got.file, ".ogg") ||
+		strings.Join(got.languages, ",") != ",ca,es" {
+		t.Errorf("requests to the service: %+v", got)
 	}
 	res, _ := fam.c.Get(srv.URL + "/media/" + id + "/subtitles")
 	vtt, _ := io.ReadAll(res.Body)

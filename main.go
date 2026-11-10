@@ -21,6 +21,7 @@
 //	MITUBE_TRANSCRIPTION_API_ENDPOINT  speech-to-text for subtitles, e.g. http://whisper:8000/v1
 //	MITUBE_TRANSCRIPTION_API_KEY       its API key, if it needs one
 //	MITUBE_TRANSCRIPTION_API_MODEL     e.g. whisper-1 (default), large-v3-turbo
+//	MITUBE_TRANSCRIPTION_LANGUAGES     the languages spoken in your videos, e.g. es,ca,en
 //	MITUBE_LLM_ENDPOINT                a vision language model for suggested titles, e.g. http://ollama:11434/v1
 //	MITUBE_LLM_KEY                     its API key, if it needs one
 //	MITUBE_LLM_MODEL                   a model that understands images, e.g. qwen2.5vl:7b, gemma3:12b
@@ -98,6 +99,7 @@ func serve() {
 		Key:   os.Getenv("MITUBE_TRANSCRIPTION_API_KEY"),
 		Model: env("MITUBE_TRANSCRIPTION_API_MODEL", "whisper-1"),
 	}
+	languages := strings.FieldsFunc(strings.ToLower(os.Getenv("MITUBE_TRANSCRIPTION_LANGUAGES")), func(r rune) bool { return r == ',' || r == ' ' })
 	vision := ai.Endpoint{
 		URL:   os.Getenv("MITUBE_LLM_ENDPOINT"),
 		Key:   os.Getenv("MITUBE_LLM_KEY"),
@@ -107,7 +109,7 @@ func serve() {
 		log.Fatal("MITUBE_LLM_MODEL is needed with MITUBE_LLM_ENDPOINT (a model that understands images)")
 	}
 	deps := server.Deps{Library: lib, Auth: st, Progress: prog, Playlists: pls, People: ppl,
-		Subtitles: subtitles.New(lib, speech), Suggest: suggest.New(lib, vision, lib.Language()), Web: web.Dist()}
+		Subtitles: subtitles.New(lib, speech, languages), Suggest: suggest.New(lib, vision, lib.Language()), Web: web.Dist()}
 	h := server.New(deps, server.Options{TrustProxy: os.Getenv("MITUBE_TRUST_PROXY") == "1"})
 	// Serve right away; a big library on a slow disk can take minutes to scan.
 	go func() {
