@@ -13,6 +13,7 @@
 package library
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -58,6 +59,11 @@ type Meta struct {
 	AudioCodec   string  `json:"audioCodec,omitempty"`
 	Web          string  `json:"web,omitempty"`   // browser-friendly copy, if one was made
 	Added        string  `json:"added,omitempty"` // RFC 3339, when it entered the library
+	// Recorded by the camera, when it did: see metadata.go.
+	Camera   string `json:"camera,omitempty"`   // "Apple iPhone 15 Pro"
+	Place    string `json:"place,omitempty"`    // nearest town: "Chaniá, Greece"
+	Location string `json:"location,omitempty"` // GPS position, ISO 6709
+	Probed   int    `json:"probed,omitempty"`   // MiTube's file-reading version (re-read when it learns more)
 	// Videos from a source (see sources.go): its name, and the admin's
 	// decision: "" (none yet), published, hidden or imported.
 	Source   string `json:"source,omitempty"`
@@ -357,7 +363,7 @@ func (l *Library) enqueue(v *Video) {
 	if v.Decision == Hidden || v.Decision == Imported {
 		return
 	}
-	if v.Duration == 0 || v.VideoCodec == "" || v.Thumb == "" {
+	if needsProbe(v.Meta) || v.Thumb == "" {
 		l.pending.Add(1)
 		l.work <- v
 	}
@@ -374,14 +380,9 @@ func (l *Library) worker() {
 		p, err := probe(v.VideoFile())
 		if err != nil {
 			log.Printf("library: probe %s: %v", v.Path, err)
-		} else if m.Duration == 0 || m.VideoCodec == "" {
+		} else if needsProbe(m) {
 			updated, err := l.UpdateMeta(v.ID, func(mm *Meta) error {
-				// A source file named without a date: the camera knows better than the file's age.
-				if v.file != "" && mm.Duration == 0 && !datePrefix.MatchString(filepath.Base(v.file)) && p.Created.Year() > 1990 {
-					mm.Date = p.Created.Local().Format(time.DateOnly)
-				}
-				mm.Duration, mm.Width, mm.Height = p.Duration, p.Width, p.Height
-				mm.VideoCodec, mm.AudioCodec = p.VideoCodec, p.AudioCodec
+				applyProbe(mm, p, v.dateFromCamera())
 				return nil
 			})
 			if err == nil {
@@ -397,6 +398,31 @@ func (l *Library) worker() {
 		l.maybeTranscode(v.ID, m)
 		l.pending.Done()
 	}
+}
+
+func needsProbe(m Meta) bool { return m.Duration == 0 || m.VideoCodec == "" || m.Probed < probeVersion }
+
+// applyProbe stores what probing found. The filming date is only taken
+// from the camera the first time, and only when the name didn't give one;
+// what someone typed is never overwritten.
+func applyProbe(m *Meta, p probeResult, dateFromCamera bool) {
+	if dateFromCamera && m.Duration == 0 && p.Date != "" {
+		m.Date = p.Date
+	}
+	m.Duration, m.Width, m.Height = p.Duration, p.Width, p.Height
+	m.VideoCodec, m.AudioCodec = p.VideoCodec, p.AudioCodec
+	m.Camera, m.Location = cmp.Or(m.Camera, p.Camera), cmp.Or(m.Location, p.Location)
+	m.Place = cmp.Or(m.Place, p.Place)
+	m.Probed = probeVersion
+}
+
+// dateFromCamera: the name (folder, or file for a source video) has no date in it.
+func (v *Video) dateFromCamera() bool {
+	name := filepath.Base(v.dir)
+	if v.file != "" {
+		name = filepath.Base(v.file)
+	}
+	return !datePrefix.MatchString(name)
 }
 
 func (l *Library) Get(id string) (Video, bool) {

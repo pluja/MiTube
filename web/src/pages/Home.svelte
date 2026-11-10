@@ -9,12 +9,14 @@
   import { route, query, setTitle, filterUrl } from '../lib/router.svelte.js';
   import { store } from '../lib/store.svelte.js';
 
+  // Filters from the URL (?year=, ?tag=…), set by chips and links elsewhere.
+  const KEYS = ['year', 'tag', 'source', 'place', 'camera'];
   const filters = $derived.by(() => {
     route.search;
     const q = query();
-    return { year: q.get('year'), tag: q.get('tag'), source: q.get('source') };
+    return Object.fromEntries(KEYS.map((k) => [k, q.get(k)]));
   });
-  const none = $derived(!filters.year && !filters.tag && !filters.source);
+  const none = $derived(KEYS.every((k) => !filters[k]));
 
   let resume = $state([]);
   let memories = $state({ items: [], exact: false });
@@ -36,6 +38,7 @@
 <div class="home">
   <ChipBar>
     <Chip href="/" selected={none}>All</Chip>
+    {#if filters.place || filters.camera}<Chip href="/" selected>{filters.place ?? filters.camera} ×</Chip>{/if}
     {#each chips as c (c.key + c.value)}
       <Chip href={filterUrl(c.key, c.value)} selected={filters[c.key] === c.value}>{c.label}</Chip>
     {/each}

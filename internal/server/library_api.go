@@ -32,6 +32,7 @@ func (s *Server) listVideos(w http.ResponseWriter, r *http.Request, _ *auth.User
 	}
 	items, total := s.lib.List(library.Query{
 		Q: q.Get("q"), Tag: q.Get("tag"), Person: q.Get("person"), Year: q.Get("year"), Source: q.Get("source"),
+		Place: q.Get("place"), Camera: q.Get("camera"),
 		Offset: offset, Limit: limit,
 	})
 	writeJSON(w, map[string]any{"items": s.cards(items), "total": total})

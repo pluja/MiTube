@@ -66,7 +66,20 @@ library/
 }
 ```
 
-`duration`, `width`, `height`, `videoCodec`, `audioCodec` and `added` are filled in automatically.
+`duration`, `width`, `height`, `videoCodec`, `audioCodec` and `added` are filled in automatically,
+and so is what the camera recorded, when it did:
+
+- the **filming date**, when the folder or file name doesn't start with one. iPhones store the local
+  time, so a clip filmed just after midnight lands on the right day. Old AVCHD camcorders (`.MTS`)
+  are read too;
+- `camera` (`"Apple iPhone 15 Pro"`, `"GoPro"`, `"Sony"`);
+- `location` (GPS, as recorded) and `place`, the nearest town (`"Chaniá, Greece"`). Places are looked
+  up offline in a built-in list of towns over 15,000 people, from [GeoNames](https://www.geonames.org)
+  (CC BY 4.0). Nothing leaves your server.
+
+Place and camera are searchable, and link to every video from the same place or camera.
+Search ignores accents: `nadal` finds *Nadal*. `probed` notes which version of MiTube read the
+file, so newer versions can re-read it once to fill in what they learned.
 `"downloadable": true` lets family members download the video (see below).
 
 **Chapters**, the YouTube way: lines like `0:00 Arrival` in the description become chapters, as long as
@@ -267,7 +280,7 @@ accepts a guest session, but only for that guest's one video.
 |---|---|---|
 | GET | `/api/auth/me` · POST `/api/auth/login` · `/logout` · `/setup` · `/join` | accounts |
 | POST | `/api/guest/open` | open a guest link (with PIN) |
-| GET | `/api/videos?q=&tag=&year=&person=&source=&offset=&limit=` | list / search |
+| GET | `/api/videos?q=&tag=&year=&person=&source=&place=&camera=&offset=&limit=` | list / search |
 | GET | `/api/videos/{id}` | one video + likes/views + related |
 | GET/POST/PATCH/DELETE | `/api/videos/{id}/comments[/{cid}]` | comments |
 | PUT | `/api/videos/{id}/like` · POST `/api/videos/{id}/view` | likes, views |

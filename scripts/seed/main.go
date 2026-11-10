@@ -139,7 +139,12 @@ func extraClips() {
 		`{"title":"Sandcastle contest","description":"Maya built a moat. Leo built a second moat.","date":"2025-06-01","tags":["summer","beach"],"people":["Maya","Leo"],"video":"IMG_4821.MOV"}`,
 		"-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=30:duration=8", "-f", "lavfi", "-i", "sine=duration=8",
 		"-c:v", "libx265", "-pix_fmt", "yuv420p10le", "-x265-params", "log-level=error:colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc",
-		"-tag:v", "hvc1", "-c:a", "aac", "-shortest")
+		"-tag:v", "hvc1", "-c:a", "aac", "-shortest",
+		// What an iPhone records: maker, model, local time and GPS (Sitges).
+		"-movflags", "use_metadata_tags", "-metadata", "com.apple.quicktime.make=Apple",
+		"-metadata", "com.apple.quicktime.model=iPhone 15 Pro",
+		"-metadata", "com.apple.quicktime.creationdate=2025-06-01T17:20:00+0200",
+		"-metadata", "com.apple.quicktime.location.ISO6709=+41.2370+001.8059+004.000/")
 	today := time.Now()
 	day := fmt.Sprintf("%d-%s", today.Year()-3, today.Format("01-02"))
 	clip(day+"_pancake-morning", "video.mp4",

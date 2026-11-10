@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
-	"time"
 
 	"mitube/internal/usererr"
 )
@@ -17,13 +16,13 @@ type probeResult struct {
 	Duration               float64
 	Width, Height          int
 	VideoCodec, AudioCodec string
-	Transfer               string    // color transfer, e.g. "arib-std-b67" (HLG) or "smpte2084" (PQ) for HDR
-	Created                time.Time // when it was filmed, if the camera recorded it
+	Transfer               string // color transfer, e.g. "arib-std-b67" (HLG) or "smpte2084" (PQ) for HDR
+	camera                        // what the camera recorded about the filming (metadata.go)
 }
 
 func probe(file string) (probeResult, error) {
 	out, err := exec.Command("ffprobe", "-v", "error",
-		"-show_entries", "format=duration:format_tags=creation_time:stream=codec_type,codec_name,width,height,color_transfer",
+		"-show_entries", "format=duration:format_tags:stream=codec_type,codec_name,width,height,color_transfer:stream_tags=handler_name",
 		"-of", "json", file).Output()
 	if err != nil {
 		return probeResult{}, fmt.Errorf("ffprobe: %w", err)
@@ -31,15 +30,14 @@ func probe(file string) (probeResult, error) {
 	var r struct {
 		Format struct {
 			Duration string
-			Tags     struct {
-				CreationTime string `json:"creation_time"`
-			}
+			Tags     map[string]string
 		}
 		Streams []struct {
 			CodecType     string `json:"codec_type"`
 			CodecName     string `json:"codec_name"`
 			Width, Height int
 			ColorTransfer string `json:"color_transfer"`
+			Tags          map[string]string
 		}
 	}
 	if err := json.Unmarshal(out, &r); err != nil {
@@ -47,11 +45,15 @@ func probe(file string) (probeResult, error) {
 	}
 	p := probeResult{}
 	p.Duration, _ = strconv.ParseFloat(r.Format.Duration, 64)
-	p.Created, _ = time.Parse(time.RFC3339Nano, r.Format.Tags.CreationTime)
+	tags := r.Format.Tags
+	if tags == nil {
+		tags = map[string]string{}
+	}
 	for _, s := range r.Streams {
 		switch {
 		case s.CodecType == "video" && p.VideoCodec == "" && s.CodecName != "mjpeg" && s.CodecName != "png":
 			p.VideoCodec, p.Width, p.Height, p.Transfer = s.CodecName, s.Width, s.Height, s.ColorTransfer
+			tags["handler_name"] = s.Tags["handler_name"]
 		case s.CodecType == "audio" && p.AudioCodec == "":
 			p.AudioCodec = s.CodecName
 		}
@@ -59,6 +61,7 @@ func probe(file string) (probeResult, error) {
 	if p.Duration == 0 || p.VideoCodec == "" {
 		return p, fmt.Errorf("not a playable video")
 	}
+	p.camera = cameraInfo(tags, file)
 	return p, nil
 }
 

@@ -428,3 +428,53 @@ func listFiles(t *testing.T, dir string) (out []string) {
 	})
 	return out
 }
+
+func TestCameraMetadata(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "IMG_0001")
+	os.MkdirAll(dir, 0o755)
+	// iPhone-style tags: local filming time with its zone, maker, model, GPS.
+	makeClip(t, filepath.Join(dir, "IMG_0001.mov"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+		"-movflags", "use_metadata_tags",
+		"-metadata", "creation_time=2019-07-14T23:30:00Z", // still the 14th in UTC…
+		"-metadata", "com.apple.quicktime.creationdate=2019-07-15T01:30:00+0200", // …but filmed on the 15th
+		"-metadata", "com.apple.quicktime.make=Apple", "-metadata", "com.apple.quicktime.model=iPhone 15 Pro",
+		"-metadata", "com.apple.quicktime.location.ISO6709=+35.5138+024.0180+012.345/")
+	lib, _ := Open(filepath.Dir(dir), Options{})
+	lib.Scan()
+	lib.Wait()
+	v, _ := lib.Get("IMG_0001")
+	if v.Date != "2019-07-15" || v.Camera != "Apple iPhone 15 Pro" || v.Place != "Chaniá, Greece" || v.Probed != probeVersion {
+		t.Errorf("camera metadata: date %s, camera %q, place %q, probed %d", v.Date, v.Camera, v.Place, v.Probed)
+	}
+	if _, n := lib.List(Query{Q: "chania iphone"}); n != 1 {
+		t.Error("search should find the place (without its accent) and the camera")
+	}
+}
+
+func TestAVCHDDate(t *testing.T) {
+	// MDPM block: 3 entries (date, time, maker), one 00 00 03 escape inside.
+	b := append([]byte("junk"), mdpmID...)
+	b = append(b, 3,
+		0x18, 0x00, 0x20, 0x09, 0x04, // tz, 20 09, April
+		0x19, 0x12, 0x00, 0x00, 0x03, 0x05, // 12th, 00:00:05 (escaped)
+		0xe0, 0x01, 0x08, 0x00, 0x00)
+	date, maker := parseMDPM(b)
+	if date != "2009-04-12" || maker != "Sony" {
+		t.Errorf("got %q %q", date, maker)
+	}
+}
+
+func TestCameraName(t *testing.T) {
+	for tags, want := range map[[2]string]string{
+		{"Canon", "Canon EOS R6"}: "Canon EOS R6",
+		{"samsung", "SM-G991B"}:   "samsung SM-G991B",
+		{"", ""}:                  "",
+	} {
+		if got := cameraName(map[string]string{"make": tags[0], "model": tags[1]}); got != want {
+			t.Errorf("%v: %q, want %q", tags, got, want)
+		}
+	}
+	if got := cameraName(map[string]string{"handler_name": "\x10GoPro AVC  "}); got != "GoPro" {
+		t.Errorf("GoPro: %q", got)
+	}
+}

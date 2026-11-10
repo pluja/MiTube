@@ -157,8 +157,8 @@ func (l *Library) placeVideo(src, parent, file string, d Details, dateAuto bool)
 	if err != nil {
 		return Video{}, usererr.Error("This file couldn't be read as a video.")
 	}
-	if dateAuto && !p.Created.IsZero() && p.Created.Year() > 1990 {
-		d.Date = p.Created.Local().Format(time.DateOnly)
+	if dateAuto && p.Date != "" {
+		d.Date = p.Date
 	}
 	if d.Date == "" {
 		d.Date = time.Now().Format(time.DateOnly)
@@ -184,8 +184,8 @@ func (l *Library) placeVideo(src, parent, file string, d Details, dateAuto bool)
 		os.Remove(dir)
 		return Video{}, err
 	}
-	m := Meta{Video: file, Duration: p.Duration, Width: p.Width, Height: p.Height,
-		VideoCodec: p.VideoCodec, AudioCodec: p.AudioCodec, Added: time.Now().UTC().Format(time.RFC3339)}
+	m := Meta{Video: file, Added: time.Now().UTC().Format(time.RFC3339)}
+	applyProbe(&m, p, false)
 	d.apply(&m)
 	if err := writeMeta(dir, &m); err != nil {
 		return Video{}, err

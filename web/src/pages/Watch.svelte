@@ -92,11 +92,13 @@
           <ExpandableText text={v.description || 'No description yet.'} onseek={seekTo}>
             <p class="desc-head">
               {views(data.social.views)} · {ago(v.date)} · {fullDate(v.date)}
+              {#if v.place}· <a href={filterUrl('place', v.place)}>{v.place}</a>{/if}
               {#each v.tags ?? [] as t}<a class="tag" href={filterUrl('tag', t)}>#{t}</a>{/each}
             </p>
           </ExpandableText>
           <p class="file">
-            {v.width && v.height ? `${v.width}×${v.height} · ` : ''}{bytes(v.size)} · <code>{v.path}/{v.video}</code>
+            {#if v.camera}<a href={filterUrl('camera', v.camera)}>{v.camera}</a> · {/if}
+            {v.width && v.height ? `${v.width}×${v.height} · ` : ''}{bytes(v.size)} · <code>{v.source ? v.path : `${v.path}/${v.video}`}</code>
           </p>
           <Chapters video={v} />
           {#if data.social.likes.length}<p class="liked-by">{likedBy(data.social.likes)}</p>{/if}
@@ -147,6 +149,7 @@
   .tag { color: var(--focus); margin-left: 6px; font-weight: var(--fw-medium); }
   .file { margin-top: var(--sp-3); color: var(--text-2); font-size: var(--fs-xs); overflow-wrap: anywhere; }
   .file code { font-size: inherit; }
+  .file a:hover, .desc-head a:hover { text-decoration: underline; }
   .liked-by { margin-top: var(--sp-2); color: var(--text-2); font-size: var(--fs-xs); }
 
   .secondary { display: flex; flex-direction: column; gap: var(--sp-2); }

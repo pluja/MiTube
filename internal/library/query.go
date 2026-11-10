@@ -8,12 +8,12 @@ import (
 )
 
 type Query struct {
-	Q, Tag, Person, Year, Source string
-	Offset, Limit                int
+	Q, Tag, Person, Year, Source, Place, Camera string
+	Offset, Limit                               int
 }
 
 func (l *Library) List(q Query) (items []Video, total int) {
-	terms := strings.Fields(strings.ToLower(q.Q))
+	terms := strings.Fields(fold(q.Q))
 	l.mu.RLock()
 	defer l.mu.RUnlock()
 	var titleHits, otherHits []Video
@@ -21,15 +21,17 @@ func (l *Library) List(q Query) (items []Video, total int) {
 		if q.Year != "" && !strings.HasPrefix(v.Date, q.Year) ||
 			q.Tag != "" && !containsFold(v.Tags, q.Tag) ||
 			q.Person != "" && !containsFold(v.People, q.Person) ||
-			q.Source != "" && v.Source != q.Source {
+			q.Source != "" && v.Source != q.Source ||
+			q.Place != "" && v.Place != q.Place ||
+			q.Camera != "" && v.Camera != q.Camera {
 			continue
 		}
 		if len(terms) == 0 {
 			otherHits = append(otherHits, *v)
 			continue
 		}
-		title := strings.ToLower(v.Title)
-		hay := strings.ToLower(strings.Join([]string{v.Title, v.Description, strings.Join(v.Tags, " "), strings.Join(v.People, " ")}, " "))
+		title := fold(v.Title)
+		hay := fold(strings.Join([]string{v.Title, v.Description, strings.Join(v.Tags, " "), strings.Join(v.People, " "), v.Place, v.Camera}, " "))
 		all, inTitle := true, true
 		for _, t := range terms {
 			all = all && strings.Contains(hay, t)
@@ -169,6 +171,33 @@ func (l *Library) OnThisDay(today string) (items []Video, exact bool) {
 	}
 	return near, false
 }
+
+// fold lowercases and drops accents, so "nadal" finds "Nadal" and
+// "cumpleanos" finds "cumpleaños".
+func fold(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '·' { // Catalan "col·legi"
+			return -1
+		}
+		if plain, ok := unaccented[r]; ok {
+			return plain
+		}
+		return r
+	}, strings.ToLower(s))
+}
+
+var unaccented = func() map[rune]rune {
+	m := map[rune]rune{}
+	for plain, accented := range map[rune]string{
+		'a': "àáâãäåāăą", 'c': "çćč", 'e': "èéêëēėęě", 'i': "ìíîïīį", 'n': "ñń",
+		'o': "òóôõöøō", 'u': "ùúûüūů", 'y': "ýÿ", 's': "śš", 'z': "źżž", 'l': "ł",
+	} {
+		for _, r := range accented {
+			m[r] = plain
+		}
+	}
+	return m
+}()
 
 func containsFold(list []string, s string) bool {
 	return slices.ContainsFunc(list, func(x string) bool { return strings.EqualFold(x, s) })
