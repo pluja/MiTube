@@ -317,10 +317,13 @@ internal/progress/          per-person "continue watching"
 internal/playlists/         playlists.json
 internal/people/            people.json and profile photos
 internal/usererr/           errors whose message is meant for people
-internal/atomicfile/        crash-safe file writes
+internal/atomicfile/        crash-safe file writes and moves across disks
+internal/jobs/              background queues that never block their callers
+internal/randid/            short random IDs
 internal/server/            JSON API, range-request video streaming, embedded UI
 web/src/ui/                 the component library (tokens.css + one .svelte file per component)
-web/src/parts/              feature pieces built from ui/ (comments, uploads, details form, guest links)
+web/src/parts/              feature pieces built from ui/, which know the app (comments, uploads,
+                            details form, guest links, top bar, sidebar, player)
 web/src/pages/              pages, built only from ui/ and parts/
 web/src/lib/                router, player, API client, small state modules
 web/public/                 PWA manifest, icons, service worker
@@ -334,20 +337,29 @@ Keep it small and boring. Before adding something, check whether a helper alread
 
 - **Go:** no third-party dependencies; the standard library plus ffmpeg is enough.
   - One package per concern (`library`, `auth`, `social`, `progress`), and one file per topic inside it.
-  - Files on disk are written with `atomicfile`, never by hand.
+  - Files on disk are written with `atomicfile` (`Write`, `Create`, `Move`), never by hand.
+  - Slow work goes on a `jobs.Queue`: `Add` never blocks, and a video is queued once however often
+    it's asked for. Don't use a buffered channel as a queue.
+  - Slow steps (hashing, ffmpeg, reading an upload) happen before a lock is taken, not under it.
   - Errors meant for people are `usererr.Error` / `NotFound` / `Forbidden`; handlers report errors with
-    `fail()` and answer with `writeJSON()` / `writeErr()` (`server/respond.go`).
+    `fail()` and answer with `writeJSON()`, `reply()` (the value, or the error) or `writeErr()`
+    (`server/respond.go`). `page()` reads `?offset` and `?limit`; `videoOr404()` finds the video.
   - The server gets its stores through `server.Deps`. Permission checks take the `*auth.User` and
     live next to the data (`Playlist.EditableBy`, `Person.EditableBy`).
-  - Rate-limited endpoints start with `throttled()`.
+  - Rate-limited endpoints start with `s.throttle()`.
+  - IDs for new records come from `randid.New`; a name compared whatever its case, with
+    `library.ContainsFold`.
 - **Frontend:**
-  - `ui/` holds the generic components, styled only with `tokens.css` variables. Settings-style
+  - `ui/` holds the generic components, styled only with `tokens.css` variables (colours too: add a
+    token, don't write a hex). They know nothing of sessions, stores or routes. Settings-style
     lists are `<ul class="rows">` of `ListRow`s.
   - `parts/` holds feature pieces built from `ui/`; `pages/` only compose the two.
   - Shared logic lives in `lib/`: `router` (`watchUrl`, `editUrl`, `playlistUrl`, `filterUrl`, `setTitle`),
-    `api` (including `pollVideo`), `store` (`libraryChanged`), `format` (dates, `timeParts`,
-    `chapters`), `storage` (per-device settings), `people` (`personOf`, `withAge`), `uploads`, `player`,
+    `api` (every endpoint, including `pollVideo`; pages don't build URLs by hand), `store`
+    (`libraryChanged`), `format` (dates, `plural`, `timeParts`, `chapters`), `storage` (per-device settings), `people` (`personOf`, `withAge`), `uploads`, `player`,
     `playlists`, `offline`. `parts/VideoGrid` is the one video grid (home, person pages).
+  - A page that fetches by an id is remounted when the id changes (`App.svelte`), so a late answer
+    for the last one can't show on the new one. Effects that fetch ignore answers that arrive late.
   - New pages use `<Page>` for their frame and title. New components get a section on `/styleguide`.
 - **Tests:** security-relevant behaviour (access rules, tokens, PINs) gets a test in
   `server/api_test.go`; file handling and conversions go in `library/library_test.go`.
@@ -372,8 +384,9 @@ MITUBE_FACES_MODEL=buffalo_l                                # the default, as in
 
 - Scanning runs by itself in the background, one video at a time: a frame every 2 seconds, about 7
   seconds per minute of video on a 16-core PC, so 100 hours take a night. New videos are picked up
-  every 15 minutes; a video that fails (a damaged file) waits until you press *Look now*. Each video
-  gets `faces.json` (where each person appears, and a face signature) and `faces.jpg` next to it.
+  every 15 minutes. A damaged file waits until you press *Look now*, but one that failed only because
+  the service was down is tried again in the next round. Each video gets `faces.json` (where each
+  person appears, and a face signature) and `faces.jpg` next to it.
   Changing `MITUBE_FACES_MODEL` scans everything again: signatures from different models can't be
   compared.
 - **Faces** (sidebar, admins) shows the same face across videos as one group. Name a group once:
