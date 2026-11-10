@@ -34,7 +34,10 @@
           <button class="me" type="button" onclick={toggle} aria-label="Account menu"><Avatar name={session.user?.name} accountId={session.user?.id} size={32} /></button>
         {/snippet}
         <div class="who"><Avatar name={session.user?.name} accountId={session.user?.id} size={40} /><div><b>{session.user?.name}</b><span>{isAdmin() ? 'Admin' : 'Family'}</span></div></div>
-        {#if isAdmin()}<MenuItem icon="group" href="/admin">Family &amp; sharing</MenuItem>{/if}
+        {#if isAdmin()}
+          <MenuItem icon="group" href="/admin">Family &amp; sharing</MenuItem>
+          <MenuItem icon="palette" href="/styleguide">Design system</MenuItem>
+        {/if}
         <MenuItem icon="logout" onclick={logout}>Sign out</MenuItem>
       </Menu>
     </div>

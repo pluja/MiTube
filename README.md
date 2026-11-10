@@ -27,7 +27,7 @@ With Podman rootless, add `--userns=keep-id` so the container can write to the m
 ## The library format (the important part)
 
 The **folder is the source of truth**. MiTube keeps no database. It rebuilds its index from disk at
-startup (or when you click *Rescan library*). The app is usable right away while it scans; a large
+startup (or when you click *Rescan library* in the Inbox). The app is usable right away while it scans; a large
 library on a slow disk just shows placeholders for a moment.
 
 ```
@@ -112,7 +112,7 @@ Everything stays readable without MiTube: standard video files, JPEGs and JSON.
 ## Adding and editing videos
 
 Admins can upload from the browser with the camera icon in the top bar, or drop files straight into
-`library/` and press *Rescan library*.
+`library/` and press *Rescan library* in the Inbox.
 
 - **Uploads** go in 8 MB chunks with automatic retries, so a flaky connection or a reverse proxy's
   upload size limit doesn't break big files. You can fill in the details while a file uploads and
@@ -323,7 +323,7 @@ web/src/lib/                router, player, API client, small state modules
 web/public/                 PWA manifest, icons, service worker
 ```
 
-The design system is documented live at **/styleguide**.
+The design system is documented live at **/styleguide** (admins: account menu).
 
 ### Conventions
 

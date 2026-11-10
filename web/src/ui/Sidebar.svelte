@@ -3,24 +3,18 @@
   import Icon from './Icon.svelte';
   import Avatar from './Avatar.svelte';
   import Button from './Button.svelte';
+  import Chip from './Chip.svelte';
   import Logo from './Logo.svelte';
-  import { route, filterUrl, playlistUrl, personUrl } from '../lib/router.svelte.js';
+  import { route, playlistUrl, personUrl } from '../lib/router.svelte.js';
   import { offlineSupported } from '../lib/offline.svelte.js';
-  import { store, rescan } from '../lib/store.svelte.js';
-  import { showToast } from '../lib/toast.svelte.js';
+  import { store } from '../lib/store.svelte.js';
   import { isAdmin } from '../lib/session.svelte.js';
 
   let { variant = 'full', onclose } = $props();
-  let scanning = $state(false);
 
   const current = $derived(route.path + route.search);
-
-  async function doRescan() {
-    scanning = true;
-    await rescan();
-    scanning = false;
-    showToast('Library rescanned');
-  }
+  const decades = $derived([...new Set(store.facets.years.map((y) => y.value.slice(0, 3)))]
+    .map((d) => ({ label: `${d}0s`, href: `/results?from=${d}0-01-01&to=${d}9-12-31` })));
 </script>
 
 {#snippet item(href, label, icon, avatar = false, count = 0)}
@@ -43,8 +37,12 @@
   {@render item('/', 'Home', 'home')}
   {@render item('/events', 'Events', 'calendar')}
   {#if variant === 'rail'}
-    {@render item('/styleguide', 'Design', 'palette')}
-  {:else}
+    {@render item('/people', 'People', 'group')}
+  {:else if offlineSupported}
+    {@render item('/offline', 'Saved offline', 'offline')}
+  {/if}
+  {#if isAdmin()}{@render item('/inbox', 'Inbox', 'inbox', false, variant === 'rail' ? 0 : store.inbox)}{/if}
+  {#if variant !== 'rail'}
     {#if store.people.length}
       <hr /><h4>People</h4>
       {#each store.people.slice(0, 5) as p (p.name)}
@@ -58,24 +56,13 @@
         {@render item(playlistUrl(p.id), p.title, p.visibility === 'private' ? 'lock' : 'playlist')}
       {/each}
     {/if}
-    {#if store.facets.years.length}
+    {#if decades.length}
       <hr /><h4>Years</h4>
-      {#each store.facets.years as y (y.value)}
-        {@render item(filterUrl('year', y.value), y.value, 'calendar')}
-      {/each}
+      <div class="decades">
+        {#each decades as d (d.label)}<Chip href={d.href} selected={current.startsWith(d.href)}>{d.label}</Chip>{/each}
+      </div>
     {/if}
     <hr />
-    {#if offlineSupported}{@render item('/offline', 'Saved offline', 'offline')}{/if}
-    {#if isAdmin()}
-      {@render item('/inbox', 'Inbox', 'inbox', false, store.inbox)}
-      {@render item('/admin', 'Family & sharing', 'group')}
-    {/if}
-    {@render item('/styleguide', 'Design system', 'palette')}
-    {#if isAdmin()}
-      <button class="item" type="button" onclick={doRescan} disabled={scanning}>
-        <Icon name="refresh" /><span>{scanning ? 'Scanning…' : 'Rescan library'}</span>
-      </button>
-    {/if}
     <p class="foot">Your memories, on your server.</p>
   {/if}
 </nav>
@@ -112,5 +99,6 @@
 
   hr { width: 100%; border: 0; border-top: 1px solid var(--border); margin: var(--sp-3) 0; }
   h4 { margin: 0 0 var(--sp-1); padding: 0 var(--sp-3); font-size: var(--fs-md); font-weight: var(--fw-bold); }
-  .foot { padding: var(--sp-4) var(--sp-3); color: var(--text-2); font-size: var(--fs-xs); }
+  .decades { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: var(--sp-1) var(--sp-3); }
+  .foot { padding: 0 var(--sp-3); color: var(--text-2); font-size: var(--fs-xs); }
 </style>

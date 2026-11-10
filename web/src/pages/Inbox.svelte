@@ -9,7 +9,7 @@
   import SourceDialog from '../parts/SourceDialog.svelte';
   import { api } from '../lib/api.js';
   import { isAdmin, session } from '../lib/session.svelte.js';
-  import { store, libraryChanged } from '../lib/store.svelte.js';
+  import { store, libraryChanged, rescan } from '../lib/store.svelte.js';
   import { showToast } from '../lib/toast.svelte.js';
   import { duration } from '../lib/format.js';
   import { every } from '../lib/jobs.js';
@@ -19,6 +19,19 @@
   let busy = $state(false);
   let preview = $state(null);
   let editing = $state(null); // a source
+  let scanning = $state(false);
+
+  async function doRescan() {
+    scanning = true;
+    try {
+      await rescan();
+      showToast('Library rescanned');
+    } catch (e) {
+      showToast(e.message);
+    } finally {
+      scanning = false;
+    }
+  }
 
   async function load(more = false) {
     try {
@@ -79,6 +92,9 @@
   <EmptyState icon="lock" title="Only admins can see the inbox" />
 {:else if data}
   <Page title="Inbox">
+    {#snippet actions()}
+      <Button icon="refresh" onclick={doRescan} disabled={scanning}>{scanning ? 'Scanning…' : 'Rescan library'}</Button>
+    {/snippet}
     {#if data.total || showHidden}
       <section>
         <header>
