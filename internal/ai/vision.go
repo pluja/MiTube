@@ -31,7 +31,7 @@ func (e Endpoint) Ask(ctx context.Context, instructions, question string, images
 			Message struct{ Content string }
 		}
 	}
-	if err := e.post(ctx, "/chat/completions", "application/json", bytes.NewReader(body), &r); err != nil {
+	if err := e.Post(ctx, "/chat/completions", "application/json", bytes.NewReader(body), &r); err != nil {
 		return "", err
 	}
 	if len(r.Choices) == 0 {

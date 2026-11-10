@@ -15,6 +15,12 @@ import (
 
 var ErrNotFound = usererr.NotFound("Video not found.")
 
+// MaxTitle is the longest title, in letters.
+const MaxTitle = 200
+
+// MaxListed is how many tags, or people, a video may have.
+const MaxListed = 30
+
 type Details struct {
 	Title        string   `json:"title"`
 	Description  string   `json:"description"`
@@ -35,8 +41,8 @@ func (d *Details) Clean() error {
 	d.Description = strings.TrimSpace(strings.ReplaceAll(d.Description, "\r\n", "\n"))
 	d.Date = strings.TrimSpace(d.Date)
 	switch {
-	case utf8.RuneCountInString(d.Title) > 200:
-		return usererr.Error("Keep the title under 200 characters.")
+	case utf8.RuneCountInString(d.Title) > MaxTitle:
+		return usererr.Error(fmt.Sprintf("Keep the title under %d characters.", MaxTitle))
 	case utf8.RuneCountInString(d.Description) > 10000:
 		return usererr.Error("The description is too long.")
 	}
@@ -72,7 +78,7 @@ func cleanList(in []string, what string) ([]string, error) {
 		if what == "tag" {
 			s = strings.ToLower(strings.TrimPrefix(s, "#"))
 		}
-		if s == "" || slices.ContainsFunc(out, func(x string) bool { return strings.EqualFold(x, s) }) {
+		if s == "" || ContainsFold(out, s) {
 			continue
 		}
 		if utf8.RuneCountInString(s) > 40 {
@@ -80,8 +86,8 @@ func cleanList(in []string, what string) ([]string, error) {
 		}
 		out = append(out, s)
 	}
-	if len(out) > 30 {
-		return nil, usererr.Error(fmt.Sprintf("That's a lot of %ss. Keep it to 30.", what))
+	if len(out) > MaxListed {
+		return nil, usererr.Error(fmt.Sprintf("That's a lot of %ss. Keep it to %d.", what, MaxListed))
 	}
 	return out, nil
 }
@@ -205,11 +211,7 @@ func (l *Library) ThumbFromFrame(id string, at float64) (Video, error) {
 		return Video{}, ErrNotFound
 	}
 	at = max(0, min(at, v.Duration-0.1))
-	src, hdr := v.PlayFile(), false
-	if v.Web == "" { // the web copy is already tone-mapped; the original may be HDR
-		p, _ := probe(src)
-		hdr = isHDR(p.Transfer)
-	}
+	src, hdr := frameSource(v)
 	if err := frameAt(src, v.ThumbFile(), at, hdr); err != nil {
 		return Video{}, err
 	}

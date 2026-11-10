@@ -12,26 +12,30 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
+	"mitube/internal/ai"
 	"mitube/internal/jobs"
 	"mitube/internal/library"
+	"mitube/internal/usererr"
 )
 
 type Service struct {
 	lib  *library.Library
-	api  Endpoint
+	api  ai.Endpoint
 	jobs *jobs.Queue
 
-	mu  sync.Mutex
-	idx *index
+	mu      sync.Mutex
+	idx     *index
+	damaged map[string]bool // videos ffmpeg couldn't read: only tried again when asked
 }
 
-func New(lib *library.Library, api Endpoint) *Service {
-	s := &Service{lib: lib, api: api, idx: newIndex()}
+func New(lib *library.Library, api ai.Endpoint) *Service {
+	s := &Service{lib: lib, api: api, idx: newIndex(), damaged: map[string]bool{}}
 	s.jobs = jobs.New("faces", func(id string) (any, error) { return nil, s.find(id) })
 	if api.Enabled() {
 		go s.keepUp()
@@ -52,22 +56,21 @@ func (s *Service) keepUp() {
 }
 
 // RequestAll queues every video not scanned yet, if the service answers;
-// otherwise each would fail in turn. Videos that failed (a damaged file)
-// are only tried again on retry, or each round would read them again.
+// otherwise each would fail in turn. A video ffmpeg couldn't read (a
+// damaged file) is only tried again on retry, or each round would read it
+// again; one the service failed on is tried again each round.
 func (s *Service) RequestAll(ctx context.Context, retry bool) (int, error) {
 	if !s.Enabled() {
 		return 0, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	if err := s.api.ping(ctx); err != nil {
-		return 0, fmt.Errorf("%s doesn't answer: %w", s.Host(), err)
+	if err := s.api.Check(ctx, "/ping"); err != nil {
+		log.Printf("faces: %v", err)
+		return 0, usererr.Error(fmt.Sprintf("%s doesn't answer.", s.Host()))
 	}
 	n := 0
-	for _, id := range s.missing() {
-		if st := s.jobs.Status(id); st != nil && st.State == "failed" && !retry {
-			continue
-		}
+	for _, id := range s.missing(retry) {
 		if s.jobs.Add(id) {
 			n++
 		}
@@ -75,13 +78,16 @@ func (s *Service) RequestAll(ctx context.Context, retry bool) (int, error) {
 	return n, nil
 }
 
-func (s *Service) missing() []string {
+func (s *Service) missing(retry bool) []string {
 	s.sync()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if retry {
+		clear(s.damaged)
+	}
 	var ids []string
 	for _, v := range s.idx.videos {
-		if !v.scanned {
+		if !v.scanned && !s.damaged[v.v.ID] {
 			ids = append(ids, v.v.ID)
 		}
 	}
@@ -123,15 +129,24 @@ func (s *Service) find(id string) error {
 	if !ok {
 		return library.ErrNotFound
 	}
-	f, thumbs, err := s.api.scan(context.Background(), v)
+	f, thumbs, err := scan(context.Background(), s.api, v)
 	if err != nil {
+		if !errors.Is(err, errService) {
+			s.mu.Lock()
+			s.damaged[id] = true
+			s.mu.Unlock()
+		}
+		return err
+	}
+	if old, err := readFile(v.Dir()); err == nil {
+		f.Added = old.Added // names MiTube put in meta.json stay known, after a rescan
+	}
+	if err := save(v.Dir(), f, thumbs); err != nil {
 		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := save(v.Dir(), f, thumbs); err != nil {
-		return err
-	}
+	delete(s.damaged, id)
 	s.idx.put(v, f, true)
 	return nil
 }
@@ -181,19 +196,21 @@ func (s *Service) sync() {
 	}
 }
 
-// read ignores files from another version or model: their face signatures
-// can't be compared with new ones.
-func read(dir, model string) (File, error) {
+func readFile(dir string) (File, error) {
 	b, err := os.ReadFile(filepath.Join(dir, library.FacesFile))
 	if err != nil {
 		return File{}, err
 	}
 	var f File
-	if err := json.Unmarshal(b, &f); err != nil {
-		return File{}, err
-	}
-	if f.Version != version || f.Model != model {
+	return f, json.Unmarshal(b, &f)
+}
+
+// read ignores files from another version or model: their face signatures
+// can't be compared with new ones.
+func read(dir, model string) (File, error) {
+	f, err := readFile(dir)
+	if err == nil && (f.Version != version || f.Model != model) {
 		return File{}, errors.New("scanned by another MiTube or model")
 	}
-	return f, nil
+	return f, err
 }

@@ -20,7 +20,7 @@ func (s *Server) requestAllFaces(w http.ResponseWriter, r *http.Request, _ *auth
 	}
 	n, err := s.faces.RequestAll(r.Context(), true)
 	if err != nil {
-		writeErr(w, http.StatusBadGateway, err.Error())
+		fail(w, http.StatusBadGateway, err)
 		return
 	}
 	writeJSON(w, map[string]int{"queued": n})

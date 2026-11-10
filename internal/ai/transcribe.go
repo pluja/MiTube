@@ -63,7 +63,7 @@ func (e Endpoint) Transcribe(ctx context.Context, audio, lang string) (Transcrip
 			AvgLogprob   float64 `json:"avg_logprob"`
 		}
 	}
-	if err := e.post(ctx, "/audio/transcriptions", w.FormDataContentType(), &body, &r); err != nil {
+	if err := e.Post(ctx, "/audio/transcriptions", w.FormDataContentType(), &body, &r); err != nil {
 		return Transcript{}, err
 	}
 	if len(r.Segments) == 0 && strings.TrimSpace(r.Text) != "" {

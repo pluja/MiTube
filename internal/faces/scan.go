@@ -3,9 +3,11 @@ package faces
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"hash/fnv"
 	"image"
@@ -20,6 +22,7 @@ import (
 	"strings"
 	"sync"
 
+	"mitube/internal/ai"
 	"mitube/internal/atomicfile"
 	"mitube/internal/library"
 )
@@ -40,7 +43,7 @@ const (
 	columns = 16
 	// A crowd on a long tape: beyond these, newcomers are left out, so a
 	// scan's memory and time stay bounded.
-	maxTracks, maxFaces = 2000, 1000
+	maxTracks, maxFaces = 400, 1000
 )
 
 // File is faces.json, next to the video. Faces keep their order, so a
@@ -124,10 +127,18 @@ func (t *track) absorb(o *track) {
 }
 
 // scan finds the faces in a video and groups each person's sightings.
-func (e Endpoint) scan(ctx context.Context, v library.Video) (File, *image.RGBA, error) {
-	cmd := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-i", v.PlayFile(),
-		"-an", "-sn", "-dn", "-vf", fmt.Sprintf("fps=1/%d,scale='min(1280,iw)':-2", every),
-		"-f", "image2pipe", "-c:v", "ppm", "-")
+func scan(ctx context.Context, api ai.Endpoint, v library.Video) (f File, thumbs *image.RGBA, err error) {
+	for _, vf := range library.FrameFilters(v, fmt.Sprintf("fps=1/%d,scale='min(1280,iw)':-2", every)) {
+		if f, thumbs, err = scanWith(ctx, api, v.PlayFile(), vf); err == nil || errors.Is(err, errService) {
+			break
+		}
+	}
+	return f, thumbs, err
+}
+
+func scanWith(ctx context.Context, api ai.Endpoint, file, vf string) (File, *image.RGBA, error) {
+	cmd := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-i", file,
+		"-an", "-sn", "-dn", "-vf", vf, "-f", "image2pipe", "-c:v", "ppm", "-")
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return File{}, nil, err
@@ -161,7 +172,7 @@ func (e Endpoint) scan(ctx context.Context, v library.Video) (File, *image.RGBA,
 		last = h.Sum64()
 		var buf bytes.Buffer
 		jpeg.Encode(&buf, frame, &jpeg.Options{Quality: 90})
-		found, err := e.detect(ctx, buf.Bytes())
+		found, err := detect(ctx, api, buf.Bytes())
 		if err != nil {
 			failed = err
 			break
@@ -171,7 +182,7 @@ func (e Endpoint) scan(ctx context.Context, v library.Video) (File, *image.RGBA,
 				dims = len(d.vector)
 			}
 			if len(d.vector) != dims {
-				failed = fmt.Errorf("%s: face signatures of different lengths", e.Host())
+				failed = fmt.Errorf("%w: face signatures of different lengths from %s", errService, api.Host())
 				break
 			}
 			if b, ok := d.box.inside(frame.Bounds()); ok && b.side() >= minSide {
@@ -187,21 +198,23 @@ func (e Endpoint) scan(ctx context.Context, v library.Video) (File, *image.RGBA,
 	switch {
 	case failed != nil:
 		return File{}, nil, failed
-	case waited != nil && ctx.Err() == nil:
-		return File{}, nil, fmt.Errorf("ffmpeg: %v %s", waited, stderr.String())
+	case ctx.Err() != nil:
+		return File{}, nil, ctx.Err()
+	case waited != nil:
+		return File{}, nil, fmt.Errorf("ffmpeg: %v: %s", waited, library.LastLine(stderr.String()))
 	}
 
 	kept := slices.DeleteFunc(merge(tracks), func(t *track) bool { return t.seen < minSeen && t.side < bigSide })
 	if len(kept) > maxFaces {
 		clearest := slices.Clone(kept)
-		slices.SortFunc(clearest, func(a, b *track) int { return compareDesc(float64(a.seen)*a.best, float64(b.seen)*b.best) })
+		slices.SortFunc(clearest, func(a, b *track) int { return cmp.Compare(float64(b.seen)*b.best, float64(a.seen)*a.best) })
 		keep := map[*track]bool{}
 		for _, t := range clearest[:maxFaces] {
 			keep[t] = true
 		}
 		kept = slices.DeleteFunc(kept, func(t *track) bool { return !keep[t] })
 	}
-	f := File{Version: version, Model: e.Model, Faces: []Face{}}
+	f := File{Version: version, Model: api.Model, Faces: []Face{}}
 	thumbs := make([]*image.RGBA, 0, len(kept))
 	for _, t := range kept {
 		f.Faces = append(f.Faces, Face{At: t.at, From: t.from, To: t.to, Seen: t.seen, Side: t.side, Vector: t.vec})
@@ -329,12 +342,27 @@ func grid(thumbs []*image.RGBA) *image.RGBA {
 }
 
 // Decoding a whole faces.jpg for each face would be slow: the review shows
-// hundreds at once, from a few dozen videos.
+// hundreds at once, from a few dozen videos. A busy tape's picture is tens
+// of megabytes decoded, so the cache is limited by size, not by count.
+const cacheBytes = 96 << 20
+
 var decoded = struct {
 	sync.Mutex
-	order []string
+	order []string // oldest first
 	img   map[string]image.Image
+	size  int
 }{img: map[string]image.Image{}}
+
+func pixels(img image.Image) int { return 4 * img.Bounds().Dx() * img.Bounds().Dy() }
+
+// forgetDecoded: caller holds decoded's lock.
+func forgetDecoded(path string) {
+	if img, ok := decoded.img[path]; ok {
+		decoded.size -= pixels(img)
+		delete(decoded.img, path)
+		decoded.order = slices.DeleteFunc(decoded.order, func(p string) bool { return p == path })
+	}
+}
 
 // Thumb is one face's picture, cut from the video's faces.jpg.
 func Thumb(dir string, n int) ([]byte, error) {
@@ -353,11 +381,12 @@ func Thumb(dir string, n int) ([]byte, error) {
 			return nil, err
 		}
 		decoded.Lock()
-		if len(decoded.order) >= 64 {
-			delete(decoded.img, decoded.order[0])
-			decoded.order = decoded.order[1:]
+		forgetDecoded(path)
+		for decoded.size+pixels(img) > cacheBytes && len(decoded.order) > 0 {
+			forgetDecoded(decoded.order[0])
 		}
 		decoded.img[path] = img
+		decoded.size += pixels(img)
 		decoded.order = append(decoded.order, path)
 		decoded.Unlock()
 	}
@@ -375,7 +404,7 @@ func Thumb(dir string, n int) ([]byte, error) {
 func save(dir string, f File, thumbs *image.RGBA) error {
 	path := filepath.Join(dir, library.FacesImage)
 	decoded.Lock()
-	delete(decoded.img, path) // order keeps the name; it's dropped in turn
+	forgetDecoded(path)
 	decoded.Unlock()
 	if thumbs != nil {
 		var buf bytes.Buffer

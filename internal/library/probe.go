@@ -101,16 +101,33 @@ func grab(video string, at float64, vf string, hdr bool) ([]byte, error) {
 	return out, nil
 }
 
+// frameSource is the file to take pictures from, and whether they need
+// tone-mapping: the web copy is already SDR; the original may be HDR.
+func frameSource(v Video) (src string, hdr bool) {
+	src = v.PlayFile()
+	if v.Web == "" {
+		p, _ := probe(src)
+		hdr = isHDR(p.Transfer)
+	}
+	return src, hdr
+}
+
+// FrameFilters are the ffmpeg filters to try, in order, for pictures from
+// the video's PlayFile that look as they should: HDR is tone-mapped, unless
+// its metadata trips the tone mapper.
+func FrameFilters(v Video, vf string) []string {
+	if _, hdr := frameSource(v); hdr {
+		return []string{toneMap + vf, vf}
+	}
+	return []string{vf}
+}
+
 func (l *Library) Frames(id string, n int) ([][]byte, error) {
 	v, ok := l.Get(id)
 	if !ok {
 		return nil, ErrNotFound
 	}
-	src, hdr := v.PlayFile(), false
-	if v.Web == "" { // the web copy is already tone-mapped; the original may be HDR
-		p, _ := probe(src)
-		hdr = isHDR(p.Transfer)
-	}
+	src, hdr := frameSource(v)
 	var frames [][]byte
 	for i := range n {
 		at := v.Duration * (0.1 + 0.8*float64(i)/float64(max(1, n-1)))

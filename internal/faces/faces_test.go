@@ -2,12 +2,18 @@ package faces
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
+	"mitube/internal/ai"
 	"mitube/internal/atomicfile"
 	"mitube/internal/library"
 )
@@ -42,7 +48,7 @@ func newLibrary(t *testing.T, videos map[string][]vector, people map[string][]st
 	if err := lib.Scan(); err != nil {
 		t.Fatal(err)
 	}
-	return New(lib, Endpoint{Model: "test"}), lib
+	return New(lib, ai.Endpoint{Model: "test"}), lib
 }
 
 func TestNamingFindsThemElsewhere(t *testing.T) {
@@ -169,5 +175,95 @@ func TestVectorRoundTrip(t *testing.T) {
 	var back vector
 	if err := json.Unmarshal(b, &back); err != nil || !slices.Equal(v, back) {
 		t.Errorf("%s → %v (%v)", b, back, err)
+	}
+}
+
+func TestFailedDecisionChangesNothing(t *testing.T) {
+	var many []string
+	for i := range library.MaxListed {
+		many = append(many, fmt.Sprint("Person ", i))
+	}
+	s, lib := newLibrary(t, map[string][]vector{"2001-01-01_a": {face(0, 0)}, "2002-01-01_b": {face(0, 0.1)}},
+		map[string][]string{"2001-01-01_a": many})
+	if _, err := s.Name([]Ref{{"2001-01-01_a", 0}}, "Zoe"); err == nil {
+		t.Fatal("a 31st person was accepted")
+	}
+	b, _ := os.ReadFile(filepath.Join(s.idx.videos["2001-01-01_a"].v.Dir(), library.FacesFile))
+	var f File
+	json.Unmarshal(b, &f)
+	if f.Faces[0].Person != "" {
+		t.Error("faces.json says Zoe, but the video's people don't")
+	}
+	if v, _ := lib.Get("2001-01-01_a"); len(v.People) != library.MaxListed {
+		t.Errorf("people: %v", v.People)
+	}
+	if groups, _ := s.Review(); len(groups) != 1 || groups[0].Person != "" || groups[0].Videos != 2 {
+		t.Errorf("the face should still be open, with the one like it: %+v", groups)
+	}
+}
+
+// Unnaming one face frees the other faces of its video to be that person.
+func TestUnnamingFreesTheOthersInTheVideo(t *testing.T) {
+	s, _ := newLibrary(t, map[string][]vector{
+		"2001-01-01_a": {face(0, 0)},
+		"2002-01-01_b": {face(0, 0.1), face(0, 0.2)},
+	}, nil)
+	s.Name([]Ref{{"2001-01-01_a", 0}}, "Maya")
+	s.Name([]Ref{{"2002-01-01_b", 0}}, "Maya")
+	if _, err := s.Not([]Ref{{"2002-01-01_b", 0}}, "Maya"); err != nil {
+		t.Fatal(err)
+	}
+	groups, _ := s.Review()
+	if len(groups) == 0 || groups[0].Person != "Maya" || len(groups[0].Faces) != 1 || groups[0].Faces[0].Ref != (Ref{"2002-01-01_b", 1}) {
+		t.Errorf("the other face should now look like Maya: %+v", groups)
+	}
+}
+
+func TestRestoreCleansNames(t *testing.T) {
+	s, _ := newLibrary(t, map[string][]vector{"2001-01-01_a": {face(0, 0)}}, nil)
+	long := State{Ref: Ref{"2001-01-01_a", 0}, Person: strings.Repeat("x", 60)}
+	if err := s.Restore([]State{long}); err == nil {
+		t.Error("a 60-letter name was restored")
+	}
+	spaced := State{Ref: Ref{"2001-01-01_a", 0}, Person: "  Maya   Lou "}
+	if err := s.Restore([]State{spaced}); err != nil {
+		t.Fatal(err)
+	}
+	if v := s.idx.videos["2001-01-01_a"].entries[0].face.Person; v != "Maya Lou" {
+		t.Errorf("restored as %q", v)
+	}
+}
+
+// ffmpeg failing is a damaged file, not tried again until asked; the service
+// failing is not the video's fault.
+func TestOnlyDamagedVideosAreSkipped(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Error(w, "restarting", 503) }))
+	defer down.Close()
+	s, lib := newLibrary(t, map[string][]vector{"2001-01-01_ok": nil, "2002-01-01_bad": nil}, nil)
+	good, _ := lib.Get("2001-01-01_ok")
+	if out, err := exec.Command("ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x240:duration=3",
+		"-c:v", "libx264", "-pix_fmt", "yuv420p", good.VideoFile()).CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg: %v %s", err, out)
+	}
+	s.api = ai.Endpoint{URL: down.URL, Model: "test"}
+	s.sync()
+	for _, id := range []string{"2001-01-01_ok", "2002-01-01_bad"} {
+		os.Remove(filepath.Join(s.idx.videos[id].v.Dir(), library.FacesFile))
+		s.idx.videos[id].scanned = false
+		if err := s.find(id); err == nil {
+			t.Fatalf("%s: no error", id)
+		}
+	}
+	if len(s.damaged) != 1 || !s.damaged["2002-01-01_bad"] {
+		t.Errorf("damaged: %v", s.damaged)
+	}
+	if got := s.missing(false); !slices.Equal(got, []string{"2001-01-01_ok"}) {
+		t.Errorf("missing: %v", got)
+	}
+	if got := s.missing(true); len(got) != 2 {
+		t.Errorf("missing on retry: %v", got)
 	}
 }

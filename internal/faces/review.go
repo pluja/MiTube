@@ -110,7 +110,7 @@ func makeGroup(es []*entry, person, guess string) Group {
 		faces = append(faces, e.shown(score))
 	}
 	slices.SortFunc(faces, func(a, b Shown) int {
-		return cmp.Or(compareDesc(a.Score, b.Score), strings.Compare(a.Video, b.Video), cmp.Compare(a.N, b.N))
+		return cmp.Or(cmp.Compare(b.Score, a.Score), strings.Compare(a.Video, b.Video), cmp.Compare(a.N, b.N))
 	})
 	return Group{Key: fmt.Sprintf("%s/%d", best.video.v.ID, best.n), Person: person, Guess: guess,
 		Videos: len(videos), Faces: faces[:min(len(faces), perGroup)]}
@@ -208,24 +208,52 @@ func (s *Service) Ignore(refs []Ref) ([]State, error) {
 	return s.change(refs, func(f *Face, _ State) { f.Person, f.Ignored = "", true })
 }
 
+// Restore puts faces back as they were. The client sends the states, so
+// the names in them are cleaned like any others.
 func (s *Service) Restore(states []State) error {
+	tidy := make([]State, len(states))
+	for i, st := range states {
+		var err error
+		if st.Person != "" {
+			if st.Person, err = library.CleanName(st.Person); err != nil {
+				return err
+			}
+		}
+		st.Not = slices.Clone(st.Not)
+		for j, n := range st.Not {
+			if st.Not[j], err = library.CleanName(n); err != nil {
+				return err
+			}
+		}
+		tidy[i] = st
+	}
 	s.sync()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	refs := make([]Ref, len(states))
-	for i, st := range states {
+	refs := make([]Ref, len(tidy))
+	for i, st := range tidy {
 		refs[i] = st.Ref
 	}
 	_, err := s.change(refs, func(f *Face, st State) {
 		f.Person, f.Not, f.Ignored = st.Person, st.Not, st.Ignored
-	}, states...)
+	}, tidy...)
 	return err
 }
 
 var errGone = usererr.Error("Some of these faces are gone: the video was scanned again or removed. Reload the page.")
 
-// change decides about each face (with its State in to, if given), saves
-// faces.json, brings each video's people in line and updates the index.
+func (e *entry) state() State {
+	return State{Ref{e.video.v.ID, e.n}, e.face.Person, slices.Clone(e.face.Not), e.face.Ignored}
+}
+
+func (e *entry) set(st State) {
+	e.face.Person, e.face.Not, e.face.Ignored = st.Person, st.Not, st.Ignored
+}
+
+// change decides about each face (with its State in to, if given), brings
+// each video's people in line, saves faces.json and updates the index.
+// A video whose people can't be updated is left as it was; it's the other
+// videos' states that come back, for undo.
 func (s *Service) change(refs []Ref, decide func(*Face, State), to ...State) ([]State, error) {
 	byVideo := map[string][]int{}
 	target := map[Ref]State{}
@@ -237,6 +265,7 @@ func (s *Service) change(refs []Ref, decide func(*Face, State), to ...State) ([]
 	}
 	var before []State
 	var errs []error
+	var touched []*indexed
 	named := map[string][]*entry{}
 	var unnamed []string
 	for id, ns := range byVideo {
@@ -245,43 +274,53 @@ func (s *Service) change(refs []Ref, decide func(*Face, State), to ...State) ([]
 			errs = append(errs, errGone)
 			continue
 		}
-		had := iv.names()
 		var changed []*entry
+		var olds []State
 		for _, n := range ns {
 			if n < 0 || n >= len(iv.entries) {
 				errs = append(errs, errGone)
 				continue
 			}
-			e := iv.entries[n]
-			if slices.Contains(changed, e) {
-				continue
+			if e := iv.entries[n]; !slices.Contains(changed, e) {
+				changed = append(changed, e)
+				olds = append(olds, e.state())
 			}
-			before = append(before, State{Ref{id, n}, e.face.Person, slices.Clone(e.face.Not), e.face.Ignored})
-			if e.face.Person != "" {
-				unnamed = append(unnamed, e.face.Person)
-			}
-			s.idx.remove(e)
-			decide(e.face, target[Ref{id, n}])
-			changed = append(changed, e)
 		}
 		if len(changed) == 0 {
 			continue
 		}
+		had := iv.names()
 		for _, e := range changed {
-			switch {
-			case e.face.Person != "":
-				s.idx.known[fold(e.face.Person)] = append(s.idx.known[fold(e.face.Person)], e)
-				named[e.face.Person] = append(named[e.face.Person], e)
-			case !e.face.Ignored:
-				s.idx.open[e] = true
-				s.idx.place(e)
-			}
+			s.idx.remove(e)
+			decide(e.face, target[Ref{id, e.n}])
+		}
+		for _, e := range changed { // only once all are decided: cannotBe looks at the others
+			s.idx.insert(e)
 		}
 		if err := s.people(iv, had); err != nil {
+			for i, e := range changed {
+				s.idx.remove(e)
+				e.set(olds[i])
+			}
+			for _, e := range changed {
+				s.idx.insert(e)
+			}
+			s.idx.replaceOpen(iv)
 			errs = append(errs, err)
+			continue
 		}
 		if err := atomicfile.WriteJSON(filepath.Join(iv.v.Dir(), library.FacesFile), iv.file, 0o644); err != nil {
 			errs = append(errs, err)
+		}
+		before = append(before, olds...)
+		touched = append(touched, iv)
+		for i, e := range changed {
+			if olds[i].Person != "" {
+				unnamed = append(unnamed, olds[i].Person)
+			}
+			if e.face.Person != "" {
+				named[e.face.Person] = append(named[e.face.Person], e)
+			}
 		}
 	}
 	for _, name := range unnamed {
@@ -289,13 +328,9 @@ func (s *Service) change(refs []Ref, decide func(*Face, State), to ...State) ([]
 	}
 	for name, es := range named {
 		s.idx.offer(name, es)
-		for _, e := range es { // the others in its video can't be them too
-			for _, o := range e.video.entries {
-				if s.idx.open[o] && fold(o.like) == fold(name) {
-					s.idx.place(o)
-				}
-			}
-		}
+	}
+	for _, iv := range touched {
+		s.idx.replaceOpen(iv)
 	}
 	return before, errors.Join(errs...)
 }
@@ -317,8 +352,6 @@ func (s *Service) people(iv *indexed, had map[string]string) error {
 	now := iv.names()
 	var added []string
 	v, err := s.lib.UpdateMeta(iv.v.ID, func(m *library.Meta) error {
-		m.People = slices.Clone(m.People)
-		added = nil
 		for k, name := range had {
 			if _, still := now[k]; !still && hasName(iv.file.Added, name) {
 				m.People = slices.DeleteFunc(m.People, func(p string) bool { return fold(p) == k })
@@ -328,8 +361,8 @@ func (s *Service) people(iv *indexed, had map[string]string) error {
 			if _, before := had[k]; before || hasName(m.People, name) {
 				continue
 			}
-			if len(m.People) >= 30 {
-				return usererr.Error(fmt.Sprintf("%s already has 30 people.", m.Title))
+			if len(m.People) >= library.MaxListed {
+				return usererr.Error(fmt.Sprintf("%s already has %d people.", m.Title, library.MaxListed))
 			}
 			m.People = append(m.People, name)
 			added = append(added, name)
@@ -379,7 +412,7 @@ func (s *Service) VideoFaces(id string) (faces []VideoFace, scanned bool) {
 		return nil, false
 	}
 	es := slices.Clone(iv.entries)
-	slices.SortStableFunc(es, func(a, b *entry) int { return compareDesc(a.quality, b.quality) })
+	slices.SortStableFunc(es, func(a, b *entry) int { return cmp.Compare(b.quality, a.quality) })
 	for _, e := range es {
 		faces = append(faces, VideoFace{
 			Shown:  e.shown(e.score),

@@ -35,8 +35,8 @@ func (q Query) misses(v *Video) int {
 		}
 	}
 	fail(byYear, q.Year != "" && !strings.HasPrefix(v.Date, q.Year))
-	fail(byTag, q.Tag != "" && !containsFold(v.Tags, q.Tag))
-	fail(byPerson, q.Person != "" && !containsFold(v.People, q.Person))
+	fail(byTag, q.Tag != "" && !ContainsFold(v.Tags, q.Tag))
+	fail(byPerson, q.Person != "" && !ContainsFold(v.People, q.Person))
 	fail(byPlace, q.Place != "" && v.Place != q.Place)
 	fail(byCamera, q.Camera != "" && v.Camera != q.Camera)
 	fail(bySource, q.Source != "" && v.Source != q.Source)
@@ -119,12 +119,12 @@ func (l *Library) Related(v Video, n int) []Video {
 		}
 		d := day(o.Date).Sub(t).Abs()
 		for _, p := range o.People {
-			if containsFold(v.People, p) {
+			if ContainsFold(v.People, p) {
 				d /= 2
 			}
 		}
 		for _, tg := range o.Tags {
-			if containsFold(v.Tags, tg) {
+			if ContainsFold(v.Tags, tg) {
 				d /= 2
 			}
 		}
@@ -265,6 +265,7 @@ func hasAll(text string, phrases []string) bool {
 	return true
 }
 
-func containsFold(list []string, s string) bool {
+// ContainsFold: tags and names match whatever their case.
+func ContainsFold(list []string, s string) bool {
 	return slices.ContainsFunc(list, func(x string) bool { return strings.EqualFold(x, s) })
 }

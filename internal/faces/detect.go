@@ -4,39 +4,20 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"math"
 	"mime/multipart"
-	"net/http"
-	"net/url"
 	"slices"
-	"strings"
 	"time"
+
+	"mitube/internal/ai"
 )
-
-// Endpoint is Immich's machine-learning service: an Immich install's own
-// (immich-machine-learning, port 3003) or one run just for MiTube.
-type Endpoint struct {
-	URL   string
-	Model string // e.g. buffalo_l, Immich's default
-}
-
-func (e Endpoint) Enabled() bool { return e.URL != "" }
-
-func (e Endpoint) Host() string {
-	if u, err := url.Parse(e.URL); err == nil && u.Host != "" {
-		return u.Host
-	}
-	return e.URL
-}
 
 const (
 	minScore    = 0.7 // Immich's default: lower finds faces in wallpaper and knots in wood
 	maxPerFrame = 50  // a crowd: the faces beyond are too small to tell apart anyway
 )
-
-var client = &http.Client{Timeout: 2 * time.Minute} // the first call loads the model
 
 type detection struct {
 	box    box
@@ -48,26 +29,17 @@ type box struct{ X1, Y1, X2, Y2 float64 }
 
 func (b box) side() float64 { return min(b.X2-b.X1, b.Y2-b.Y1) }
 
-func (e Endpoint) ping(ctx context.Context) error {
-	req, err := http.NewRequestWithContext(ctx, "GET", strings.TrimSuffix(e.URL, "/")+"/ping", nil)
-	if err != nil {
-		return err
-	}
-	res, err := client.Do(req)
-	if err != nil {
-		return err
-	}
-	res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s answered %s", e.Host(), res.Status)
-	}
-	return nil
-}
+// errService marks a failure of the face service, not of the video: the
+// service may be restarting, so the video is worth trying again.
+var errService = errors.New("the face service failed")
 
-func (e Endpoint) detect(ctx context.Context, jpeg []byte) ([]detection, error) {
+// detect finds the faces in one frame, with Immich's machine-learning
+// service: an Immich install's own (immich-machine-learning, port 3003) or
+// one run just for MiTube.
+func detect(ctx context.Context, api ai.Endpoint, jpeg []byte) ([]detection, error) {
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
-	slot := func(opts any) map[string]any { return map[string]any{"modelName": e.Model, "options": opts} }
+	slot := func(opts any) map[string]any { return map[string]any{"modelName": api.Model, "options": opts} }
 	entries, _ := json.Marshal(map[string]any{"facial-recognition": map[string]any{
 		"detection":   slot(map[string]any{"minScore": minScore}),
 		"recognition": slot(map[string]any{}),
@@ -77,20 +49,6 @@ func (e Endpoint) detect(ctx context.Context, jpeg []byte) ([]detection, error) 
 	part.Write(jpeg)
 	w.Close()
 
-	req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimSuffix(e.URL, "/")+"/predict", &body)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", w.FormDataContentType())
-	res, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer res.Body.Close()
-	b, _ := io.ReadAll(io.LimitReader(res.Body, 16<<20))
-	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("%s answered %s: %.200s", e.Host(), res.Status, b)
-	}
 	var out struct {
 		Faces []struct {
 			Box       box     `json:"boundingBox"`
@@ -98,15 +56,17 @@ func (e Endpoint) detect(ctx context.Context, jpeg []byte) ([]detection, error) 
 			Embedding string  `json:"embedding"` // a JSON array inside a string
 		} `json:"facial-recognition"`
 	}
-	if err := json.Unmarshal(b, &out); err != nil {
-		return nil, fmt.Errorf("%s: %w", e.Host(), err)
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute) // the first call loads the model
+	defer cancel()
+	if err := api.Post(ctx, "/predict", w.FormDataContentType(), &body, &out); err != nil {
+		return nil, fmt.Errorf("%w: %w", errService, err)
 	}
 	found := make([]detection, 0, len(out.Faces))
 	for _, f := range out.Faces[:min(len(out.Faces), maxPerFrame)] {
 		var v []float32
 		if err := json.Unmarshal([]byte(f.Embedding), &v); err != nil || len(v) < 64 || len(v) > 4096 ||
 			slices.ContainsFunc(v, func(x float32) bool { return math.IsNaN(float64(x)) || math.IsInf(float64(x), 0) }) {
-			return nil, fmt.Errorf("%s: unreadable face signature", e.Host())
+			return nil, fmt.Errorf("%w: unreadable face signature from %s", errService, api.Host())
 		}
 		found = append(found, detection{box: f.Box, score: f.Score, vector: normalized(v)})
 	}

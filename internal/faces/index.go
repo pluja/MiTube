@@ -1,6 +1,7 @@
 package faces
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -57,9 +58,7 @@ func newIndex() *index {
 
 func fold(name string) string { return strings.ToLower(strings.TrimSpace(name)) }
 
-func hasName(names []string, name string) bool {
-	return slices.ContainsFunc(names, func(n string) bool { return fold(n) == fold(name) })
-}
+func hasName(names []string, name string) bool { return library.ContainsFold(names, name) }
 
 // namedIn: a face in the video other than except is confirmed as name.
 func namedIn(iv *indexed, name string, except *entry) bool {
@@ -95,15 +94,23 @@ func (x *index) drop(id string) {
 	}
 }
 
-func (x *index) add(e *entry) {
+// insert puts a face where its decisions say: among a person's, hidden, or
+// open for suggestions and groups.
+func (x *index) insert(e *entry) {
 	switch {
 	case e.face.Person != "":
 		x.known[fold(e.face.Person)] = append(x.known[fold(e.face.Person)], e)
-		x.offer(e.face.Person, []*entry{e})
 	case e.face.Ignored:
 	default:
 		x.open[e] = true
 		x.place(e)
+	}
+}
+
+func (x *index) add(e *entry) {
+	x.insert(e)
+	if e.face.Person != "" {
+		x.offer(e.face.Person, []*entry{e})
 	}
 }
 
@@ -161,7 +168,7 @@ func (x *index) place(e *entry) {
 }
 
 func (g *group) keepBest() {
-	slices.SortFunc(g.best, func(a, b *entry) int { return compareDesc(a.quality, b.quality) })
+	slices.SortFunc(g.best, func(a, b *entry) int { return cmp.Compare(b.quality, a.quality) })
 	g.best = g.best[:min(len(g.best), groupBy)]
 }
 
@@ -183,6 +190,17 @@ func (x *index) leave(e *entry) {
 			g.best = append(g.best, m)
 		}
 		g.keepBest()
+	}
+}
+
+// replaceOpen sorts a video's open faces again: who each can be depends on
+// who is named in the video, and that just changed.
+func (x *index) replaceOpen(iv *indexed) {
+	for _, e := range iv.entries {
+		if x.open[e] {
+			x.leave(e)
+			x.place(e)
+		}
 	}
 }
 
@@ -215,14 +233,4 @@ func (x *index) forget(name string) {
 // cannotBe: someone said it isn't them, or they're another face in the video.
 func (e *entry) cannotBe(name string) bool {
 	return hasName(e.face.Not, name) || namedIn(e.video, name, e)
-}
-
-func compareDesc(a, b float64) int {
-	switch {
-	case a > b:
-		return -1
-	case a < b:
-		return 1
-	}
-	return 0
 }

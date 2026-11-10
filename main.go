@@ -34,6 +34,7 @@
 package main
 
 import (
+	"cmp"
 	"flag"
 	"fmt"
 	"log"
@@ -115,7 +116,7 @@ func serve() {
 	if vision.Enabled() && vision.Model == "" {
 		log.Fatal("MITUBE_LLM_MODEL is needed with MITUBE_LLM_ENDPOINT (a model that understands images)")
 	}
-	faceAPI := faces.Endpoint{URL: os.Getenv("MITUBE_FACES_ENDPOINT"), Model: env("MITUBE_FACES_MODEL", "buffalo_l")}
+	faceAPI := ai.Endpoint{URL: os.Getenv("MITUBE_FACES_ENDPOINT"), Model: env("MITUBE_FACES_MODEL", "buffalo_l")}
 	deps := server.Deps{Library: lib, Auth: st, Progress: prog, Playlists: pls, People: ppl,
 		Subtitles: subtitles.New(lib, speech, languages), Suggest: suggest.New(lib, vision, lib.Language()),
 		Faces: faces.New(lib, faceAPI), Web: web.Dist()}
@@ -155,9 +156,6 @@ func must[T any](v T, err error) T {
 	return v
 }
 
-func env(key, def string) string {
-	if v, ok := os.LookupEnv(key); ok {
-		return v
-	}
-	return def
-}
+// env is the setting, or def if it's unset or empty: a compose file's
+// ${VAR} leaves an empty value behind.
+func env(key, def string) string { return cmp.Or(os.Getenv(key), def) }

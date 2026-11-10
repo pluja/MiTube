@@ -144,11 +144,17 @@ func (l *Library) ffmpeg(v Video, p probeResult, args []string) error {
 		}
 	}
 	if err := cmd.Wait(); err != nil {
-		msg := strings.TrimSpace(stderr.String())
-		if i := strings.LastIndex(msg, "\n"); i >= 0 {
-			msg = msg[i+1:]
-		}
-		return fmt.Errorf("ffmpeg: %s", msg)
+		return fmt.Errorf("ffmpeg: %s", LastLine(stderr.String()))
 	}
 	return nil
+}
+
+// LastLine is what a failed program said last, which is the reason; the
+// lines before are usually noise.
+func LastLine(stderr string) string {
+	msg := strings.TrimSpace(stderr)
+	if i := strings.LastIndex(msg, "\n"); i >= 0 {
+		msg = msg[i+1:]
+	}
+	return msg
 }
