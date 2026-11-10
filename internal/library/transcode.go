@@ -44,8 +44,13 @@ func plan(m Meta) string {
 	return ""
 }
 
+// maybeTranscode queues a web copy if the video needs one. Only for shown
+// videos: one waiting in the Inbox may never be published.
 func (l *Library) maybeTranscode(id string, m Meta) {
 	if !l.opt.Transcode || m.Web != "" || plan(m) == "" {
+		return
+	}
+	if _, shown := l.Get(id); !shown {
 		return
 	}
 	l.tqMu.Lock()

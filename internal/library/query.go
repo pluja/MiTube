@@ -8,8 +8,8 @@ import (
 )
 
 type Query struct {
-	Q, Tag, Person, Year string
-	Offset, Limit        int
+	Q, Tag, Person, Year, Source string
+	Offset, Limit                int
 }
 
 func (l *Library) List(q Query) (items []Video, total int) {
@@ -20,7 +20,8 @@ func (l *Library) List(q Query) (items []Video, total int) {
 	for _, v := range l.videos {
 		if q.Year != "" && !strings.HasPrefix(v.Date, q.Year) ||
 			q.Tag != "" && !containsFold(v.Tags, q.Tag) ||
-			q.Person != "" && !containsFold(v.People, q.Person) {
+			q.Person != "" && !containsFold(v.People, q.Person) ||
+			q.Source != "" && v.Source != q.Source {
 			continue
 		}
 		if len(terms) == 0 {
@@ -97,11 +98,12 @@ type Facets struct {
 	Years   []Facet `json:"years"`
 	Tags    []Facet `json:"tags"`
 	People  []Facet `json:"people"`
+	Sources []Facet `json:"sources"`
 	Loading bool    `json:"loading,omitempty"` // the first scan is still running
 }
 
 func (l *Library) Facets() Facets {
-	years, tags, people := map[string]int{}, map[string]int{}, map[string]int{}
+	years, tags, people, sources := map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
 	l.mu.RLock()
 	for _, v := range l.videos {
 		if len(v.Date) >= 4 {
@@ -112,6 +114,9 @@ func (l *Library) Facets() Facets {
 		}
 		for _, p := range v.People {
 			people[p]++
+		}
+		if v.Source != "" {
+			sources[v.Source]++
 		}
 	}
 	l.mu.RUnlock()
@@ -130,7 +135,7 @@ func (l *Library) Facets() Facets {
 	}
 	ys := byCount(years)
 	slices.SortFunc(ys, func(a, b Facet) int { return strings.Compare(b.Value, a.Value) })
-	return Facets{Years: ys, Tags: byCount(tags), People: byCount(people), Loading: l.Loading()}
+	return Facets{Years: ys, Tags: byCount(tags), People: byCount(people), Sources: byCount(sources), Loading: l.Loading()}
 }
 
 // OnThisDay returns videos filmed on the same day of the year as today (a

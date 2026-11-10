@@ -12,9 +12,9 @@
   const filters = $derived.by(() => {
     route.search;
     const q = query();
-    return { year: q.get('year'), tag: q.get('tag') };
+    return { year: q.get('year'), tag: q.get('tag'), source: q.get('source') };
   });
-  const none = $derived(!filters.year && !filters.tag);
+  const none = $derived(!filters.year && !filters.tag && !filters.source);
 
   let resume = $state([]);
   let memories = $state({ items: [], exact: false });
@@ -25,8 +25,9 @@
   });
 
   const chips = $derived([
-    ...store.facets.years.map((y) => ({ key: 'year', value: y.value })),
-    ...store.facets.tags.slice(0, 16).map((t) => ({ key: 'tag', value: t.value })),
+    ...store.facets.years.map((y) => ({ key: 'year', value: y.value, label: y.value })),
+    ...(store.facets.sources ?? []).map((s) => ({ key: 'source', value: s.value, label: `From ${s.value}` })),
+    ...store.facets.tags.slice(0, 16).map((t) => ({ key: 'tag', value: t.value, label: `#${t.value}` })),
   ]);
 
   $effect(() => setTitle());
@@ -36,9 +37,7 @@
   <ChipBar>
     <Chip href="/" selected={none}>All</Chip>
     {#each chips as c (c.key + c.value)}
-      <Chip href={filterUrl(c.key, c.value)} selected={filters[c.key] === c.value}>
-        {c.key === 'tag' ? '#' : ''}{c.value}
-      </Chip>
+      <Chip href={filterUrl(c.key, c.value)} selected={filters[c.key] === c.value}>{c.label}</Chip>
     {/each}
   </ChipBar>
 

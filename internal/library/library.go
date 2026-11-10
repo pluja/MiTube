@@ -58,6 +58,10 @@ type Meta struct {
 	AudioCodec   string  `json:"audioCodec,omitempty"`
 	Web          string  `json:"web,omitempty"`   // browser-friendly copy, if one was made
 	Added        string  `json:"added,omitempty"` // RFC 3339, when it entered the library
+	// Videos from a source (see sources.go): its name, and the admin's
+	// decision: "" (none yet), published, hidden or imported.
+	Source   string `json:"source,omitempty"`
+	Decision string `json:"decision,omitempty"`
 }
 
 type Video struct {
@@ -68,11 +72,18 @@ type Video struct {
 	Thumb string `json:"thumb,omitempty"` // URL, empty if no thumbnail yet
 	// Transcode reports progress while a web copy is being made.
 	Transcode *TranscodeStatus `json:"transcode,omitempty"`
-	dir       string
+	dir       string           // the video's folder; for source videos, its folder in data/sources
+	file      string           // source videos: the video file, outside the library
 }
 
-func (v *Video) Dir() string       { return v.dir }
-func (v *Video) VideoFile() string { return filepath.Join(v.dir, v.Video) }
+func (v *Video) Dir() string { return v.dir }
+
+func (v *Video) VideoFile() string {
+	if v.file != "" {
+		return v.file
+	}
+	return filepath.Join(v.dir, v.Video)
+}
 func (v *Video) ThumbFile() string { return filepath.Join(v.dir, ThumbFile) }
 
 // PlayFile is what browsers should stream: the web copy if there is one,
@@ -87,6 +98,9 @@ func (v *Video) PlayFile() string {
 type Options struct {
 	// Transcode makes web copies of videos that browsers can't play.
 	Transcode bool
+	// Sources is the folder whose subfolders are read-only sources, and
+	// Data where MiTube keeps its files for their videos. Both optional.
+	Sources, Data string
 }
 
 type Library struct {
@@ -94,12 +108,15 @@ type Library struct {
 	opt  Options
 
 	// The index: rebuilt from disk by Scan.
-	mu      sync.RWMutex
-	videos  []*Video // sorted newest first
-	byID    map[string]*Video
-	loose   []Loose
-	scanMu  sync.Mutex  // one scan at a time
-	scanned atomic.Bool // the first scan has finished
+	mu       sync.RWMutex
+	videos   []*Video // sorted newest first
+	byID     map[string]*Video
+	loose    []Loose
+	held     map[string]*Video // source videos not shown: waiting, filtered out or hidden
+	sources  []Source
+	settings map[string]SourceSettings // per source
+	scanMu   sync.Mutex                // one scan at a time
+	scanned  atomic.Bool               // the first scan has finished
 
 	// Background work: probing and thumbnails, then web copies.
 	work    chan *Video
@@ -119,7 +136,7 @@ func Open(root string, opt Options) (*Library, error) {
 	if err := os.MkdirAll(abs, 0o755); err != nil {
 		return nil, err
 	}
-	l := &Library{Root: abs, opt: opt, byID: map[string]*Video{}, work: make(chan *Video, 4096),
+	l := &Library{Root: abs, opt: opt, byID: map[string]*Video{}, held: map[string]*Video{}, work: make(chan *Video, 4096),
 		tq: make(chan string, 4096), tstatus: map[string]*TranscodeStatus{}}
 	go l.worker()
 	go l.transcoder()
@@ -139,24 +156,36 @@ func (l *Library) Scan() error {
 	if err := l.walk(l.Root, &found); err != nil {
 		return err
 	}
+	settings := l.sourceSettings()
+	found.sources = l.walkSources(settings, &found)
 	sortVideos(found.videos)
 	byID := make(map[string]*Video, len(found.videos))
-	unique := found.videos[:0]
+	held := map[string]*Video{}
+	var shown []*Video
 	for _, v := range found.videos {
-		if prev, dup := byID[v.ID]; dup {
-			log.Printf("library: skipping %s: folder name already used by %s", v.Path, prev.Path)
+		prev := byID[v.ID]
+		if prev == nil {
+			prev = held[v.ID]
+		}
+		if prev != nil {
+			log.Printf("library: skipping %s: its name is already used by %s", v.Path, prev.Path)
 			continue
 		}
-		byID[v.ID] = v
-		unique = append(unique, v)
+		if placeOf(v, settings) == inLibrary {
+			byID[v.ID] = v
+			shown = append(shown, v)
+		} else {
+			held[v.ID] = v
+		}
 	}
 	l.mu.Lock()
-	l.videos, l.byID, l.loose = unique, byID, found.loose
+	l.videos, l.byID, l.held, l.loose, l.sources, l.settings = shown, byID, held, found.loose, found.sources, settings
 	l.mu.Unlock()
-	for _, v := range unique {
+	for _, v := range found.videos {
 		l.enqueue(v)
 	}
-	log.Printf("library: indexed %d videos in %s", len(unique), time.Since(start).Round(time.Millisecond))
+	log.Printf("library: indexed %d videos (%d more from sources not shown) in %s",
+		len(shown), len(held), time.Since(start).Round(time.Millisecond))
 	return nil
 }
 
@@ -164,18 +193,40 @@ func (l *Library) Scan() error {
 func (l *Library) Loading() bool { return !l.scanned.Load() }
 
 type scanResult struct {
-	videos []*Video
-	loose  []Loose
+	videos  []*Video
+	loose   []Loose
+	sources []Source
 }
 
-// sortVideos orders newest first (by filming date), then by folder name.
-func sortVideos(vs []*Video) {
-	slices.SortStableFunc(vs, func(a, b *Video) int {
-		if c := strings.Compare(b.Date, a.Date); c != 0 {
-			return c
-		}
-		return strings.Compare(a.ID, b.ID)
-	})
+// newestFirst orders by filming date, newest first, then by folder name.
+func newestFirst(a, b *Video) int {
+	if c := strings.Compare(b.Date, a.Date); c != 0 {
+		return c
+	}
+	return strings.Compare(a.ID, b.ID)
+}
+
+func sortVideos(vs []*Video) { slices.SortStableFunc(vs, newestFirst) }
+
+// show adds v to the shown videos, in order. Caller holds l.mu.
+func (l *Library) show(v *Video) {
+	i, _ := slices.BinarySearchFunc(l.videos, v, newestFirst)
+	l.videos = slices.Insert(l.videos, i, v)
+	l.byID[v.ID] = v
+}
+
+// unshow removes v from the shown videos. Caller holds l.mu.
+func (l *Library) unshow(v *Video) {
+	l.videos = slices.DeleteFunc(l.videos, func(x *Video) bool { return x == v })
+	delete(l.byID, v.ID)
+}
+
+// lookup finds a video whether it's shown or held. Caller holds l.mu.
+func (l *Library) lookup(id string) *Video {
+	if v, ok := l.byID[id]; ok {
+		return v
+	}
+	return l.held[id]
 }
 
 func (l *Library) walk(dir string, out *scanResult) error {
@@ -303,6 +354,9 @@ func writeMeta(dir string, m *Meta) error {
 // offers an unplayable original in the meantime.
 func (l *Library) enqueue(v *Video) {
 	l.maybeTranscode(v.ID, v.Meta)
+	if v.Decision == Hidden || v.Decision == Imported {
+		return
+	}
 	if v.Duration == 0 || v.VideoCodec == "" || v.Thumb == "" {
 		l.pending.Add(1)
 		l.work <- v
@@ -322,6 +376,10 @@ func (l *Library) worker() {
 			log.Printf("library: probe %s: %v", v.Path, err)
 		} else if m.Duration == 0 || m.VideoCodec == "" {
 			updated, err := l.UpdateMeta(v.ID, func(mm *Meta) error {
+				// A source file named without a date: the camera knows better than the file's age.
+				if v.file != "" && mm.Duration == 0 && !datePrefix.MatchString(filepath.Base(v.file)) && p.Created.Year() > 1990 {
+					mm.Date = p.Created.Local().Format(time.DateOnly)
+				}
 				mm.Duration, mm.Width, mm.Height = p.Duration, p.Width, p.Height
 				mm.VideoCodec, mm.AudioCodec = p.VideoCodec, p.AudioCodec
 				return nil

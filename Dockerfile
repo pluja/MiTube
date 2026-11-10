@@ -19,7 +19,8 @@ FROM alpine:3.22
 RUN apk add --no-cache ffmpeg tzdata && adduser -D -u 1000 mitube
 COPY --from=app /mitube /usr/local/bin/mitube
 RUN mkdir /data && chown mitube /data
-ENV MITUBE_LIBRARY=/library MITUBE_DATA=/data MITUBE_ADDR=:8080
+# Optional sources: mount folders read-only under /sources (see README).
+ENV MITUBE_LIBRARY=/library MITUBE_DATA=/data MITUBE_SOURCES=/sources MITUBE_ADDR=:8080
 VOLUME /library /data
 USER mitube
 EXPOSE 8080

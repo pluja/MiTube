@@ -1,5 +1,6 @@
 LIBRARY ?= dev-library
 DATA    ?= data
+SOURCES ?= sources
 BULK    ?= 0
 
 .PHONY: build web run test dev sample seed dev-seed image clean
@@ -12,7 +13,7 @@ web:
 	touch web/dist/.gitkeep
 
 run: build          ## Build and serve $(LIBRARY) on :8080
-	bin/mitube -library $(LIBRARY) -data $(DATA)
+	bin/mitube -library $(LIBRARY) -data $(DATA) -sources $(SOURCES)
 
 test:               ## Go tests (incl. guest-link security tests)
 	go test ./...
@@ -21,7 +22,7 @@ test:               ## Go tests (incl. guest-link security tests)
 # backend changes (the UI reloads by itself).
 dev:                ## Go API on :8080 + Vite hot reload on :5173
 	@test -f web/dist/index.html || $(MAKE) web
-	@trap 'kill 0' INT TERM EXIT; go run . -library $(LIBRARY) -data $(DATA) & (cd web && npm run dev)
+	@trap 'kill 0' INT TERM EXIT; go run . -library $(LIBRARY) -data $(DATA) -sources $(SOURCES) & (cd web && npm run dev)
 
 sample:             ## Generate a fake library of test clips
 	scripts/make-sample-library.sh $(LIBRARY)
@@ -30,7 +31,7 @@ seed:               ## Fresh demo in seed/ (accounts, playlists, comments…); B
 	go run ./scripts/seed -bulk $(BULK)
 
 dev-seed:           ## make dev on the seeded demo
-	$(MAKE) dev LIBRARY=seed/library DATA=seed/data
+	$(MAKE) dev LIBRARY=seed/library DATA=seed/data SOURCES=seed/sources
 
 image:              ## Build the container image
 	docker build -t mitube .

@@ -6,7 +6,7 @@ export const store = $state({ facets: { years: [], tags: [], people: [] }, playl
 
 export async function loadLibraryInfo() {
   const [facets, playlists, people, inbox] = await Promise.allSettled(
-    [api.facets(), api.playlists(), api.people(), isAdmin() ? api.inbox() : null]);
+    [api.facets(), api.playlists(), api.people(), isAdmin() ? api.inbox({ limit: 0 }) : null]);
   if (facets.status === 'fulfilled') {
     const wasLoading = store.facets.loading;
     store.facets = facets.value;
@@ -16,7 +16,7 @@ export async function loadLibraryInfo() {
   }
   if (playlists.status === 'fulfilled') store.playlists = playlists.value;
   if (people.status === 'fulfilled') store.people = people.value;
-  if (inbox.value) store.inbox = inbox.value.loose.length;
+  if (inbox.value) store.inbox = inbox.value.total + inbox.value.loose.length;
 }
 
 /** Call after anything that changes the library; open pages re-fetch. */

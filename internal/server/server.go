@@ -129,14 +129,21 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("POST /api/admin/videos/{id}/thumbnail", s.admin(s.thumbFromFrame))
 	m.HandleFunc("PUT /api/admin/videos/{id}/thumbnail", s.admin(s.thumbFromImage))
 	m.HandleFunc("POST /api/admin/videos/{id}/web-copy", s.admin(s.retryWebCopy))
+	m.HandleFunc("POST /api/admin/videos/{id}/import", s.admin(s.importVideo))
+
+	// Inbox and sources (admin)
 	m.HandleFunc("GET /api/admin/inbox", s.admin(s.inbox))
 	m.HandleFunc("POST /api/admin/inbox/split", s.admin(s.splitFolder))
+	m.HandleFunc("POST /api/admin/inbox/decide", s.admin(s.decide))
+	m.HandleFunc("PUT /api/admin/sources/{name}", s.admin(s.setSource))
 
 	// Media: family, or a guest whose link covers this video (or its playlist)
 	m.HandleFunc("GET /media/{id}/video", s.videoFile)
 	m.HandleFunc("GET /media/{id}/original", s.originalFile)
 	m.HandleFunc("GET /media/{id}/thumb", s.thumbFile)
 	m.HandleFunc("GET /media/person/{name}/photo", s.personPhoto)
+	m.HandleFunc("GET /media/inbox/{id}/video", s.inboxMedia) // admins only
+	m.HandleFunc("GET /media/inbox/{id}/thumb", s.inboxMedia)
 
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { writeErr(w, http.StatusNotFound, "Not found.") })
 	m.HandleFunc("/", s.app)

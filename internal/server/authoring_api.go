@@ -124,22 +124,3 @@ func (s *Server) retryWebCopy(w http.ResponseWriter, r *http.Request, _ *auth.Us
 	s.lib.RetryTranscode(r.PathValue("id"))
 	w.WriteHeader(http.StatusNoContent)
 }
-
-// inbox lists what needs an admin's attention: folders holding several
-// videos, waiting to be split.
-func (s *Server) inbox(w http.ResponseWriter, r *http.Request, _ *auth.User) {
-	writeJSON(w, map[string]any{"loose": nonNil(s.lib.Loose())})
-}
-
-func (s *Server) splitFolder(w http.ResponseWriter, r *http.Request, _ *auth.User) {
-	var body struct{ Path string }
-	if !readJSON(w, r, &body) {
-		return
-	}
-	n, err := s.lib.Split(body.Path)
-	if err != nil {
-		fail(w, http.StatusBadRequest, err)
-		return
-	}
-	writeJSON(w, map[string]int{"videos": n})
-}

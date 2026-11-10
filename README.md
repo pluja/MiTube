@@ -85,10 +85,13 @@ sense without MiTube.
 data/
   auth.json            accounts, sessions, invites, guest links (mode 0600, secrets hashed)
   progress/<user>.json "continue watching" positions
+  sources.json         settings for each source (see below)
+  sources/<video>/     MiTube's files for a source video: meta.json, thumb.jpg, comments.json, web.mp4
 ```
 
-**Backup** means copying the library folder (and `data/` if you want to keep accounts): `rsync -a library/ /mnt/backup/library/`, restic, Borg,
-or a USB drive. Everything stays readable without MiTube: standard video files, JPEGs and JSON.
+**Backup** means copying the library folder (and `data/` if you want to keep accounts, or comments on
+videos from sources): `rsync -a library/ /mnt/backup/library/`, restic, Borg, or a USB drive.
+Everything stays readable without MiTube: standard video files, JPEGs and JSON.
 
 ## Adding and editing videos
 
@@ -104,6 +107,35 @@ Admins can upload from the browser with the camera icon in the top bar, or drop 
   comments and guest links keep working. You can pick the thumbnail from any frame, or upload a
   picture.
 - **Remove** moves the folder to `library/.trash/`. Empty it yourself when you're sure.
+
+### Sources: videos that live elsewhere
+
+A **source** is a folder MiTube reads but never writes to: a NAS share, a USB disk, the folder your
+video editor exports to, a phone backup. Each subfolder of the sources folder is one source, named
+after it. In Docker, mount them under `/sources`, read-only:
+
+```sh
+docker run … -v /mnt/nas/videos:"/sources/Old NAS":ro -v /media/usb:/sources/USB:ro mitube
+```
+
+Outside Docker the sources folder is `./sources` (`-sources` / `MITUBE_SOURCES`); a symlink to a
+folder works too.
+
+- **Any layout works:** every video file in a source is one video, titled and dated from its file
+  name or the date the camera recorded. Folders starting with `.` are skipped.
+- **Nothing is written to the source.** MiTube keeps its own files for a source video (details,
+  thumbnail, comments, web copy) in `data/sources/<video>/`.
+- **New videos wait in the Inbox** (sidebar, admins only) until you *Publish* or *Hide* them, so the
+  feed stays curated. Click a thumbnail to preview. *Publish all* handles a big first batch.
+- **Settings** per source (the pencil next to it in the Inbox): show new videos right away instead of
+  waiting for review; skip videos shorter than 10 s, 30 s, 1 or 3 minutes; or use only some
+  subfolders (e.g. `Exports`).
+- **Import** copies a video into the library as a normal folder, with its details, comments and
+  playlist places, so it's archived with the rest even if the source goes away.
+- **Hide** (or *Remove* on the edit page) only hides it from MiTube; the Inbox can put it back.
+- An **unplugged disk** shows as *Not found*: its videos disappear until it's back, and nothing
+  about them is lost. Moving or renaming a file in a source makes it a new video, though.
+- Home has a *From …* chip per source.
 
 ### Videos that browsers can't play
 
@@ -174,7 +206,7 @@ Requirements: Go ≥ 1.24, Node ≥ 20, ffmpeg.
 
 ```sh
 make sample   # generate a fake library of test clips in ./dev-library
-make seed     # a full demo in ./seed: clips, accounts, profiles, playlists, comments, a guest link
+make seed     # a full demo in ./seed: clips, Inbox items, accounts, playlists, comments, a guest link
 make seed BULK=20000   # …plus 20,000 extra videos (hard links: plays, ~no extra disk)
 make dev-seed # make dev on the demo; every account's password is "mitube-demo"
 make dev      # Go API on :8080 + Vite hot reload on http://localhost:5173
@@ -235,7 +267,7 @@ accepts a guest session, but only for that guest's one video.
 |---|---|---|
 | GET | `/api/auth/me` · POST `/api/auth/login` · `/logout` · `/setup` · `/join` | accounts |
 | POST | `/api/guest/open` | open a guest link (with PIN) |
-| GET | `/api/videos?q=&tag=&year=&person=&offset=&limit=` | list / search |
+| GET | `/api/videos?q=&tag=&year=&person=&source=&offset=&limit=` | list / search |
 | GET | `/api/videos/{id}` | one video + likes/views + related |
 | GET/POST/PATCH/DELETE | `/api/videos/{id}/comments[/{cid}]` | comments |
 | PUT | `/api/videos/{id}/like` · POST `/api/videos/{id}/view` | likes, views |
@@ -252,6 +284,10 @@ accepts a guest session, but only for that guest's one video.
 | POST/GET/PUT/DELETE | `/api/admin/uploads[/{id}[/finish]]` | chunked, resumable uploads (admin) |
 | PATCH/DELETE | `/api/admin/videos/{id}` | edit details, move to trash (admin) |
 | POST/PUT | `/api/admin/videos/{id}/thumbnail` | thumbnail from a frame / from an image (admin) |
-| GET · POST | `/api/admin/inbox` · `/api/admin/inbox/split` | folders with several videos; split one (admin) |
+| GET | `/api/admin/inbox?hidden=&offset=&limit=` | sources, folders to split, source videos waiting (or hidden) (admin) |
+| POST | `/api/admin/inbox/split` · `/api/admin/inbox/decide` | split a folder; publish / hide / put back source videos (admin) |
+| PUT | `/api/admin/sources/{name}` | a source's settings: auto, minimum length, folders (admin) |
+| POST | `/api/admin/videos/{id}/import` | copy a source video into the library (admin) |
 | GET | `/media/{id}/video` · `/original` · `/thumb` | stream (web copy if any), original download, thumbnail |
 | GET | `/media/person/{name}/photo` | profile photo (family only) |
+| GET | `/media/inbox/{id}/video` · `/thumb` | preview a source video that isn't published (admins only) |

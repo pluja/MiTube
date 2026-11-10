@@ -7,7 +7,7 @@
   import DetailsForm from '../parts/DetailsForm.svelte';
   import { api, videoSrc, pollVideo } from '../lib/api.js';
   import { isAdmin } from '../lib/session.svelte.js';
-  import { navigate, watchUrl } from '../lib/router.svelte.js';
+  import { navigate, watchUrl, editUrl } from '../lib/router.svelte.js';
   import { libraryChanged } from '../lib/store.svelte.js';
   import { showToast } from '../lib/toast.svelte.js';
   import { player, closePlayer } from '../lib/player.svelte.js';
@@ -85,12 +85,26 @@
   }
 
   async function trash() {
-    if (!confirm(`Move "${video.title}" to the trash?\n\nThe folder is moved to library/.trash/. Nothing is deleted, and you can move it back by hand.`)) return;
+    const question = video.source
+      ? `Hide "${video.title}"?\n\nThe file stays in ${video.source}. You can put it back from the Inbox.`
+      : `Move "${video.title}" to the trash?\n\nThe folder is moved to library/.trash/. Nothing is deleted, and you can move it back by hand.`;
+    if (!confirm(question)) return;
     try {
       await api.trashVideo(id);
       libraryChanged();
-      showToast('Moved to trash');
+      showToast(video.source ? 'Hidden' : 'Moved to trash');
       navigate('/', { replace: true });
+    } catch (e) {
+      showToast(e.message);
+    }
+  }
+
+  async function importCopy() {
+    try {
+      const v = await api.importVideo(id);
+      libraryChanged();
+      showToast('Copied into the library');
+      navigate(editUrl(v.id), { replace: true });
     } catch (e) {
       showToast(e.message);
     }
@@ -140,7 +154,11 @@
         <div class="card card-body">
           <h2>File</h2>
           <dl>
-            <dt>Folder</dt><dd><code>{video.path}/</code></dd>
+            {#if video.source}
+              <dt>Source</dt><dd>{video.source} (read-only)</dd>
+            {:else}
+              <dt>Folder</dt><dd><code>{video.path}/</code></dd>
+            {/if}
             <dt>Original</dt><dd><code>{video.video}</code> · {bytes(video.size)}</dd>
             <dt>Format</dt><dd>{video.videoCodec ?? '?'}{video.audioCodec ? ` / ${video.audioCodec}` : ''}{video.width ? ` · ${video.width}×${video.height}` : ''} · {duration(video.duration)}</dd>
             <dt>Playback</dt><dd><Badge tone={webState.tone}>{webState.text}</Badge></dd>
@@ -153,10 +171,23 @@
           {#if video.web}<p class="hint">Browsers get <code>{video.web}</code>, a copy made so it plays everywhere. Downloads always give the original.</p>{/if}
         </div>
 
+        {#if video.source}
+          <div class="card card-body">
+            <h2>Keep a copy</h2>
+            <p class="hint">Copies the file into your library, with its details and comments, so it's archived with the
+              rest even if {video.source} goes away.</p>
+            <Button icon="library" onclick={importCopy}>Import into library</Button>
+          </div>
+        {/if}
         <div class="card card-body danger">
           <h2>Remove</h2>
-          <p class="hint">Moves the folder to <code>library/.trash/</code>. MiTube never deletes your files.</p>
-          <Button icon="delete" onclick={trash}>Move to trash</Button>
+          {#if video.source}
+            <p class="hint">Hides it from MiTube. The file stays in {video.source}; put it back from the Inbox.</p>
+            <Button icon="delete" onclick={trash}>Hide</Button>
+          {:else}
+            <p class="hint">Moves the folder to <code>library/.trash/</code>. MiTube never deletes your files.</p>
+            <Button icon="delete" onclick={trash}>Move to trash</Button>
+          {/if}
         </div>
       </aside>
     </div>

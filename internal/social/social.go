@@ -97,6 +97,19 @@ func (s *Store) Forget(dir string) {
 	s.mu.Unlock()
 }
 
+// Move moves a video's comments to its new folder (after an import).
+func (s *Store) Move(from, to string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	err := os.Rename(filepath.Join(from, File), filepath.Join(to, File))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	delete(s.cache, from)
+	delete(s.cache, to)
+	return nil
+}
+
 // Reindex forgets everything (after a rescan, folders may have moved) and
 // reloads the given folders' comments in the background, so ByAuthor
 // never has to read the disk.

@@ -89,7 +89,11 @@ export const api = {
   thumbFromFrame: (id, at) => req('POST', `/api/admin/videos/${enc(id)}/thumbnail`, { at }),
   thumbFromImage: (id, file) => send('PUT', `/api/admin/videos/${enc(id)}/thumbnail`, file),
   retryWebCopy: (id) => req('POST', `/api/admin/videos/${enc(id)}/web-copy`),
-  inbox: () => req('GET', '/api/admin/inbox'),
+  inbox: (params = {}) => req('GET', `/api/admin/inbox?${qs(params)}`),
+  /** { ids, decision } or { all: true, decision }; decision: published | hidden | '' (put back) */
+  decide: (body) => req('POST', '/api/admin/inbox/decide', body),
+  importVideo: (id) => req('POST', `/api/admin/videos/${enc(id)}/import`),
+  setSource: (name, settings) => req('PUT', `/api/admin/sources/${enc(name)}`, settings),
   splitFolder: (path) => req('POST', '/api/admin/inbox/split', { path }),
 };
 

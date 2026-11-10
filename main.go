@@ -9,6 +9,7 @@
 //
 //	-library  MITUBE_LIBRARY  folder holding the videos    (default ./library)
 //	-data     MITUBE_DATA     accounts, sessions, progress (default ./data)
+//	-sources  MITUBE_SOURCES  each subfolder is a read-only source (default ./sources)
 //	-addr     MITUBE_ADDR     listen address               (default :8080)
 //	          MITUBE_TRUST_PROXY=1  behind a reverse proxy: trust X-Forwarded-*
 //	          MITUBE_TRANSCODE=off  never make browser-friendly copies
@@ -35,6 +36,7 @@ import (
 var (
 	libDir  = flag.String("library", env("MITUBE_LIBRARY", "./library"), "library folder")
 	dataDir = flag.String("data", env("MITUBE_DATA", "./data"), "data folder (accounts, progress)")
+	srcDir  = flag.String("sources", env("MITUBE_SOURCES", "./sources"), "folder of read-only sources")
 	addr    = flag.String("addr", env("MITUBE_ADDR", ":8080"), "listen address")
 )
 
@@ -58,7 +60,9 @@ func main() {
 }
 
 func openLibrary() *library.Library {
-	lib := must(library.Open(*libDir, library.Options{Transcode: os.Getenv("MITUBE_TRANSCODE") != "off"}))
+	lib := must(library.Open(*libDir, library.Options{
+		Transcode: os.Getenv("MITUBE_TRANSCODE") != "off", Sources: *srcDir, Data: *dataDir,
+	}))
 	lib.CleanUploads()
 	return lib
 }

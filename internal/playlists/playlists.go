@@ -195,6 +195,23 @@ func (st *Store) Delete(id string, u *auth.User) error {
 	return st.save()
 }
 
+// ReplaceVideo points every playlist at a video's new ID (after an import).
+func (st *Store) ReplaceVideo(from, to string) error {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	changed := false
+	for i := range st.lists {
+		if j := slices.Index(st.lists[i].Videos, from); j >= 0 {
+			st.lists[i].Videos[j] = to
+			changed = true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return st.save()
+}
+
 // editable finds a playlist v may change. Caller holds st.mu.
 func (st *Store) editable(id string, u *auth.User) (*Playlist, error) {
 	i := st.index(id)

@@ -1,9 +1,10 @@
 // Seed builds a demo MiTube (library + data) for trying the UI by hand:
-// sample clips, a phone dump to split, family accounts, profiles with
-// photos, playlists, comments, likes and a guest link. It uses MiTube's
+// sample clips, a phone dump to split, a read-only source with videos to
+// review, family accounts, profiles with photos, playlists, comments, likes
+// and a guest link. It uses MiTube's
 // own packages, so the result is exactly what the app would have written.
 //
-//	go run ./scripts/seed                 # → seed/library, seed/data
+//	go run ./scripts/seed                 # → seed/library, seed/data, seed/sources
 //	go run ./scripts/seed -bulk 20000     # plus 20,000 extra videos (hard links, ~no disk)
 //
 // Then: make dev-seed. Every account's password is "mitube-demo".
@@ -33,12 +34,13 @@ const password = "mitube-demo"
 var (
 	libDir  = flag.String("library", "seed/library", "library folder to create")
 	dataDir = flag.String("data", "seed/data", "data folder to create")
+	srcDir  = flag.String("sources", "seed/sources", "sources folder to create")
 	bulk    = flag.Int("bulk", 0, "extra videos to add for testing large libraries")
 )
 
 func main() {
 	flag.Parse()
-	for _, d := range []string{*libDir, *dataDir} {
+	for _, d := range []string{*libDir, *dataDir, *srcDir} {
 		// Only ever wipe seed folders, never a real library.
 		if !strings.Contains(filepath.ToSlash(d), "seed") {
 			log.Fatalf("refusing to replace %s: seed folders must have \"seed\" in their path", d)
@@ -50,8 +52,10 @@ func main() {
 	run("scripts/make-sample-library.sh", *libDir)
 	extraClips()
 	phoneDump()
+	cameraRoll()
 
-	lib := get(library.Open(*libDir, library.Options{})) // the server makes web copies when it starts
+	// The server makes web copies when it starts.
+	lib := get(library.Open(*libDir, library.Options{Sources: *srcDir, Data: *dataDir}))
 	must(lib.Scan())
 	lib.Wait()
 
@@ -112,13 +116,14 @@ func main() {
 	}
 
 	fmt.Printf(`
-Seeded %s and %s.
+Seeded %s, %s and %s.
 
   make dev-seed            then open the address Vite prints
+  Inbox (admin):           a phone dump to split, 4 videos from "Camera roll" to review
   Accounts:                Niri (admin), Maya, Leo, Grandma: password %q
   Guest link (PIN 123456): /g/%s
 
-`, *libDir, *dataDir, password, guestTok)
+`, *libDir, *dataDir, *srcDir, password, guestTok)
 }
 
 // extraClips adds what the sample library lacks: an iPhone-style HEVC/HDR
@@ -151,6 +156,17 @@ func phoneDump() {
 	must(os.MkdirAll(dir, 0o755))
 	for i, c := range clips[:3] {
 		must(os.Link(c, filepath.Join(dir, fmt.Sprintf("VID_%d.mp4", i+1))))
+	}
+}
+
+// cameraRoll fills a read-only source, "Camera roll", laid out the way a
+// phone backup is. Its videos wait in the Inbox for review.
+func cameraRoll() {
+	clips, _ := filepath.Glob(filepath.Join(*libDir, "*", "*", "*.mp4"))
+	for i, name := range []string{"2025/07/VID_20250714_101500.mp4", "2025/08/VID_20250802_183000.mp4", "Edits/2025-12-31 New Year.mp4", "Edits/Summer recap.mp4"} {
+		dest := filepath.Join(*srcDir, "Camera roll", name)
+		must(os.MkdirAll(filepath.Dir(dest), 0o755))
+		must(os.Link(clips[(i+3)%len(clips)], dest))
 	}
 }
 

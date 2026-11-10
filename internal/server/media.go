@@ -34,8 +34,7 @@ func (s *Server) mediaAccess(r *http.Request, download bool) (library.Video, boo
 	return v, false
 }
 
-// videoFile streams the original file; http.ServeContent handles Range
-// requests, so seeking works and only what is watched gets transferred.
+// grantCovers: does a guest's link include this video?
 func (s *Server) grantCovers(g auth.Grant, videoID string) bool {
 	if g.VideoID != "" {
 		return g.VideoID == videoID
@@ -44,7 +43,9 @@ func (s *Server) grantCovers(g auth.Grant, videoID string) bool {
 	return ok && slices.Contains(p.Videos, videoID)
 }
 
-// Streams the web copy when there is one (e.g. for iPhone HEVC), else the original.
+// videoFile streams the web copy when there is one (e.g. for iPhone HEVC),
+// else the original. http.ServeContent handles Range requests, so seeking
+// works and only what is watched gets transferred.
 func (s *Server) videoFile(w http.ResponseWriter, r *http.Request) {
 	v, ok := s.mediaAccess(r, false)
 	if !ok {

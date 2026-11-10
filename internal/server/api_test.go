@@ -54,15 +54,21 @@ func (c *client) do(method, path string, body any) (int, map[string]any) {
 }
 
 func setupServer(t *testing.T) (*httptest.Server, *auth.Store) {
+	return setupServerWith(t, library.Options{})
+}
+
+// setupServerWith: two fake videos (no ffmpeg needed) and the given library options.
+func setupServerWith(t *testing.T, opt library.Options) (*httptest.Server, *auth.Store) {
 	t.Helper()
 	root, data := t.TempDir(), t.TempDir()
+	opt.Data = data
 	for _, name := range []string{"2026-01-01_shared", "2026-01-02_private"} {
 		dir := filepath.Join(root, name)
 		os.MkdirAll(dir, 0o755)
 		os.WriteFile(filepath.Join(dir, "video.mp4"), []byte("not really a video"), 0o644)
 		os.WriteFile(filepath.Join(dir, "meta.json"), []byte(`{"title":"`+name+`","date":"2026-01-01","video":"video.mp4","duration":10,"people":["Maya"]}`), 0o644)
 	}
-	lib, _ := library.Open(root, library.Options{})
+	lib, _ := library.Open(root, opt)
 	st, err := auth.Open(data)
 	if err != nil {
 		t.Fatal(err)
@@ -73,6 +79,7 @@ func setupServer(t *testing.T) (*httptest.Server, *auth.Store) {
 	ppl, _ := people.Open(root)
 	h := New(Deps{Library: lib, Auth: st, Progress: prog, Playlists: pls, People: ppl, Web: web}, Options{})
 	h.Scan()
+	lib.Wait()
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	return srv, st
@@ -532,4 +539,67 @@ func accountID(t *testing.T, admin *client, name string) string {
 	}
 	t.Fatalf("no account %q", name)
 	return ""
+}
+
+func TestSourceVideosNeedReview(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	sources := t.TempDir()
+	os.MkdirAll(filepath.Join(sources, "Camera"), 0o755)
+	clip := filepath.Join(sources, "Camera", "2024-01-01 snow.mp4")
+	if out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=duration=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", clip).CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg: %v %s", err, out)
+	}
+	srv, st := setupServerWith(t, library.Options{Sources: sources})
+	admin, fam := adminAndFamilyOn(t, srv, st)
+
+	code, inbox := admin.do("GET", "/api/admin/inbox", nil)
+	if code != 200 || inbox["total"] != 1.0 {
+		t.Fatalf("inbox: %d %v", code, inbox)
+	}
+	item := inbox["items"].([]any)[0].(map[string]any)
+	id, thumb := item["id"].(string), item["thumb"].(string)
+	if !strings.HasPrefix(thumb, "/media/inbox/") {
+		t.Errorf("waiting video's thumbnail should go through the inbox route: %s", thumb)
+	}
+
+	// Until published, family can't reach it in any way; the admin can preview it.
+	for _, p := range []string{"/api/videos/" + id, "/media/" + id + "/video", "/media/inbox/" + id + "/video", thumb} {
+		if code, _ := fam.do("GET", p, nil); code != 404 {
+			t.Errorf("family GET %s: %d, want 404", p, code)
+		}
+	}
+	if code, _ := admin.do("GET", "/media/inbox/"+id+"/video", nil); code != 200 {
+		t.Errorf("admin preview: %d", code)
+	}
+	if code, _ := fam.do("POST", "/api/admin/inbox/decide", map[string]any{"ids": []string{id}, "decision": "published"}); code != 403 {
+		t.Errorf("family publishes: %d", code)
+	}
+
+	// Published: family can watch, comment and add it to a playlist.
+	if code, _ := admin.do("POST", "/api/admin/inbox/decide", map[string]any{"all": true, "decision": "published"}); code != 200 {
+		t.Fatalf("publish all: %d", code)
+	}
+	if code, _ := fam.do("GET", "/media/"+id+"/video", nil); code != 200 {
+		t.Errorf("family watches published video: %d", code)
+	}
+	fam.do("POST", "/api/videos/"+id+"/comments", map[string]any{"text": "So much snow"})
+	_, pl := fam.do("POST", "/api/playlists", map[string]any{"title": "Winter", "visibility": "family", "videos": []string{id}})
+
+	// Importing keeps the comments and the playlist place.
+	code, got := admin.do("POST", "/api/admin/videos/"+id+"/import", nil)
+	if code != 200 || got["id"] == id {
+		t.Fatalf("import: %d %v", code, got)
+	}
+	newID := got["id"].(string)
+	if code, _ := fam.do("GET", "/api/videos/"+id, nil); code != 404 {
+		t.Errorf("source copy still shown after import: %d", code)
+	}
+	if _, v := fam.do("GET", "/api/videos/"+newID, nil); v["social"].(map[string]any)["comments"] != 1.0 {
+		t.Errorf("comments didn't follow the import: %v", v["social"])
+	}
+	if _, p := fam.do("GET", "/api/playlists/"+pl["id"].(string), nil); p["playlist"].(map[string]any)["videos"].([]any)[0] != newID {
+		t.Errorf("playlist still points at the source copy: %v", p["playlist"])
+	}
 }

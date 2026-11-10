@@ -313,3 +313,118 @@ func TestRelatedPrefersNearbyAndShared(t *testing.T) {
 		t.Errorf("related: %v", got)
 	}
 }
+
+func TestSources(t *testing.T) {
+	root, data, sources := t.TempDir(), t.TempDir(), t.TempDir()
+	nas := filepath.Join(sources, "Old NAS")
+	for _, f := range []string{"2019/IMG_0001.mp4", "Exports/2021-05-05 trip.mp4", ".thumbs/skip.mp4"} {
+		os.MkdirAll(filepath.Dir(filepath.Join(nas, f)), 0o755)
+		makeClip(t, filepath.Join(nas, f), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+			"-metadata", "creation_time=2019-07-14T10:00:00Z")
+	}
+	before := listFiles(t, sources)
+	lib, _ := Open(root, Options{Sources: sources, Data: data})
+	scan := func() {
+		t.Helper()
+		if err := lib.Scan(); err != nil {
+			t.Fatal(err)
+		}
+		lib.Wait()
+	}
+	scan()
+
+	// Review is the default: nothing shown, two waiting (dot folders skipped).
+	waiting, n := lib.Inbox(false, 0, 10)
+	if _, shown := lib.List(Query{}); shown != 0 || n != 2 {
+		t.Fatalf("shown %d, waiting %d", shown, n)
+	}
+	byName := map[string]Video{}
+	for _, v := range waiting {
+		byName[filepath.Base(v.Video)] = v
+	}
+	img, trip := byName["IMG_0001.mp4"], byName["2021-05-05 trip.mp4"]
+	if img.Date != "2019-07-14" || trip.Date != "2021-05-05" {
+		t.Errorf("dates: camera %s, file name %s", img.Date, trip.Date)
+	}
+	if img.Source != "Old NAS" || img.Thumb == "" || img.Duration == 0 {
+		t.Errorf("source video: %+v", img)
+	}
+	if _, ok := lib.Get(img.ID); ok {
+		t.Error("a waiting video must not be reachable through Get")
+	}
+
+	// Publish one, hide the other; decisions survive a rescan.
+	if err := lib.Decide(img.ID, Published); err != nil {
+		t.Fatal(err)
+	}
+	lib.Decide(trip.ID, Hidden)
+	scan()
+	if items, _ := lib.List(Query{Source: "Old NAS"}); len(items) != 1 || items[0].ID != img.ID {
+		t.Errorf("after publishing: %v", items)
+	}
+	if _, n := lib.Inbox(true, 0, 10); n != 1 {
+		t.Errorf("hidden: %d", n)
+	}
+	if f := lib.Facets(); len(f.Sources) != 1 || f.Sources[0].Count != 1 {
+		t.Errorf("source facet: %+v", f.Sources)
+	}
+	lib.Decide(trip.ID, "")
+	if _, n := lib.Inbox(false, 0, 10); n != 1 {
+		t.Errorf("un-hidden video should wait again, waiting %d", n)
+	}
+
+	// Settings: only longer videos; only some folders; show without review.
+	lib.SetSource("Old NAS", SourceSettings{MinSeconds: 5})
+	if _, n := lib.Inbox(false, 0, 10); n != 0 {
+		t.Errorf("2 s clip passed a 5 s minimum")
+	}
+	lib.SetSource("Old NAS", SourceSettings{Auto: true, Folders: []string{"../../etc", "Exports"}})
+	lib.Wait()
+	if items, n := lib.List(Query{}); n != 1 || items[0].ID != trip.ID {
+		t.Errorf("auto source limited to Exports: %d shown, want just the trip", n)
+	}
+	if src := lib.Sources(); len(src) != 1 || src[0].Folders[1] != "Exports" || src[0].Folders[0] != "etc" || src[0].Shown != 1 {
+		t.Errorf("sources: %+v", src)
+	}
+
+	// Import copies it into the library; the source copy steps aside.
+	got, err := lib.Import(trip.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Source != "" || got.Path != "2021/2021-05-05_trip" || got.Thumb == "" {
+		t.Errorf("imported: %+v", got)
+	}
+	if _, ok := lib.Get(trip.ID); ok {
+		t.Error("the source video is still shown after importing")
+	}
+	lib.SetSource("Old NAS", SourceSettings{}) // all folders again, with review
+	if items, n := lib.List(Query{}); n != 2 || items[0].ID != got.ID || items[1].ID != img.ID {
+		t.Errorf("after import and rescan: %v, want the imported trip and the published clip", items)
+	}
+	if _, n := lib.Inbox(false, 0, 10); n != 0 {
+		t.Errorf("the imported video is waiting again")
+	}
+
+	// A configured source that isn't there (unplugged disk) is reported, not forgotten.
+	os.Rename(nas, filepath.Join(sources, ".unplugged"))
+	scan()
+	if src := lib.Sources(); len(src) != 1 || !src[0].Missing {
+		t.Errorf("missing source: %+v", src)
+	}
+	os.Rename(filepath.Join(sources, ".unplugged"), nas)
+
+	if after := listFiles(t, sources); strings.Join(after, "\n") != strings.Join(before, "\n") {
+		t.Errorf("MiTube wrote into a source:\nbefore %v\nafter  %v", before, after)
+	}
+}
+
+func listFiles(t *testing.T, dir string) (out []string) {
+	filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			out = append(out, p)
+		}
+		return nil
+	})
+	return out
+}

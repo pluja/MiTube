@@ -94,9 +94,7 @@ func (l *Library) AddFolder(dir string) (Video, error) {
 		l.mu.Unlock()
 		return Video{}, fmt.Errorf("folder name %q already used", v.ID)
 	}
-	l.byID[v.ID] = v
-	l.videos = append(l.videos, v)
-	sortVideos(l.videos)
+	l.show(v)
 	l.mu.Unlock()
 	l.enqueue(v)
 	got, _ := l.Get(v.ID)
@@ -107,8 +105,8 @@ func (l *Library) AddFolder(dir string) (Video, error) {
 // links, comments and guest links keep working.
 func (l *Library) UpdateMeta(id string, fn func(*Meta) error) (Video, error) {
 	l.mu.Lock()
-	v, ok := l.byID[id]
-	if !ok {
+	v := l.lookup(id)
+	if v == nil {
 		l.mu.Unlock()
 		return Video{}, ErrNotFound
 	}
@@ -122,9 +120,18 @@ func (l *Library) UpdateMeta(id string, fn func(*Meta) error) (Video, error) {
 		l.mu.Unlock()
 		return Video{}, err
 	}
+	// Re-place it: the date sets its position, and for source videos the
+	// decision (or a now-known length) can move it in or out of the library.
+	_, wasShown := l.byID[id]
+	if wasShown {
+		l.unshow(v)
+	}
 	v.Meta = m
-	sortVideos(l.videos)
+	nowShown := l.place(v)
 	l.mu.Unlock()
+	if nowShown && !wasShown {
+		l.maybeTranscode(id, m)
+	}
 	got, _ := l.Get(id)
 	return got, nil
 }
@@ -147,8 +154,12 @@ func (l *Library) SetDetails(id string, d Details) (Video, error) {
 }
 
 // Trash moves a video folder to library/.trash/. Nothing is ever deleted
-// by MiTube; empty the trash folder yourself when you're sure.
+// by MiTube; empty the trash folder yourself when you're sure. A source
+// video is hidden instead: its file isn't MiTube's to move.
 func (l *Library) Trash(id string) error {
+	if v, ok := l.Get(id); ok && v.Source != "" {
+		return l.Decide(id, Hidden)
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	v, ok := l.byID[id]
@@ -163,8 +174,7 @@ func (l *Library) Trash(id string) error {
 	if err := os.Rename(v.dir, dest); err != nil {
 		return err
 	}
-	delete(l.byID, id)
-	l.videos = slices.DeleteFunc(l.videos, func(x *Video) bool { return x.ID == id })
+	l.unshow(v)
 	return nil
 }
 
@@ -200,7 +210,7 @@ func (l *Library) ThumbFromImage(id string, r io.Reader) (Video, error) {
 
 func (l *Library) refreshed(id string) (Video, error) {
 	l.mu.Lock()
-	if v, ok := l.byID[id]; ok {
+	if v := l.lookup(id); v != nil {
 		v.refreshThumb()
 	}
 	l.mu.Unlock()
