@@ -483,6 +483,12 @@ func TestCameraName(t *testing.T) {
 	}
 }
 
+func TestFilmedOnRepeatedTag(t *testing.T) {
+	if got := filmedOn(map[string]string{"creation_time": "2005-12-24T19:30:00.000000Z;2005-12-24T19:30:00Z"}); got != time.Date(2005, 12, 24, 19, 30, 0, 0, time.UTC).Local().Format(time.DateOnly) {
+		t.Errorf("got %q", got)
+	}
+}
+
 func TestSearchByOccasion(t *testing.T) {
 	root := t.TempDir()
 	for name, title := range map[string]string{

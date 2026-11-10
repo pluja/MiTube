@@ -15,13 +15,13 @@ import (
 
 // probeVersion goes up whenever probing learns something new, so videos
 // probed by an older MiTube are read once more.
-const probeVersion = 3
+const probeVersion = 4
 
 type camera struct {
 	Date     string // YYYY-MM-DD in the camera's own time zone, "" if unknown
 	Camera   string // "Apple iPhone 15 Pro", "GoPro", "Sony"
 	Location string // ISO 6709, e.g. "+35.5138+024.0180/"
-	Place    string // nearest town to Location: "Chaniá, Greece"
+	Place    string // town at Location: "Chaniá, Greece"
 }
 
 func cameraInfo(tags map[string]string, file string) camera {
@@ -46,10 +46,12 @@ func cameraInfo(tags map[string]string, file string) camera {
 // over the UTC creation_time: a clip filmed at 23:30 belongs to that day,
 // wherever the server is.
 func filmedOn(tags map[string]string) string {
-	if t, err := time.Parse("2006-01-02T15:04:05-0700", tags["com.apple.quicktime.creationdate"]); err == nil {
+	// ffprobe joins a key's repeated values with ";".
+	first := func(key string) string { v, _, _ := strings.Cut(tags[key], ";"); return v }
+	if t, err := time.Parse("2006-01-02T15:04:05-0700", first("com.apple.quicktime.creationdate")); err == nil {
 		return plausible(t)
 	}
-	if t, err := time.Parse(time.RFC3339Nano, tags["creation_time"]); err == nil {
+	if t, err := time.Parse(time.RFC3339Nano, first("creation_time")); err == nil {
 		return plausible(t.Local())
 	}
 	return ""
