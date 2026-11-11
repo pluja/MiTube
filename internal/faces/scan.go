@@ -28,7 +28,7 @@ import (
 )
 
 const (
-	version = 2 // bump to scan every video again
+	version = 2 // of faces.json's layout
 	every   = 2 // seconds between frames looked at
 	// Smaller faces give unreliable embeddings: pixels in a frame at most
 	// 1280 wide.
@@ -47,7 +47,8 @@ const (
 )
 
 // File is faces.json, next to the video. Faces keep their order, so a
-// face's index also finds its picture in faces.jpg.
+// face's index also finds its picture in faces.jpg. Videos scanned with
+// another model keep their faces: they are only never compared with these.
 type File struct {
 	Version int      `json:"version"`
 	Model   string   `json:"model"`

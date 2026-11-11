@@ -21,8 +21,12 @@ const (
 type index struct {
 	videos map[string]*indexed // by video ID
 	known  map[string][]*entry // confirmed faces, by folded name
-	open   map[*entry]bool     // neither named nor ignored
-	groups map[*group]bool     // of open faces like no one named
+	// Faces neither named nor ignored. Matching each against the others is
+	// what costs, so a face waits in pending until someone looks at the
+	// review; open holds those already matched.
+	pending map[*entry]bool
+	open    map[*entry]bool
+	groups  map[*group]bool // of open faces like no one named
 }
 
 type indexed struct {
@@ -53,7 +57,8 @@ type group struct {
 }
 
 func newIndex() *index {
-	return &index{videos: map[string]*indexed{}, known: map[string][]*entry{}, open: map[*entry]bool{}, groups: map[*group]bool{}}
+	return &index{videos: map[string]*indexed{}, known: map[string][]*entry{}, pending: map[*entry]bool{},
+		open: map[*entry]bool{}, groups: map[*group]bool{}}
 }
 
 func fold(name string) string { return strings.ToLower(strings.TrimSpace(name)) }
@@ -95,16 +100,36 @@ func (x *index) drop(id string) {
 }
 
 // insert puts a face where its decisions say: among a person's, hidden, or
-// open for suggestions and groups.
+// waiting to be matched.
 func (x *index) insert(e *entry) {
 	switch {
 	case e.face.Person != "":
 		x.known[fold(e.face.Person)] = append(x.known[fold(e.face.Person)], e)
 	case e.face.Ignored:
 	default:
-		x.open[e] = true
-		x.place(e)
+		x.pending[e] = true
 	}
+}
+
+// settle matches up to limit waiting faces, and says whether none are left.
+func (x *index) settle(limit int) (done bool) {
+	for e := range x.pending {
+		if limit == 0 {
+			return false
+		}
+		x.settleFace(e)
+		limit--
+	}
+	return true
+}
+
+func (x *index) settleFace(e *entry) {
+	if !x.pending[e] {
+		return
+	}
+	delete(x.pending, e)
+	x.open[e] = true
+	x.place(e)
 }
 
 func (x *index) add(e *entry) {
@@ -125,6 +150,7 @@ func (x *index) remove(e *entry) {
 	x.leave(e)
 	e.like, e.score = "", 0
 	delete(x.open, e)
+	delete(x.pending, e)
 }
 
 // place finds an open face its best match: someone named, or a group.
@@ -136,7 +162,7 @@ func (x *index) place(e *entry) {
 		}
 		step := len(faces)/perName + 1
 		for i := 0; i < len(faces); i += step {
-			if s := similarity(e.face.Vector, faces[i].face.Vector); s >= likeMin && s > e.score {
+			if s := e.likeness(faces[i]); s >= likeMin && s > e.score {
 				e.like, e.score = faces[i].face.Person, s
 			}
 		}
@@ -151,7 +177,7 @@ func (x *index) place(e *entry) {
 			continue
 		}
 		for _, o := range g.best {
-			if s := similarity(e.face.Vector, o.face.Vector); s >= best {
+			if s := e.likeness(o); s >= best {
 				join, best = g, s
 			}
 		}
@@ -212,7 +238,7 @@ func (x *index) offer(name string, named []*entry) {
 			continue
 		}
 		for _, n := range named {
-			if s := similarity(e.face.Vector, n.face.Vector); s >= likeMin && s > e.score {
+			if s := e.likeness(n); s >= likeMin && s > e.score {
 				x.leave(e)
 				e.like, e.score = name, s
 			}
@@ -233,4 +259,13 @@ func (x *index) forget(name string) {
 // cannotBe: someone said it isn't them, or they're another face in the video.
 func (e *entry) cannotBe(name string) bool {
 	return hasName(e.face.Not, name) || namedIn(e.video, name, e)
+}
+
+// likeness is 0 between faces scanned with different models: their
+// signatures mean different things.
+func (e *entry) likeness(o *entry) float64 {
+	if e.video.file.Model != o.video.file.Model {
+		return 0
+	}
+	return similarity(e.face.Vector, o.face.Vector)
 }

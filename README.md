@@ -387,8 +387,10 @@ MITUBE_FACES_MODEL=buffalo_l                                # the default, as in
   every 15 minutes. A damaged file waits until you press *Look now*, but one that failed only because
   the service was down is tried again in the next round. Each video gets `faces.json` (where each
   person appears, and a face signature) and `faces.jpg` next to it.
-  Changing `MITUBE_FACES_MODEL` scans everything again: signatures from different models can't be
-  compared.
+  Changing `MITUBE_FACES_MODEL` doesn't scan anything again: videos scanned before keep their faces
+  and names, and only new videos use the new model. Faces from different models are never compared
+  (their signatures mean different things), so someone named in older videos is named again once in
+  newer ones. To scan a video again, delete its `faces.json`.
 - **Faces** (sidebar, admins) shows the same face across videos as one group. Name a group once:
   every face in it is confirmed, the name joins those videos' **people** in `meta.json`, and MiTube
   then offers the faces that look like that person as *Is this Maya?*: confirm them all in one go,

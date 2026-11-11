@@ -283,3 +283,48 @@ func TestPortraitIsTheClearestConfirmedFace(t *testing.T) {
 		t.Errorf("portrait: %+v, %v", portrait, found)
 	}
 }
+
+// Changing the model must not send the whole library back to be scanned, and
+// must not lose anyone's decisions; only faces scanned alike are compared.
+func TestOlderScansStayInUse(t *testing.T) {
+	s, lib := newLibrary(t, map[string][]vector{
+		"2001-01-01_old": {face(0, 0)},
+		"2002-01-01_new": {face(0, 0.1)},
+	}, nil)
+	old, _ := lib.Get("2001-01-01_old")
+	older := File{Version: version, Model: "older", Faces: []Face{{Seen: 4, Side: 100, Vector: face(0, 0), Person: "Maya"}}}
+	if err := atomicfile.WriteJSON(filepath.Join(old.Dir(), library.FacesFile), older, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s = New(lib, ai.Endpoint{Model: "test"})
+
+	if got := s.missing(false); len(got) != 0 {
+		t.Errorf("videos scanned with another model were queued again: %v", got)
+	}
+	if o := s.Overview(); o.Scanned != 2 || o.Named != 1 {
+		t.Errorf("overview: %+v", o)
+	}
+	faces, _ := s.VideoFaces("2002-01-01_new")
+	if len(faces) != 1 || faces[0].Like != "" {
+		t.Errorf("a face was matched with someone another model named: %+v", faces)
+	}
+}
+
+// The matching is left until the review is opened, so a library of thousands
+// of faces is ready at once.
+func TestFacesAreMatchedWhenReviewed(t *testing.T) {
+	s, _ := newLibrary(t, map[string][]vector{
+		"2001-01-01_a": {face(0, 0)},
+		"2002-01-01_b": {face(0, 0.1)},
+	}, nil)
+	s.sync()
+	if len(s.idx.open) != 0 || len(s.idx.pending) != 2 {
+		t.Fatalf("matched early: %d open, %d pending", len(s.idx.open), len(s.idx.pending))
+	}
+	if groups, _ := s.Review(); len(groups) != 1 || groups[0].Videos != 2 {
+		t.Errorf("groups: %+v", groups)
+	}
+	if len(s.idx.pending) != 0 {
+		t.Errorf("%d faces still waiting", len(s.idx.pending))
+	}
+}

@@ -24,6 +24,8 @@ import (
 	"mitube/internal/usererr"
 )
 
+const settleBatch = 200
+
 type Service struct {
 	lib  *library.Library
 	api  ai.Endpoint
@@ -138,9 +140,6 @@ func (s *Service) find(id string) error {
 		}
 		return err
 	}
-	if old, err := readFile(v.Dir()); err == nil {
-		f.Added = old.Added // names MiTube put in meta.json stay known, after a rescan
-	}
 	if err := save(v.Dir(), f, thumbs); err != nil {
 		return err
 	}
@@ -149,6 +148,19 @@ func (s *Service) find(id string) error {
 	delete(s.damaged, id)
 	s.idx.put(v, f, true)
 	return nil
+}
+
+// settle matches the waiting faces a few at a time, so the rest of the app
+// is served in between.
+func (s *Service) settle() {
+	for {
+		s.mu.Lock()
+		done := s.idx.settle(settleBatch)
+		s.mu.Unlock()
+		if done {
+			return
+		}
+	}
 }
 
 // sync brings the index in line with the library: new, moved and removed
@@ -183,7 +195,7 @@ func (s *Service) sync() {
 	s.mu.Unlock()
 
 	for _, v := range unknown { // outside the lock: a cold disk is slow
-		f, err := read(v.Dir(), s.api.Model)
+		f, err := readFile(v.Dir())
 		fresh = append(fresh, found{v, f, err == nil})
 	}
 	s.mu.Lock()
@@ -203,14 +215,4 @@ func readFile(dir string) (File, error) {
 	}
 	var f File
 	return f, json.Unmarshal(b, &f)
-}
-
-// read ignores files from another version or model: their face signatures
-// can't be compared with new ones.
-func read(dir, model string) (File, error) {
-	f, err := readFile(dir)
-	if err == nil && (f.Version != version || f.Model != model) {
-		return File{}, errors.New("scanned by another MiTube or model")
-	}
-	return f, err
 }

@@ -48,6 +48,7 @@ const (
 // (quick to confirm), then the unnamed, those in the most videos first.
 func (s *Service) Review() (groups []Group, more int) {
 	s.sync()
+	s.settle()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// One face per video, the likeliest: a person appears once in each.
@@ -104,7 +105,7 @@ func makeGroup(es []*entry, person, guess string) Group {
 	for _, e := range es {
 		score := e.score
 		if person == "" {
-			score = similarity(e.face.Vector, best.face.Vector)
+			score = e.likeness(best)
 		}
 		videos[e.video.v.ID] = true
 		faces = append(faces, e.shown(score))
@@ -412,6 +413,9 @@ func (s *Service) VideoFaces(id string) (faces []VideoFace, scanned bool) {
 		return nil, false
 	}
 	es := slices.Clone(iv.entries)
+	for _, e := range es {
+		s.idx.settleFace(e)
+	}
 	slices.SortStableFunc(es, func(a, b *entry) int { return cmp.Compare(b.quality, a.quality) })
 	for _, e := range es {
 		faces = append(faces, VideoFace{
