@@ -10,8 +10,9 @@
         <stop offset="0" stop-color="var(--brand-2)" /><stop offset="1" stop-color="var(--brand)" />
       </linearGradient>
     </defs>
-    <circle cx="16" cy="16" r="15" fill="url(#{id}-g)" />
-    <path d="M13 10.5v11l8.5-5.5z" fill="#fff" />
+    <rect width="32" height="32" rx="7" fill="url(#{id}-g)" />
+    <path d="M16 6.5 25.75 14.5V24.5H6.25V14.5Z" fill="#fff" stroke="#fff" stroke-width="2.25" stroke-linejoin="round" />
+    <path d="M13.9 15.25v6.25l5.4-3.1Z" fill="var(--brand)" stroke="var(--brand)" stroke-width="1.4" stroke-linejoin="round" />
   </svg>
   <span class="word">MiTube</span>
 </svelte:element>
