@@ -1,7 +1,78 @@
-# MiTube
+<p align="center">
+  <img src="docs/logo.svg" alt="MiTube" width="112" height="112">
+</p>
 
-A lightweight, self-hosted video library for family memories. It looks and feels like YouTube,
-runs as one small container, and keeps everything in plain folders you can back up and keep forever.
+<h1 align="center">MiTube</h1>
+
+<p align="center">
+  A small website for your family's videos.<br>
+  It looks and works like YouTube, but it runs on your own server and only the people you invite can see anything.
+</p>
+
+<p align="center">
+  <img src="docs/screenshot-home.png" alt="Home page with the family videos" width="880">
+</p>
+
+<p align="center">
+  <img src="docs/screenshot-watch.png" alt="Watching a video, with who appears in it" width="880">
+</p>
+
+<p align="center">
+  <img src="docs/screenshot-people.png" alt="The People page" width="880">
+</p>
+
+<p align="center"><sub>Screenshots use public-domain home movies from the <a href="https://archive.org/details/prelinger">Prelinger Archives</a>.</sub></p>
+
+## What it does
+
+MiTube is one small container. Your videos stay in normal folders on your disk, and there is no
+database. If MiTube disappeared tomorrow, you would still have your videos, and plain JSON files
+with the titles, dates and comments.
+
+**Watching**
+- A home page, search and a watch page like YouTube's, in a light or dark theme.
+- Comments, replies, likes, playlists, and "continue watching".
+- A player with chapters, playback speed, quality, subtitles, picture in picture and keyboard
+  shortcuts. On a phone you tap to show the controls and double tap to skip.
+- Videos your browser can't play (iPhone HEVC, old camcorder files, AVI…) are converted in the
+  background. Big videos also get a smaller 720p copy for slow connections. Your originals are
+  never changed.
+- Install it as an app on your phone, and save videos to watch with no connection.
+
+**Finding things**
+- Search that understands occasions and dates: "Christmas 2002", "Semana Santa 2009", "summer 2015
+  beach". It works in English, Spanish, Catalan, Italian, French, German and Portuguese.
+- Filters for year, people, who filmed it, place, camera, tag and source.
+- The filming date, camera and town are read from the video itself (GPS places are looked up
+  offline, nothing leaves your server).
+- "On this day" shows what you filmed on today's date in earlier years. "Events" groups videos
+  filmed close together into trips and parties.
+
+**People**
+- Every person gets a page with their videos, a photo, a bio and a birthday. The birthday shows
+  their age in each video ("Maya (5)").
+- You can also say who filmed a video.
+- Optional face recognition finds the people in your videos and suggests who is who. It uses the
+  machine-learning container from [Immich](https://immich.app). If you already run Immich, plug
+  MiTube into that. If not, you only need that one container, not the rest of Immich.
+
+**Adding videos**
+- Upload from the browser (big files go in pieces, so a bad connection won't break them), or just
+  copy files into the library folder.
+- Read-only sources: point MiTube at a NAS share, a USB disk or a phone backup. It lists those
+  videos without touching the files, and you choose what to publish.
+- Videos with no title get one made from the folder name, or from when and where they were
+  filmed, never from a camera name like `IMG_4821`.
+
+**Family and sharing**
+- Accounts by invite link. Admins manage things, family members watch and comment.
+- Guest links share one video or one playlist with someone who has no account. They always
+  expire, can have a PIN, and can be switched off at any time.
+- Downloading is off unless an admin allows it for a video.
+
+**Optional AI**
+- Subtitles (which also make what people say searchable), and suggested titles and descriptions.
+  These use a service you point MiTube to. Nothing is bundled and nothing is on by default.
 
 ## Run it
 
@@ -24,7 +95,7 @@ real client address and protocol. Only set that behind a proxy.
 
 With Podman rootless, add `--userns=keep-id` so the container can write to the mounted folders.
 
-## The library format (the important part)
+## The library format
 
 The **folder is the source of truth**. MiTube keeps no database. It rebuilds its index from disk at
 startup (or when you click *Rescan library* in the Inbox). The app is usable right away while it scans; a large
@@ -279,6 +350,46 @@ MITUBE_LLM_MODEL=qwen2.5vl:7b                # must understand images: qwen2.5vl
 - Frames and facts go to the configured service; the edit page and Inbox name it. With a cloud
   service, that means pictures from your videos leave your server.
 
+### Faces
+
+```sh
+MITUBE_FACES_ENDPOINT=http://immich-machine-learning:3003   # Immich's machine-learning service
+MITUBE_FACES_MODEL=buffalo_l                                # the default, as in Immich
+```
+
+- MiTube finds the people in every video and learns who's who, the way Google Photos and Immich
+  do, entirely on your server. The face detection is done by Immich's `immich-machine-learning`
+  container: MiTube sends it frames and keeps the results. If you already run
+  [Immich](https://immich.app), point MiTube at that container (same Docker network, port 3003).
+  If not, run just that one container next to MiTube; the CPU image needs no GPU:
+
+  ```yaml
+  immich-machine-learning:
+    image: ghcr.io/immich-app/immich-machine-learning:release
+    volumes: [model-cache:/cache]   # the face model, downloaded once (about 300 MB)
+  ```
+
+- Scanning runs by itself in the background, one video at a time: a frame every 2 seconds, about 7
+  seconds per minute of video on a 16-core PC, so 100 hours take a night. New videos are picked up
+  every 15 minutes. A damaged file waits until you press *Look now*, but one that failed only because
+  the service was down is tried again in the next round. Each video gets `faces.json` (where each
+  person appears, and a face signature) and `faces.jpg` next to it.
+  Changing `MITUBE_FACES_MODEL` doesn't scan anything again: videos scanned before keep their faces
+  and names, and only new videos use the new model. Faces from different models are never compared
+  (their signatures mean different things), so someone named in older videos is named again once in
+  newer ones. To scan a video again, delete its `faces.json`.
+- **Faces** (sidebar, admins) shows the same face across videos as one group. Name a group once:
+  every face in it is confirmed, the name joins those videos' **people** in `meta.json`, and MiTube
+  then offers the faces that look like that person as *Is this Maya?*: confirm them all in one go,
+  and untick the odd one out (it won't be offered as Maya again). Press Enter to save and the next
+  group opens. *Hide* drops strangers; every decision can be undone from the message that follows.
+- Names you've already typed on videos help: a group mostly found in videos tagged *Leo* is offered
+  as *Leo?*.
+- Two faces the scan kept apart in one video are never put together, so siblings who look alike
+  don't end up in one group.
+- A video's edit page shows its faces too: click one to name it.
+- Only frames go to the service, and only that service: nothing leaves your network unless it does.
+
 ## Family & guests
 
 - **Family accounts:** an admin creates an invite link (*Family & sharing → Invite*). It works once
@@ -379,45 +490,6 @@ Keep it small and boring. Before adding something, check whether a helper alread
   - New pages use `<Page>` for their frame and title. New components get a section on `/styleguide`.
 - **Tests:** security-relevant behaviour (access rules, tokens, PINs) gets a test in
   `server/api_test.go`; file handling and conversions go in `library/library_test.go`.
-
-### Faces
-
-```sh
-MITUBE_FACES_ENDPOINT=http://immich-machine-learning:3003   # Immich's machine-learning service
-MITUBE_FACES_MODEL=buffalo_l                                # the default, as in Immich
-```
-
-- MiTube finds the people in every video and learns who's who, the way Google Photos and Immich
-  do, entirely on your server. If you run [Immich](https://immich.app), point MiTube at its
-  `immich-machine-learning` container (same Docker network, port 3003). Otherwise run one next to
-  MiTube; the CPU image needs no GPU:
-
-  ```yaml
-  immich-machine-learning:
-    image: ghcr.io/immich-app/immich-machine-learning:release
-    volumes: [model-cache:/cache]   # the face model, downloaded once (about 300 MB)
-  ```
-
-- Scanning runs by itself in the background, one video at a time: a frame every 2 seconds, about 7
-  seconds per minute of video on a 16-core PC, so 100 hours take a night. New videos are picked up
-  every 15 minutes. A damaged file waits until you press *Look now*, but one that failed only because
-  the service was down is tried again in the next round. Each video gets `faces.json` (where each
-  person appears, and a face signature) and `faces.jpg` next to it.
-  Changing `MITUBE_FACES_MODEL` doesn't scan anything again: videos scanned before keep their faces
-  and names, and only new videos use the new model. Faces from different models are never compared
-  (their signatures mean different things), so someone named in older videos is named again once in
-  newer ones. To scan a video again, delete its `faces.json`.
-- **Faces** (sidebar, admins) shows the same face across videos as one group. Name a group once:
-  every face in it is confirmed, the name joins those videos' **people** in `meta.json`, and MiTube
-  then offers the faces that look like that person as *Is this Maya?*: confirm them all in one go,
-  and untick the odd one out (it won't be offered as Maya again). Press Enter to save and the next
-  group opens. *Hide* drops strangers; every decision can be undone from the message that follows.
-- Names you've already typed on videos help: a group mostly found in videos tagged *Leo* is offered
-  as *Leo?*.
-- Two faces the scan kept apart in one video are never put together, so siblings who look alike
-  don't end up in one group.
-- A video's edit page shows its faces too: click one to name it.
-- Only frames go to the service, and only that service: nothing leaves your network unless it does.
 
 ### API
 
