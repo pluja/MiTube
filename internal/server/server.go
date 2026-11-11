@@ -37,6 +37,7 @@ type Options struct {
 type Deps struct {
 	Library   *library.Library
 	Auth      *auth.Store
+	Social    *social.Store
 	Progress  *progress.Store
 	Playlists *playlists.Store
 	People    *people.Store
@@ -69,12 +70,15 @@ type Server struct {
 
 func New(d Deps, opt Options) *Server {
 	s := &Server{
-		lib: d.Library, auth: d.Auth, social: social.NewStore(), progress: d.Progress, playlists: d.Playlists, people: d.People,
+		lib: d.Library, auth: d.Auth, social: d.Social, progress: d.Progress, playlists: d.Playlists, people: d.People,
 		subtitles: d.Subtitles, suggest: d.Suggest, faces: d.Faces,
 		web: d.Web, mux: http.NewServeMux(), opt: opt,
 		loginLimit: auth.NewLimiter(10, 15*time.Minute),
 		tokenLimit: auth.NewLimiter(20, 15*time.Minute),
 		views:      map[string]time.Time{},
+	}
+	if s.social == nil {
+		s.social = social.NewStore()
 	}
 	if s.subtitles == nil {
 		s.subtitles = subtitles.New(d.Library, ai.Endpoint{}, nil)

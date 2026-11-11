@@ -52,6 +52,7 @@ import (
 	"mitube/internal/playlists"
 	"mitube/internal/progress"
 	"mitube/internal/server"
+	"mitube/internal/social"
 	"mitube/internal/subtitles"
 	"mitube/internal/suggest"
 	"mitube/web"
@@ -117,7 +118,7 @@ func serve() {
 		log.Fatal("MITUBE_LLM_MODEL is needed with MITUBE_LLM_ENDPOINT (a model that understands images)")
 	}
 	faceAPI := ai.Endpoint{URL: os.Getenv("MITUBE_FACES_ENDPOINT"), Model: env("MITUBE_FACES_MODEL", "buffalo_l")}
-	deps := server.Deps{Library: lib, Auth: st, Progress: prog, Playlists: pls, People: ppl,
+	deps := server.Deps{Library: lib, Auth: st, Social: social.NewStore(), Progress: prog, Playlists: pls, People: ppl,
 		Subtitles: subtitles.New(lib, speech, languages), Suggest: suggest.New(lib, vision, lib.Language()),
 		Faces: faces.New(lib, faceAPI), Web: web.Dist()}
 	h := server.New(deps, server.Options{TrustProxy: os.Getenv("MITUBE_TRUST_PROXY") == "1"})
