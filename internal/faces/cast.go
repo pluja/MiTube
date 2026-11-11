@@ -24,7 +24,9 @@ const sameStretch = 2 * every
 // Appearances lists the people confirmed in a video, those on screen longest
 // first.
 func (s *Service) Appearances(id string) []Appearance {
-	s.sync()
+	if !s.indexed(id) {
+		s.sync() // each page view would otherwise walk the whole library
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	iv := s.idx.videos[id]
@@ -53,6 +55,12 @@ func (s *Service) Appearances(id string) []Appearance {
 		return cmp.Or(cmp.Compare(onScreen(b.Spans), onScreen(a.Spans)), strings.Compare(a.Name, b.Name))
 	})
 	return out
+}
+
+func (s *Service) indexed(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.idx.videos[id] != nil
 }
 
 func merged(spans []Span) []Span {
