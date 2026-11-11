@@ -14,7 +14,7 @@
   let person = $state(null);
   let comments = $state([]);
   let editing = $state(false);
-  let shown = $state('person'); // person: videos they are in; author: videos they filmed
+  let chosen = $state(null); // person: videos they are in; author: videos they filmed
 
   $effect(() => {
     store.version;
@@ -23,6 +23,7 @@
   });
   $effect(() => setTitle(name));
 
+  const shown = $derived(chosen ?? (person && !person.videos && person.filmed ? 'author' : 'person'));
   const age = $derived(ageAt(person?.birthday, isoDate()));
 </script>
 
@@ -54,13 +55,13 @@
 
   {#if person?.filmed}
     <div class="shown">
-      <Chip selected={shown === 'person'} onclick={() => (shown = 'person')}>With {name}</Chip>
-      <Chip selected={shown === 'author'} onclick={() => (shown = 'author')}>Filmed by {name}</Chip>
+      <Chip selected={shown === 'person'} onclick={() => (chosen = 'person')}>With {name}</Chip>
+      <Chip selected={shown === 'author'} onclick={() => (chosen = 'author')}>Filmed by {name}</Chip>
     </div>
   {:else}
     <h2>Videos with {name}</h2>
   {/if}
-  {#key shown}<VideoGrid filters={{ [shown]: name }} />{/key}
+  {#if person}{#key shown}<VideoGrid filters={{ [shown]: name }} />{/key}{/if}
 </div>
 
 {#if person}<PersonDialog bind:open={editing} {person} onsaved={(p) => (person = p)} />{/if}
