@@ -328,3 +328,22 @@ func TestFacesAreMatchedWhenReviewed(t *testing.T) {
 		t.Errorf("%d faces still waiting", len(s.idx.pending))
 	}
 }
+
+func TestAppearancesJoinNearbySightings(t *testing.T) {
+	s, _ := newLibrary(t, map[string][]vector{"2001-01-01_a": {face(0, 0), face(0, 0.1), face(0, 0.2), face(3, 0)}}, nil)
+	s.sync()
+	faces := s.idx.videos["2001-01-01_a"].entries
+	for i, span := range []Span{{0, 10}, {11, 20}, {40, 50}} {
+		faces[i].face.From, faces[i].face.To = span.From, span.To
+	}
+	s.Name([]Ref{{"2001-01-01_a", 0}, {"2001-01-01_a", 1}, {"2001-01-01_a", 2}}, "Maya")
+	s.Name([]Ref{{"2001-01-01_a", 3}}, "Leo")
+
+	cast := s.Appearances("2001-01-01_a")
+	if len(cast) != 2 || cast[0].Name != "Maya" || !slices.Equal(cast[0].Spans, []Span{{0, 20}, {40, 50}}) {
+		t.Errorf("cast: %+v", cast)
+	}
+	if s.Appearances("2001-01-01_missing") != nil {
+		t.Error("a cast for a video that isn't there")
+	}
+}

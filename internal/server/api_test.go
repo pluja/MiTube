@@ -484,6 +484,33 @@ func TestPeopleProfiles(t *testing.T) {
 	}
 }
 
+func TestSmallCopyIsServedOnlyWhenAsked(t *testing.T) {
+	srv, st := setupServerWith(t, library.Options{}, func(d *Deps) {
+		dir := filepath.Join(d.Library.Root, "2026-01-01_shared")
+		os.WriteFile(filepath.Join(dir, "lite.mp4"), []byte("small"), 0o644)
+		os.WriteFile(filepath.Join(dir, "meta.json"), []byte(`{"title":"t","date":"2026-01-01","video":"video.mp4","duration":10,"lite":"lite.mp4"}`), 0o644)
+	})
+	admin, _ := adminAndFamilyOn(t, srv, st)
+	body := func(path string) string {
+		res, err := admin.c.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return string(b)
+	}
+	if got := body("/media/2026-01-01_shared/video?quality=lite"); got != "small" {
+		t.Errorf("small copy: %q", got)
+	}
+	if got := body("/media/2026-01-01_shared/video"); got != "not really a video" {
+		t.Errorf("the original is the default: %q", got)
+	}
+	if got := body("/media/2026-01-02_private/video?quality=lite"); got != "not really a video" {
+		t.Errorf("a video without a small copy plays as it is: %q", got)
+	}
+}
+
 func TestPersonPhoto(t *testing.T) {
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		t.Skip("ffmpeg not installed")
@@ -732,6 +759,10 @@ func TestFaces(t *testing.T) {
 		if _, r := fam.do("GET", "/api/videos/"+id, nil); fmt.Sprint(r["video"].(map[string]any)["people"]) != "[Maya]" {
 			t.Errorf("%s: naming the faces should tag the video: %v", id, r["video"].(map[string]any)["people"])
 		}
+	}
+
+	if _, r := fam.do("GET", "/api/videos/2026-05-05_birthday", nil); fmt.Sprint(r["cast"]) == "[]" || r["cast"].([]any)[0].(map[string]any)["name"] != "Maya" {
+		t.Errorf("the video's page should say who is in it: %v", r["cast"])
 	}
 
 	// Until a photo is added, a named person's clearest face is their picture.

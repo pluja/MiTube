@@ -60,6 +60,7 @@ func (s *Server) getVideo(w http.ResponseWriter, r *http.Request, u *auth.User) 
 	writeJSON(w, map[string]any{
 		"video":   v,
 		"social":  summarize(s.social.Get(v.Dir()), u),
+		"cast":    nonNil(s.faces.Appearances(v.ID)),
 		"related": s.cards(s.lib.Related(v, 20)),
 	})
 }

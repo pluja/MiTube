@@ -7,6 +7,7 @@
   import Comments from '../parts/Comments.svelte';
   import VideoActions from '../parts/VideoActions.svelte';
   import Chapters from '../parts/Chapters.svelte';
+  import Cast from '../parts/Cast.svelte';
   import PlaylistQueue from '../parts/PlaylistQueue.svelte';
   import ConversionNotice from '../parts/ConversionNotice.svelte';
   import { api, pollVideo } from '../lib/api.js';
@@ -33,7 +34,7 @@
         if (want !== id) return;
         // Offline? Play the copy saved on this device, if there is one.
         const copy = untrack(() => saved[want]);
-        if (copy) data = { video: copy.video, social: { views: 0, likes: [], liked: false, comments: 0 }, related: [] };
+        if (copy) data = { video: copy.video, social: { views: 0, likes: [], liked: false, comments: 0 }, cast: [], related: [] };
         else error = e.message;
       });
   });
@@ -105,6 +106,7 @@
             {v.width && v.height ? `${v.width}×${v.height} · ` : ''}{bytes(v.size)} · <code>{v.source ? v.path : `${v.path}/${v.video}`}</code>
           </p>
           <Chapters video={v} />
+          <Cast video={v} cast={data.cast} />
           {#if data.social.likes.length}<p class="liked-by">{likedBy(data.social.likes)}</p>{/if}
           <Comments videoId={v.id} />
         </div>
