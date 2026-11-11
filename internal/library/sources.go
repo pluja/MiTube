@@ -305,11 +305,14 @@ func (l *Library) Import(id string) (Video, error) {
 		if b, err := os.ReadFile(v.ThumbFile()); err == nil {
 			atomicfile.Write(filepath.Join(dir, ThumbFile), b, 0o644)
 		}
-		move := func(name string) bool { // keeps the name, so Meta.Web and Meta.Subtitles stay valid
+		move := func(name string) bool { // keeps the name, so Meta.Web, Lite and Subtitles stay valid
 			return name != "" && atomicfile.Move(filepath.Join(v.dir, name), filepath.Join(dir, name)) == nil
 		}
 		if move(v.Web) {
 			m.Web = v.Web
+		}
+		if move(v.Lite) {
+			m.Lite = v.Lite
 		}
 		if move(v.Subtitles) {
 			m.Subtitles = v.Subtitles
@@ -321,7 +324,7 @@ func (l *Library) Import(id string) (Video, error) {
 		os.Remove(tmp)
 		return Video{}, err
 	}
-	if _, err := l.UpdateMeta(v.ID, func(m *Meta) error { m.Decision, m.Web, m.Subtitles = Imported, "", ""; return nil }); err != nil {
+	if _, err := l.UpdateMeta(v.ID, func(m *Meta) error { m.Decision, m.Web, m.Lite, m.Subtitles = Imported, "", "", ""; return nil }); err != nil {
 		log.Printf("library: %s is imported, but couldn't be marked so: %v", v.ID, err)
 	}
 	return got, nil

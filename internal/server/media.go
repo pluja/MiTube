@@ -49,15 +49,20 @@ func (s *Server) sharedPlaylist(id, sharerID string) (playlists.Playlist, bool) 
 	return p, ok && (p.Visibility == playlists.Family || p.OwnerID == sharerID)
 }
 
-// PlayFile prefers the web copy (e.g. for iPhone HEVC). http.ServeContent
-// handles Range requests, so seeking works and only what's watched is sent.
+// PlayFile prefers the web copy (e.g. for iPhone HEVC), and ?quality=lite
+// asks for the smaller copy, if there is one. http.ServeContent handles
+// Range requests, so seeking works and only what's watched is sent.
 func (s *Server) videoFile(w http.ResponseWriter, r *http.Request) {
 	v, ok := s.mediaAccess(r, false)
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	serveFile(w, r, v.PlayFile(), "private, max-age=3600")
+	file := v.PlayFile()
+	if r.URL.Query().Get("quality") == "lite" && v.Lite != "" {
+		file = v.LiteFile()
+	}
+	serveFile(w, r, file, "private, max-age=3600")
 }
 
 func (s *Server) originalFile(w http.ResponseWriter, r *http.Request) {

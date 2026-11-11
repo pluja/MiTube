@@ -174,7 +174,11 @@ in the background, one video at a time. Until then, the watch page says it's bei
 | HEVC (iPhone), MPEG-4, AVI, … | converts to H.264 1080p; iPhone HDR is tone-mapped so colours look right |
 
 Browsers stream `web.mp4`; *Download* always gives the original. `web.mp4` can be deleted any time
-(it's re-created) and doesn't need backing up. Set `MITUBE_TRANSCODE=off` to never make copies.
+(it's re-created) and doesn't need backing up.
+
+Videos bigger than 720p also get `lite.mp4`, a 720p copy that is a third of the size or less, made
+the same way in the background. The player's quality menu offers it, for a phone on a slow connection.
+Set `MITUBE_TRANSCODE=off` to never make copies of either kind.
 
 ## Watching together
 

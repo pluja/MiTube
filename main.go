@@ -12,7 +12,7 @@
 //	-sources  MITUBE_SOURCES  each subfolder is a read-only source (default ./sources)
 //	-addr     MITUBE_ADDR     listen address               (default :8080)
 //	          MITUBE_TRUST_PROXY=1  behind a reverse proxy: trust X-Forwarded-*
-//	          MITUBE_TRANSCODE=off  never make browser-friendly copies
+//	          MITUBE_TRANSCODE=off  never make browser-friendly or smaller copies
 //	          MITUBE_LANGUAGE=es    generated titles and occasions in es, ca, it, fr, de or pt (default en)
 //	          MITUBE_HEMISPHERE=south  summer is December to March
 //

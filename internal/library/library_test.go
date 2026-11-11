@@ -191,6 +191,47 @@ func TestWebCopyForHEVC(t *testing.T) {
 	}
 }
 
+// Videos bigger than 720p get a small copy for slow connections; the
+// original and a video that is small enough are left alone.
+func TestSmallCopyForBigVideos(t *testing.T) {
+	root := t.TempDir()
+	for name, size := range map[string]string{"2025-01-01_big": "scale=1920:1080", "2025-01-02_small": "scale=1280:720"} {
+		dir := filepath.Join(root, name)
+		os.MkdirAll(dir, 0o755)
+		makeClip(t, filepath.Join(dir, "video.mp4"), "-vf", size, "-c:v", "libx264", "-c:a", "aac")
+	}
+	lib := openLib(t, root, Options{Transcode: true})
+	lib.Scan()
+	waitFor(t, "small copy", func() bool { v, _ := lib.Get("2025-01-01_big"); return v.Lite != "" })
+	lib.Wait()
+
+	big, _ := lib.Get("2025-01-01_big")
+	p, err := probe(big.LiteFile())
+	if err != nil || p.Height != 720 || p.Width != 1280 {
+		t.Errorf("small copy: %+v, %v", p, err)
+	}
+	if big.Web != "" || big.PlayFile() != big.VideoFile() {
+		t.Error("the original plays everywhere: the small copy is only an option")
+	}
+	if small, _ := lib.Get("2025-01-02_small"); small.Lite != "" {
+		t.Errorf("a 720p video got a small copy: %q", small.Lite)
+	}
+
+	lib2 := openLib(t, root, Options{Transcode: true})
+	lib2.Scan()
+	if v, _ := lib2.Get("2025-01-01_big"); v.Lite != LiteFile {
+		t.Error("the small copy is forgotten after a restart")
+	}
+	os.Remove(big.LiteFile())
+	lib2.Scan()
+	lib2.Wait()
+	if v, _ := lib2.Get("2025-01-01_big"); v.Lite == "" {
+		t.Error("a deleted copy wasn't made again")
+	} else if _, err := os.Stat(v.LiteFile()); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestPlan(t *testing.T) {
 	cases := []struct {
 		m    Meta

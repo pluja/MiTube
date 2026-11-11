@@ -155,7 +155,7 @@ func (l *Library) UpdateMeta(id string, fn func(*Meta) error) (Video, error) {
 	nowShown := l.place(v)
 	l.mu.Unlock()
 	if nowShown && !wasShown {
-		l.maybeTranscode(id, m)
+		l.makeCopies(id, m)
 	}
 	got, _ := l.Find(id)
 	return got, nil

@@ -9,6 +9,7 @@
 //	    thumb.jpg    poster image (generated if missing)
 //	    web.mp4      browser-friendly copy, only when the original won't play
 //	                 everywhere (e.g. iPhone HEVC); can always be re-created
+//	    lite.mp4     720p copy of bigger videos, for slow connections; same
 package library
 
 import (
@@ -36,6 +37,7 @@ const (
 	MetaFile  = "meta.json"
 	ThumbFile = "thumb.jpg"
 	WebFile   = "web.mp4"
+	LiteFile  = "lite.mp4"
 	// The faces found in the video, and their pictures side by side.
 	FacesFile  = "faces.json"
 	FacesImage = "faces.jpg"
@@ -65,6 +67,7 @@ type Meta struct {
 	VideoCodec   string  `json:"videoCodec,omitempty"`
 	AudioCodec   string  `json:"audioCodec,omitempty"`
 	Web          string  `json:"web,omitempty"`       // browser-friendly copy, if one was made
+	Lite         string  `json:"lite,omitempty"`      // smaller copy for slow connections, if one was made
 	Subtitles    string  `json:"subtitles,omitempty"` // WebVTT file, e.g. "video.es.vtt"
 	Added        string  `json:"added,omitempty"`     // RFC 3339, when it entered the library
 	// Recorded by the camera, if it did.
@@ -102,6 +105,8 @@ func (v *Video) VideoFile() string {
 }
 func (v *Video) ThumbFile() string { return filepath.Join(v.dir, ThumbFile) }
 
+func (v *Video) LiteFile() string { return filepath.Join(v.dir, v.Lite) }
+
 func (v *Video) PlayFile() string {
 	if v.Web != "" {
 		return filepath.Join(v.dir, v.Web)
@@ -138,6 +143,7 @@ type Library struct {
 
 	probes    *jobs.Queue // reading each file, and making thumbnails
 	webCopies *jobs.Queue
+	lites     *jobs.Queue
 
 	uploading sync.Map // upload IDs with a chunk in flight
 }
@@ -156,6 +162,7 @@ func Open(root string, opt Options) (*Library, error) {
 	l := &Library{Root: abs, opt: opt, byID: map[string]*Video{}, held: map[string]*Video{}}
 	l.probes = jobs.New("probe", l.probeJob)
 	l.webCopies = jobs.New("web copy", l.makeWebCopyJob)
+	l.lites = jobs.New("small copy", l.makeLiteJob)
 	return l, nil
 }
 
@@ -381,12 +388,15 @@ func (l *Library) nameNew(v *Video, name string, modified time.Time) {
 	v.Added = time.Now().UTC().Format(time.RFC3339)
 }
 
-// finishLoad ties up what a folder's files say: a web copy that was deleted
+// finishLoad ties up what a folder's files say: a copy that was deleted
 // will be made again if needed, and the thumbnail and subtitles are read.
 func (v *Video) finishLoad() {
-	if v.Web != "" {
-		if _, err := os.Stat(filepath.Join(v.dir, v.Web)); err != nil {
-			v.Web = ""
+	for _, copy := range []*string{&v.Web, &v.Lite} {
+		if *copy == "" {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(v.dir, *copy)); err != nil {
+			*copy = ""
 		}
 	}
 	v.refreshThumb()
@@ -421,7 +431,7 @@ func writeMeta(dir string, m *Meta) error {
 // enqueue marks a video needing a web copy "queued" right away, so the UI
 // never offers an unplayable original in the meantime.
 func (l *Library) enqueue(v *Video) {
-	l.maybeTranscode(v.ID, v.Meta)
+	l.makeCopies(v.ID, v.Meta)
 	if v.Decision == Hidden || v.Decision == Imported {
 		return
 	}
@@ -456,7 +466,7 @@ func (l *Library) probeJob(id string) (any, error) {
 		}
 		l.refreshed(id)
 	}
-	l.maybeTranscode(id, v.Meta)
+	l.makeCopies(id, v.Meta)
 	return nil, nil
 }
 
@@ -507,4 +517,8 @@ func (l *Library) copyOf(v *Video) (Video, bool) {
 }
 
 // Wait covers probing and thumbnails only; web copies may still be pending.
-func (l *Library) Wait() { l.probes.Wait() }
+func (l *Library) Wait() {
+	l.probes.Wait() // which queue the copies
+	l.webCopies.Wait()
+	l.lites.Wait()
+}
