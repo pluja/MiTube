@@ -132,10 +132,15 @@ export function pollVideo(id, onUpdate, ms = 3000) {
   return () => clearInterval(t);
 }
 
-/** `web` busts the cache once a browser-friendly copy exists. */
 /** A source video waiting in the Inbox is only reachable through its own route. */
 export const inboxVideoSrc = (id) => `/media/inbox/${enc(id)}/video`;
-export const videoSrc = (id, web) => `/media/${enc(id)}/video${web ? `?web=${enc(web)}` : ''}`;
+/** web names the web copy, so the URL changes when it appears; quality "lite" asks for the small one. */
+export function videoSrc(id, { web, quality } = {}) {
+  const params = new URLSearchParams();
+  if (web) params.set('web', web);
+  if (quality === 'lite') params.set('quality', 'lite');
+  return `/media/${enc(id)}/video${params.size ? `?${params}` : ''}`;
+}
 export const originalSrc = (id) => `/media/${enc(id)}/original`;
 /** The file name changes when subtitles are redone, so it busts caches. */
 export const subtitlesSrc = (v) => `/media/${enc(v.id)}/subtitles?f=${enc(v.subtitles)}`;

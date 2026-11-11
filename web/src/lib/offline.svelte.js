@@ -21,7 +21,7 @@ export async function saveOffline(video) {
   const id = video.id;
   saving[id] = 0;
   try {
-    const res = await fetch(videoSrc(id, video.web));
+    const res = await fetch(videoSrc(id, { web: video.web }));
     if (!res.ok) throw new Error(`Download failed (${res.status})`);
     const total = +res.headers.get('Content-Length') || video.size;
     const [toCache, toCount] = res.body.tee();

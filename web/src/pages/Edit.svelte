@@ -205,7 +205,7 @@
       <aside>
         <div class="card">
           <!-- svelte-ignore a11y_media_has_caption -->
-          <video bind:this={el} src={videoSrc(id, video.web)} controls preload="metadata" playsinline></video>
+          <video bind:this={el} src={videoSrc(id, { web: video.web })} controls preload="metadata" playsinline></video>
           <div class="card-body">
             <h2>Thumbnail</h2>
             <div class="thumb-row">

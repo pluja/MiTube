@@ -1,5 +1,5 @@
 <script>
-  import { chapters, duration } from '../lib/format.js';
+  import { chapters, clock } from '../lib/format.js';
   import { player, seekTo } from '../lib/player.svelte.js';
 
   let { video } = $props();
@@ -14,7 +14,7 @@
       {#each list as c, i}
         <li>
           <button type="button" class:current={i === current} onclick={() => seekTo(c.t)}>
-            <span class="t">{duration(c.t) || '0:00'}</span>{c.title}
+            <span class="t">{clock(c.t)}</span>{c.title}
           </button>
         </li>
       {/each}

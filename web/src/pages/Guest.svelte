@@ -71,7 +71,7 @@
   <main class="guest" class:playlist={isPlaylist}>
     <div class="frame">
       <!-- svelte-ignore a11y_media_has_caption -->
-      <video src={videoSrc(v.id, v.web)} poster={v.thumb || undefined} controls playsinline autoplay preload="metadata"
+      <video src={videoSrc(v.id, { web: v.web })} poster={v.thumb || undefined} controls playsinline autoplay preload="metadata"
         controlslist={data.link.allowDownload ? undefined : 'nodownload'} onended={ended}></video>
     </div>
     <div class="details">

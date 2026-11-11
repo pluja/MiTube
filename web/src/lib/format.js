@@ -1,10 +1,13 @@
-export function duration(sec) {
-  if (!sec) return '';
+/** 0:05, 1:02, 1:02:03 */
+export function clock(sec) {
   const s = Math.round(sec);
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
   const mm = h ? String(m).padStart(2, '0') : m;
   return `${h ? h + ':' : ''}${mm}:${String(r).padStart(2, '0')}`;
 }
+
+/** Like clock, but empty for an unknown length. */
+export const duration = (sec) => (sec ? clock(sec) : '');
 
 const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
 const units = [['year', 365], ['month', 30], ['week', 7], ['day', 1]];

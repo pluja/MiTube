@@ -1,6 +1,6 @@
 <script>
   import Avatar from '../ui/Avatar.svelte';
-  import { duration } from '../lib/format.js';
+  import { clock } from '../lib/format.js';
   import { withAge } from '../lib/people.js';
   import { personUrl } from '../lib/router.svelte.js';
   import { player, seekTo } from '../lib/player.svelte.js';
@@ -30,7 +30,7 @@
             <div class="timeline" role="group" aria-label="When {name} is on screen">
               {#each spans as span}
                 <button type="button" style:left={at(span.from)} style:width="max({at(span.to - span.from)}, 6px)"
-                  aria-label="Jump to {duration(span.from) || '0:00'}" title="{duration(span.from) || '0:00'}"
+                  aria-label="Jump to {clock(span.from)}" title={clock(span.from)}
                   onclick={() => seekTo(span.from)}></button>
               {/each}
               {#if playing}<i class="now" style:left={at(player.time)}></i>{/if}
