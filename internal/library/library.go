@@ -311,7 +311,7 @@ func (l *Library) walk(dir string, out *scanResult) error {
 func videoFiles(entries []os.DirEntry) []string {
 	var out []string
 	for _, e := range entries {
-		if !e.IsDir() && e.Name() != WebFile && videoExts[strings.ToLower(filepath.Ext(e.Name()))] {
+		if !e.IsDir() && e.Name() != WebFile && e.Name() != LiteFile && videoExts[strings.ToLower(filepath.Ext(e.Name()))] {
 			out = append(out, e.Name())
 		}
 	}

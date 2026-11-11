@@ -232,6 +232,18 @@ func TestSmallCopyForBigVideos(t *testing.T) {
 	}
 }
 
+// The copies MiTube makes next to a video are not videos of their own.
+func TestCopiesAreNotVideos(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"clip.mov", WebFile, LiteFile, "notes.txt"} {
+		os.WriteFile(filepath.Join(dir, name), nil, 0o644)
+	}
+	entries, _ := os.ReadDir(dir)
+	if got := videoFiles(entries); !slices.Equal(got, []string{"clip.mov"}) {
+		t.Errorf("video files: %v", got)
+	}
+}
+
 func TestPlan(t *testing.T) {
 	cases := []struct {
 		m    Meta
