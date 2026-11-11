@@ -6,10 +6,10 @@
   import EmptyState from '../ui/EmptyState.svelte';
   import { store } from '../lib/store.svelte.js';
   import { personUrl } from '../lib/router.svelte.js';
-  import { ageAt } from '../lib/people.js';
+  import { ageAt, credits } from '../lib/people.js';
   import Button from '../ui/Button.svelte';
   import { isAdmin, session } from '../lib/session.svelte.js';
-  import { isoDate, plural } from '../lib/format.js';
+  import { isoDate } from '../lib/format.js';
 
   let filter = $state('');
   let sort = $state('videos'); // videos | name
@@ -40,7 +40,7 @@
           <a href={personUrl(p.name)}>
             <Avatar name={p.name} size={120} />
             <b>{p.name}</b>
-            <span>{plural(p.videos, 'video')}{age != null ? ` · ${age} years old` : ''}</span>
+            <span>{credits(p)}{age != null ? ` · ${age} years old` : ''}</span>
           </a>
         </li>
       {/each}

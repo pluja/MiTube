@@ -1,18 +1,20 @@
 <script>
   import Avatar from '../ui/Avatar.svelte';
   import Button from '../ui/Button.svelte';
+  import Chip from '../ui/Chip.svelte';
   import VideoGrid from '../parts/VideoGrid.svelte';
   import PersonDialog from '../parts/PersonDialog.svelte';
   import { api } from '../lib/api.js';
   import { setTitle, watchUrl } from '../lib/router.svelte.js';
   import { store } from '../lib/store.svelte.js';
-  import { ageAt } from '../lib/people.js';
-  import { fullDate, isoDate, relTime, plural } from '../lib/format.js';
+  import { ageAt, credits } from '../lib/people.js';
+  import { fullDate, isoDate, relTime } from '../lib/format.js';
 
   let { name } = $props();
   let person = $state(null);
   let comments = $state([]);
   let editing = $state(false);
+  let shown = $state('person'); // person: videos they are in; author: videos they filmed
 
   $effect(() => {
     store.version;
@@ -30,7 +32,7 @@
     <div class="info">
       <h1>{name}</h1>
       <p class="meta">
-        {plural(person?.videos ?? 0, 'video')}
+        {credits(person ?? {})}
         {#if age != null} · {age} years old (born {fullDate(person.birthday)}){/if}
         {#if person?.accountName} · signs in as {person.accountName}{/if}
       </p>
@@ -50,8 +52,15 @@
     </section>
   {/if}
 
-  <h2>Videos with {name}</h2>
-  <VideoGrid filters={{ person: name }} />
+  {#if person?.filmed}
+    <div class="shown">
+      <Chip selected={shown === 'person'} onclick={() => (shown = 'person')}>With {name}</Chip>
+      <Chip selected={shown === 'author'} onclick={() => (shown = 'author')}>Filmed by {name}</Chip>
+    </div>
+  {:else}
+    <h2>Videos with {name}</h2>
+  {/if}
+  {#key shown}<VideoGrid filters={{ [shown]: name }} />{/key}
 </div>
 
 {#if person}<PersonDialog bind:open={editing} {person} onsaved={(p) => (person = p)} />{/if}
@@ -64,6 +73,7 @@
   .meta { color: var(--text-2); }
   .bio { white-space: pre-wrap; max-width: 680px; }
   h2 { font-size: var(--fs-lg); margin-bottom: var(--sp-4); }
+  .shown { display: flex; gap: var(--sp-3); margin-bottom: var(--sp-4); }
   .comments { margin-bottom: var(--sp-6); padding-bottom: var(--sp-5); border-bottom: 1px solid var(--border); }
   .comments ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); max-width: 760px; }
   .comments span { color: var(--text-2); font-size: var(--fs-xs); }

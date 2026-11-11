@@ -31,7 +31,7 @@ func (s *Server) listVideos(w http.ResponseWriter, r *http.Request, _ *auth.User
 func libraryQuery(r *http.Request) library.Query {
 	q := r.URL.Query()
 	return library.Query{
-		Q: q.Get("q"), Tag: q.Get("tag"), Person: q.Get("person"), Year: q.Get("year"), Source: q.Get("source"),
+		Q: q.Get("q"), Tag: q.Get("tag"), Person: q.Get("person"), Author: q.Get("author"), Year: q.Get("year"), Source: q.Get("source"),
 		Place: q.Get("place"), Camera: q.Get("camera"), From: q.Get("from"), To: q.Get("to"), Oldest: q.Get("order") == "oldest",
 	}
 }

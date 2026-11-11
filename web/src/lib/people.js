@@ -1,4 +1,5 @@
 import { store } from './store.svelte.js';
+import { plural } from './format.js';
 
 export function personOf(name, accountId) {
   const lower = name?.toLowerCase();
@@ -19,4 +20,10 @@ export function ageAt(birthday, date) {
 export function withAge(name, date) {
   const age = ageAt(personOf(name)?.birthday, date);
   return age == null ? name : `${name} (${age})`;
+}
+
+/** "5 videos · 3 filmed": where someone appears, and what they shot. */
+export function credits(person) {
+  const parts = [person.videos && plural(person.videos, 'video'), person.filmed && `${person.filmed} filmed`];
+  return parts.filter(Boolean).join(' · ') || plural(0, 'video');
 }

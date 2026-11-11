@@ -296,7 +296,7 @@ func (l *Library) Import(id string) (Video, error) {
 		os.Remove(tmp)
 		return Video{}, err
 	}
-	d := Details{Title: v.Title, Description: v.Description, Date: v.Date, Tags: v.Tags, People: v.People, Downloadable: v.Downloadable}
+	d := Details{Title: v.Title, Description: v.Description, Date: v.Date, Tags: v.Tags, People: v.People, Authors: v.Authors, Downloadable: v.Downloadable}
 	file := filepath.Base(v.Video)
 	// Everything the source has made comes along before the video is shown,
 	// or the thumbnail and web copy would be made all over again.

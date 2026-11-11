@@ -25,7 +25,7 @@ export function addFiles(files) {
     uploads.push({
       key: ++seq, file, name: file.name, size: file.size, preview: URL.createObjectURL(file),
       id: null, sent: 0, rate: 0, state: 'queued', error: '', publish: false, video: null,
-      details: { title: titleFrom(file.name), description: '', date: isoDate(new Date(file.lastModified)), tags: [], people: [], downloadable: false },
+      details: { title: titleFrom(file.name), description: '', date: isoDate(new Date(file.lastModified)), tags: [], people: [], authors: [], downloadable: false },
       dateAuto: true, // use the camera's recorded date if the file has one
     });
   }

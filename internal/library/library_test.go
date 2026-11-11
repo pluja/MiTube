@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -106,12 +107,22 @@ func TestChunkedUploadAndFinish(t *testing.T) {
 		t.Errorf("duplicate folder = %s", v2.ID)
 	}
 
-	e, err := lib.SetDetails(v.ID, Details{Title: "Maya turns five", Date: "2024-05-06", People: []string{"Maya", " maya "}})
+	e, err := lib.SetDetails(v.ID, Details{Title: "Maya turns five", Date: "2024-05-06",
+		People: []string{"Maya", " maya "}, Authors: []string{"Dad", "Aunt  Rosa", "dad"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e.ID != v.ID || len(e.People) != 1 {
+	if e.ID != v.ID || len(e.People) != 1 || !slices.Equal(e.Authors, []string{"Dad", "Aunt Rosa"}) {
 		t.Errorf("edit: %+v", e)
+	}
+	if _, total := lib.List(Query{Author: "dad"}); total != 1 {
+		t.Errorf("filmed by dad: %d videos", total)
+	}
+	if _, total := lib.List(Query{Q: "rosa"}); total != 1 {
+		t.Errorf("searching an author: %d videos", total)
+	}
+	if got := lib.Facets(Query{}).Authors; len(got) != 2 {
+		t.Errorf("author facets: %v", got)
 	}
 	meta, _ := os.ReadFile(filepath.Join(lib.Root, v.Path, MetaFile))
 	if !strings.Contains(string(meta), "Maya turns five") {

@@ -85,7 +85,10 @@
                 <div class="names">
                   {#each v.people ?? [] as p, i}{i ? ', ' : ''}<a href={personUrl(p)}>{withAge(p, v.date)}</a>{:else}Family{/each}
                 </div>
-                <div class="sub">{fullDate(v.date)}</div>
+                <div class="sub">
+                  {fullDate(v.date)}
+                  {#if v.authors?.length}· Filmed by {#each v.authors as a, i}{i ? ', ' : ''}<a href={personUrl(a)}>{a}</a>{/each}{/if}
+                </div>
               </div>
             </div>
             <VideoActions video={v} bind:social={data.social} />
@@ -145,6 +148,7 @@
   .names { font-size: var(--fs-md); font-weight: var(--fw-bold); }
   .names a:hover { text-decoration: underline; }
   .sub { color: var(--text-2); font-size: var(--fs-xs); }
+  .sub a:hover { text-decoration: underline; }
 
   .desc-head { font-weight: var(--fw-bold); margin-bottom: var(--sp-1); }
   .tag { color: var(--focus); margin-left: 6px; font-weight: var(--fw-medium); }

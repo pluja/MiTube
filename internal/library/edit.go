@@ -27,12 +27,13 @@ type Details struct {
 	Date         string   `json:"date"`
 	Tags         []string `json:"tags"`
 	People       []string `json:"people"`
+	Authors      []string `json:"authors"`
 	Downloadable bool     `json:"downloadable"`
 }
 
 func (d Details) apply(m *Meta) {
-	m.Title, m.Description, m.Date, m.Tags, m.People, m.Downloadable =
-		d.Title, d.Description, d.Date, d.Tags, d.People, d.Downloadable
+	m.Title, m.Description, m.Date, m.Tags, m.People, m.Authors, m.Downloadable =
+		d.Title, d.Description, d.Date, d.Tags, d.People, d.Authors, d.Downloadable
 }
 
 // Clean allows an empty title and date.
@@ -55,7 +56,10 @@ func (d *Details) Clean() error {
 	if d.Tags, err = cleanList(d.Tags, "tag"); err != nil {
 		return err
 	}
-	d.People, err = cleanList(d.People, "name")
+	if d.People, err = cleanList(d.People, "name"); err != nil {
+		return err
+	}
+	d.Authors, err = cleanList(d.Authors, "name")
 	return err
 }
 
@@ -127,7 +131,7 @@ func (l *Library) UpdateMeta(id string, fn func(*Meta) error) (Video, error) {
 		return Video{}, ErrNotFound
 	}
 	m := v.Meta
-	m.Tags, m.People = slices.Clone(m.Tags), slices.Clone(m.People)
+	m.Tags, m.People, m.Authors = slices.Clone(m.Tags), slices.Clone(m.People), slices.Clone(m.Authors)
 	if err := fn(&m); err != nil {
 		l.mu.Unlock()
 		return Video{}, err

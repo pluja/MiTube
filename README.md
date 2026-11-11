@@ -35,7 +35,7 @@ library/
   2026/
     2026-08-02_crete-beach-day/
       video.mp4      the original, never modified
-      meta.json      title, description, date, tags, people (created for you if missing)
+      meta.json      title, description, date, tags, people, authors (created for you if missing)
       thumb.jpg      poster image (generated if missing; replace it with your own anytime)
       comments.json  comments, likes, view count
       web.mp4        only if the original doesn't play in every browser (see below)
@@ -64,6 +64,7 @@ library/
   "date": "2026-08-02",
   "tags": ["holiday", "summer"],
   "people": ["Maya", "Leo"],
+  "authors": ["Dad"],
   "video": "video.mp4"
 }
 ```
@@ -187,6 +188,10 @@ Browsers stream `web.mp4`; *Download* always gives the original. `web.mp4` can b
   optional birthday, which shows their age in each video ("Maya (5)"). Admins can link a profile to a
   family account: that person's photo then appears next to their comments, their profile lists their
   recent comments, and they can edit their own profile. Admins edit any profile.
+- **Filmed by:** the person behind the camera is the one who never appears. A video can list several
+  authors (who shot it, who edited it); they are shown under the video, found by search, offered as a
+  filter, and listed on the People page even if they are in no video. Their page shows both what
+  they appear in and what they filmed.
 - **On this day:** the home page shows videos filmed on today's date in earlier years, or within a
   week either side if there are none on the exact day. Around an occasion it also shows, say,
   *Christmas through the years*.
@@ -194,8 +199,8 @@ Browsers stream `web.mp4`; *Download* always gives the original. `web.mp4` can b
   grouped into an event, a trip or a party, titled by its occasion or by town and dates
   (*Christmas 2009*, *Chaniá · 1–4 August 2026*). *Events* in the sidebar lists them; an event plays
   in the order it was filmed. Events aren't stored: they follow the dates, so edits regroup them.
-- **Filters** narrow any search, or the whole library: year, people, place, camera, tag and
-  source, newest or oldest first. Each list only offers what would still find something, with
+- **Filters** narrow any search, or the whole library: year, people, filmed by, place, camera, tag
+  and source, newest or oldest first. Each list only offers what would still find something, with
   counts. The sidebar's decades open the library at that time.
 - **Search understands time**, in English, Spanish, Catalan, Italian, French, German and
   Portuguese: *Christmas 2002*, *Semana Santa 2009*, *Nadal*, *Cap d'Any*, *Ferragosto*,

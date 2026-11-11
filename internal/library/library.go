@@ -54,7 +54,8 @@ type Meta struct {
 	Date        string   `json:"date"`                  // YYYY-MM-DD, when it was filmed
 	DateGuessed bool     `json:"dateGuessed,omitempty"` // Date is only the file's age
 	Tags        []string `json:"tags,omitempty"`
-	People      []string `json:"people,omitempty"`
+	People      []string `json:"people,omitempty"`  // who is in it
+	Authors     []string `json:"authors,omitempty"` // who filmed or edited it
 	// Downloadable lets family members download the original (admins always can).
 	Downloadable bool    `json:"downloadable,omitempty"`
 	Video        string  `json:"video"` // file name inside the folder

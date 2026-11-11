@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -17,7 +18,8 @@ import (
 
 type personView struct {
 	Name   string `json:"name"`
-	Videos int    `json:"videos"`
+	Videos int    `json:"videos"`          // they are in
+	Filmed int    `json:"filmed"`          // they filmed or edited
 	Photo  string `json:"photo,omitempty"` // URL
 	// Photo is one of their faces in the videos: nobody has added a picture.
 	PhotoFromFaces bool   `json:"photoFromFaces,omitempty"`
@@ -28,8 +30,8 @@ type personView struct {
 	CanEdit        bool   `json:"canEdit"`
 }
 
-func (s *Server) personView(p people.Person, videos int, u *auth.User, portraits faces.Portraits) personView {
-	pv := personView{Name: p.Name, Videos: videos, Bio: p.Bio, Birthday: p.Birthday,
+func (s *Server) personView(p people.Person, videos, filmed int, u *auth.User, portraits faces.Portraits) personView {
+	pv := personView{Name: p.Name, Videos: videos, Filmed: filmed, Bio: p.Bio, Birthday: p.Birthday,
 		AccountID: p.AccountID, AccountName: p.AccountName, CanEdit: p.EditableBy(u)}
 	portrait, hasPortrait := portraits.Of(p.Name)
 	switch {
@@ -42,36 +44,46 @@ func (s *Server) personView(p people.Person, videos int, u *auth.User, portraits
 	return pv
 }
 
+// listPeople is everyone in a video, filmed one, or given a profile.
 func (s *Server) listPeople(w http.ResponseWriter, r *http.Request, u *auth.User) {
-	counts := map[string]int{}
+	facets := s.lib.Facets(library.Query{})
+	appearances, filmed := countByName(facets.People), countByName(facets.Authors)
 	var names []string
-	for _, f := range s.lib.Facets(library.Query{}).People {
-		counts[strings.ToLower(f.Value)] = f.Count
-		names = append(names, f.Value)
+	known := map[string]bool{}
+	include := func(name string) {
+		if key := strings.ToLower(name); !known[key] {
+			known[key] = true
+			names = append(names, name)
+		}
+	}
+	for _, f := range slices.Concat(facets.People, facets.Authors) {
+		include(f.Value)
 	}
 	for _, p := range s.people.All() {
-		if _, tagged := counts[strings.ToLower(p.Name)]; !tagged {
-			names = append(names, p.Name)
-		}
+		include(p.Name)
 	}
 	portraits := s.faces.Portraits()
 	out := make([]personView, len(names))
-	for i, n := range names {
-		out[i] = s.personView(s.people.Get(n), counts[strings.ToLower(n)], u, portraits)
+	for i, name := range names {
+		key := strings.ToLower(name)
+		out[i] = s.personView(s.people.Get(name), appearances[key], filmed[key], u, portraits)
 	}
 	slices.SortStableFunc(out, func(a, b personView) int {
-		if a.Videos != b.Videos {
-			return b.Videos - a.Videos
-		}
-		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+		return cmp.Or(cmp.Compare(b.Videos+b.Filmed, a.Videos+a.Filmed), strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)))
 	})
 	writeJSON(w, out)
 }
 
+func countByName(facets []library.Facet) map[string]int {
+	counts := map[string]int{}
+	for _, f := range facets {
+		counts[strings.ToLower(f.Value)] += f.Count
+	}
+	return counts
+}
+
 func (s *Server) getPerson(w http.ResponseWriter, r *http.Request, u *auth.User) {
-	name := r.PathValue("name")
-	_, n := s.lib.List(library.Query{Person: name, Limit: 1})
-	writeJSON(w, s.personView(s.people.Get(name), n, u, s.faces.Portraits()))
+	s.writePerson(w, u, s.people.Get(r.PathValue("name")), nil)
 }
 
 func (s *Server) setPersonProfile(w http.ResponseWriter, r *http.Request, u *auth.User) {
@@ -112,8 +124,9 @@ func (s *Server) writePerson(w http.ResponseWriter, u *auth.User, p people.Perso
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
-	_, n := s.lib.List(library.Query{Person: p.Name, Limit: 1})
-	writeJSON(w, s.personView(p, n, u, s.faces.Portraits()))
+	_, appearances := s.lib.List(library.Query{Person: p.Name, Limit: 1})
+	_, filmed := s.lib.List(library.Query{Author: p.Name, Limit: 1})
+	writeJSON(w, s.personView(p, appearances, filmed, u, s.faces.Portraits()))
 }
 
 func (s *Server) personComments(w http.ResponseWriter, r *http.Request, _ *auth.User) {

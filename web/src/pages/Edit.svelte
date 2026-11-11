@@ -29,7 +29,7 @@
   // Copies the arrays, so editing never mutates `video`.
   const editable = (v) => ({
     title: v.title, description: v.description ?? '', date: v.date,
-    tags: [...(v.tags ?? [])], people: [...(v.people ?? [])], downloadable: !!v.downloadable,
+    tags: [...(v.tags ?? [])], people: [...(v.people ?? [])], authors: [...(v.authors ?? [])], downloadable: !!v.downloadable,
   });
 
 

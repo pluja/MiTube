@@ -11,10 +11,10 @@ import (
 )
 
 type Query struct {
-	Q, Tag, Person, Year, Source, Place, Camera string
-	From, To                                    string // filming dates, inclusive
-	Oldest                                      bool
-	Offset, Limit                               int
+	Q, Tag, Person, Author, Year, Source, Place, Camera string
+	From, To                                            string // filming dates, inclusive
+	Oldest                                              bool
+	Offset, Limit                                       int
 }
 
 // Filters a video can fail, as bits; facets count each one without its own.
@@ -22,6 +22,7 @@ const (
 	byYear = 1 << iota
 	byTag
 	byPerson
+	byAuthor
 	byPlace
 	byCamera
 	bySource
@@ -37,6 +38,7 @@ func (q Query) misses(v *Video) int {
 	fail(byYear, q.Year != "" && !strings.HasPrefix(v.Date, q.Year))
 	fail(byTag, q.Tag != "" && !ContainsFold(v.Tags, q.Tag))
 	fail(byPerson, q.Person != "" && !ContainsFold(v.People, q.Person))
+	fail(byAuthor, q.Author != "" && !ContainsFold(v.Authors, q.Author))
 	fail(byPlace, q.Place != "" && v.Place != q.Place)
 	fail(byCamera, q.Camera != "" && v.Camera != q.Camera)
 	fail(bySource, q.Source != "" && v.Source != q.Source)
@@ -56,7 +58,7 @@ func (q Query) matcher() func(v *Video) (ok, inTitle bool) {
 			return true, false
 		}
 		title := words.Fold(v.Title)
-		hay := words.Fold(strings.Join([]string{v.Title, v.Description, strings.Join(v.Tags, " "), strings.Join(v.People, " "), v.Place, v.Camera}, " ")) + " " + v.transcript
+		hay := words.Fold(strings.Join([]string{v.Title, v.Description, strings.Join(v.Tags, " "), strings.Join(v.People, " "), strings.Join(v.Authors, " "), v.Place, v.Camera}, " ")) + " " + v.transcript
 		if when != nil {
 			filmed, _ := time.Parse(time.DateOnly, v.Date)
 			if !when(filmed) && !hasAll(hay, phrases) {
@@ -146,6 +148,7 @@ type Facets struct {
 	Years   []Facet `json:"years"`
 	Tags    []Facet `json:"tags"`
 	People  []Facet `json:"people"`
+	Authors []Facet `json:"authors"`
 	Places  []Facet `json:"places"`
 	Cameras []Facet `json:"cameras"`
 	Sources []Facet `json:"sources"`
@@ -155,7 +158,8 @@ type Facets struct {
 // Facets counts what each filter could be set to, among the videos that
 // match the rest of q, so choosing one never leads to an empty list.
 func (l *Library) Facets(q Query) Facets {
-	years, tags, people, places, cameras, sources := map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
+	count := func() map[string]int { return map[string]int{} }
+	years, tags, people, authors, places, cameras, sources := count(), count(), count(), count(), count(), count(), count()
 	match := q.matcher()
 	l.mu.RLock()
 	for _, v := range l.videos {
@@ -179,6 +183,7 @@ func (l *Library) Facets(q Query) Facets {
 		add(byYear, years, v.Date[:min(4, len(v.Date))])
 		add(byTag, tags, v.Tags...)
 		add(byPerson, people, v.People...)
+		add(byAuthor, authors, v.Authors...)
 		add(byPlace, places, v.Place)
 		add(byCamera, cameras, v.Camera)
 		add(bySource, sources, v.Source)
@@ -186,7 +191,7 @@ func (l *Library) Facets(q Query) Facets {
 	l.mu.RUnlock()
 	ys := byCount(years)
 	slices.SortFunc(ys, func(a, b Facet) int { return strings.Compare(b.Value, a.Value) })
-	return Facets{Years: ys, Tags: byCount(tags), People: byCount(people), Places: byCount(places),
+	return Facets{Years: ys, Tags: byCount(tags), People: byCount(people), Authors: byCount(authors), Places: byCount(places),
 		Cameras: byCount(cameras), Sources: byCount(sources), Loading: l.Loading()}
 }
 

@@ -12,6 +12,7 @@
   const FILTERS = [
     { key: 'year', facet: 'years', label: 'Year', any: 'Any year' },
     { key: 'person', facet: 'people', label: 'People', any: 'Anyone' },
+    { key: 'author', facet: 'authors', label: 'Filmed by', any: 'Anyone' },
     { key: 'place', facet: 'places', label: 'Place', any: 'Anywhere' },
     { key: 'camera', facet: 'cameras', label: 'Camera', any: 'Any camera' },
     { key: 'tag', facet: 'tags', label: 'Tag', any: 'Any tag' },

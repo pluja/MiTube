@@ -427,6 +427,13 @@ func TestPeopleProfiles(t *testing.T) {
 	admin, leo := adminAndFamilyOn(t, srv, st)
 	maya := joinAs(t, srv, admin, "Maya Account")
 
+	// Whoever filmed a video is listed even if they never appear in one.
+	admin.do("PATCH", "/api/admin/videos/2026-01-01_shared", map[string]any{"title": "Shared", "date": "2026-01-01", "people": []string{"Maya"}, "authors": []string{"Dad"}})
+	_, listed := leo.do("GET", "/api/people/Dad", nil)
+	if listed["videos"] != float64(0) || listed["filmed"] != float64(1) {
+		t.Errorf("Dad filmed one video: %v", listed)
+	}
+
 	code, _ := leo.do("GET", "/api/people/Maya", nil)
 	if code != 200 {
 		t.Fatalf("get person: %d", code)
