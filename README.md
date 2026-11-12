@@ -76,6 +76,16 @@ with the titles, dates and comments.
 
 ## Run it
 
+With Docker Compose (see [`docker-compose.yml`](docker-compose.yml): it keeps the container locked down,
+and lists every setting):
+
+```sh
+docker compose up -d
+docker compose logs mitube        # first run: shows the one-time setup link
+```
+
+Or build and run it by hand:
+
 ```sh
 docker build -t mitube .          # or: podman build -t mitube .
 docker run -d --name mitube -p 8080:8080 \
@@ -84,6 +94,9 @@ docker run -d --name mitube -p 8080:8080 \
   mitube
 docker logs mitube                # first run: shows the one-time setup link
 ```
+
+The image is about 50 MB. It has its own small ffmpeg, built to read any video and write only what
+MiTube needs.
 
 On first start the log prints a **setup link** (`/setup/…`). Open it to create the admin account.
 Until then, nobody can sign in, so no one else on your network can claim the admin account first.

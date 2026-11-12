@@ -1,0 +1,71 @@
+# MiTube on a home server.
+#
+#   docker compose up -d
+#   docker compose logs mitube     # first run: shows the one-time setup link
+#
+# The image is private. Log in once on the server with a token that can read
+# packages:   echo $TOKEN | docker login ghcr.io -u <github-user> --password-stdin
+
+services:
+  mitube:
+    image: ghcr.io/pluja/mitube:latest
+    # To build it here instead:  build: .
+    restart: unless-stopped
+
+    ports:
+      # Only this machine. Put Caddy, Tailscale Serve or your NAS's proxy in
+      # front for HTTPS (needed to install the app on a phone), then set
+      # MITUBE_TRUST_PROXY=1 below. To open it on your home network instead,
+      # use "8080:8080".
+      - "127.0.0.1:8080:8080"
+
+    volumes:
+      # Your videos. MiTube writes thumbnails, details and comments here, so
+      # this folder must be writable by user 1000:  chown -R 1000 ./library
+      - ./library:/library
+      # Accounts, sessions and guest links. Back this up too.
+      - ./data:/data
+      # Folders MiTube may read but never changes (a NAS share, a USB disk):
+      # - /mnt/nas/videos:/sources/NAS:ro
+
+    environment:
+      # Only when MiTube is behind a reverse proxy.
+      # MITUBE_TRUST_PROXY: "1"
+      # en, es, ca, it, fr, de or pt: language of occasions and automatic titles.
+      MITUBE_LANGUAGE: en
+      # "off" stops MiTube making browser-friendly and 720p copies of videos.
+      # MITUBE_TRANSCODE: "off"
+      # "south" if summer is in December where you live.
+      # MITUBE_HEMISPHERE: south
+
+      # Optional: subtitles, from a speech-to-text service.
+      # MITUBE_TRANSCRIPTION_API_ENDPOINT: http://whisper:8000/v1
+      # MITUBE_TRANSCRIPTION_API_KEY: ""
+      # MITUBE_TRANSCRIPTION_API_MODEL: whisper-1
+
+      # Optional: suggested titles. The model must understand images.
+      # MITUBE_LLM_ENDPOINT: http://ollama:11434/v1
+      # MITUBE_LLM_KEY: ""
+      # MITUBE_LLM_MODEL: qwen2.5vl:7b
+
+      # Optional: face recognition, with the service below or your own Immich's.
+      # MITUBE_FACES_ENDPOINT: http://immich-machine-learning:3003
+
+    # MiTube only needs to read and write its two folders and /tmp.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  # Optional face recognition. Uncomment this and the MITUBE_FACES_ENDPOINT
+  # line above. Skip it if you already run Immich: point at its container.
+  # immich-machine-learning:
+  #   image: ghcr.io/immich-app/immich-machine-learning:release
+  #   restart: unless-stopped
+  #   volumes:
+  #     - model-cache:/cache   # the face model, downloaded once (about 300 MB)
+
+# volumes:
+#   model-cache:
