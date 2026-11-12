@@ -12,16 +12,46 @@ WORKDIR /src
 COPY go.mod ./
 COPY . .
 COPY --from=web /src/web/dist ./web/dist
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /mitube .
+RUN CGO_ENABLED=0 go build -trimpath -tags timetzdata -ldflags="-s -w" -o /mitube .
 
-# --- 3. Runtime: the binary + ffmpeg (for thumbnails & probing) -------------
+# --- 3. A small ffmpeg: every decoder, only the encoders MiTube uses ---------
+# Alpine's ffmpeg package brings about 125 MB of libraries. This build reads
+# whatever a camera or phone made, and writes only H.264, AAC, Opus, JPEG and
+# PPM, into MP4, Ogg and image streams. ffmpeg and ffprobe share one copy of the code.
+FROM alpine:3.22 AS ffmpeg
+ARG FFMPEG_VERSION=7.1.5
+ARG FFMPEG_SHA256=de668509caf9e35e3cd162473441fdb29538c6d96ed080292b3cf9e6fc5d558f
+RUN apk add --no-cache build-base nasm pkgconf curl xz \
+      x264-dev opus-dev zimg-dev dav1d-dev zlib-dev
+WORKDIR /build
+RUN curl -fsSLO https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz \
+ && echo "${FFMPEG_SHA256}  ffmpeg-${FFMPEG_VERSION}.tar.xz" | sha256sum -c - \
+ && tar -xJf ffmpeg-${FFMPEG_VERSION}.tar.xz --strip-components=1
+RUN ./configure \
+      --enable-gpl --enable-shared --disable-static --disable-debug --disable-doc \
+      --disable-autodetect --disable-network --disable-ffplay \
+      --extra-ldflags=-Wl,-z,stack-size=2097152 \
+      --enable-zlib --enable-libx264 --enable-libopus --enable-libzimg --enable-libdav1d \
+      --disable-encoders --enable-encoder=libx264,aac,libopus,mjpeg,ppm \
+      --disable-muxers  --enable-muxer=mp4,ogg,image2,image2pipe \
+      --disable-protocols --enable-protocol=file,pipe \
+      --disable-devices --disable-hwaccels \
+ && make -j"$(nproc)" \
+ && make DESTDIR=/out install \
+ && rm -rf /out/usr/local/include /out/usr/local/share /out/usr/local/lib/pkgconfig \
+ && strip --strip-unneeded /out/usr/local/bin/* /out/usr/local/lib/*.so.*
+
+# --- 4. Runtime --------------------------------------------------------------
 FROM alpine:3.22
-RUN apk add --no-cache ffmpeg tzdata && adduser -D -u 1000 mitube
+RUN apk add --no-cache x264-libs opus zimg dav1d \
+ && adduser -D -u 1000 mitube && mkdir /data && chown mitube /data
+COPY --from=ffmpeg /out/usr/local/ /usr/local/
 COPY --from=app /mitube /usr/local/bin/mitube
-RUN mkdir /data && chown mitube /data
 # Optional sources: mount folders read-only under /sources (see README).
 ENV MITUBE_LIBRARY=/library MITUBE_DATA=/data MITUBE_SOURCES=/sources MITUBE_ADDR=:8080
 VOLUME /library /data
 USER mitube
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1:8080/api/auth/me || exit 1
 ENTRYPOINT ["mitube"]

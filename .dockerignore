@@ -5,3 +5,9 @@ dev-library
 library
 data
 .git
+demo
+seed
+sources
+docs
+.github
+.envrc
