@@ -5,7 +5,9 @@ import { load, store } from './storage.js';
 
 const CACHE = 'mitube-offline'; // keep in sync with public/sw.js
 
-export const offlineSupported = typeof caches !== 'undefined' && 'serviceWorker' in navigator && isSecureContext;
+// Browsers only offer Cache Storage over HTTPS or on localhost.
+const hasCaches = typeof caches !== 'undefined';
+export const offlineSupported = hasCaches && 'serviceWorker' in navigator && isSecureContext;
 
 /** By id: { video, size, saved } */
 export const saved = $state(load('offline', {}));
@@ -64,7 +66,7 @@ export async function removeOffline(id) {
 }
 
 export async function clearOffline() {
-  await caches.delete(CACHE).catch(() => {});
+  if (hasCaches) await caches.delete(CACHE).catch(() => {});
   for (const id of Object.keys(saved)) delete saved[id];
   store('offline', null);
 }

@@ -18,6 +18,7 @@ export const canDownload = (video) => isAdmin() || !!video?.downloadable;
 export async function loadSession() {
   try {
     const r = await api.me();
+    if (r.user) await claimDevice(r.user);
     session.user = r.user;
     session.needsSetup = r.needsSetup;
     session.features = r.features ?? {};
@@ -33,7 +34,8 @@ export async function loadSession() {
   if (session.user) syncProgress();
 }
 
-export function signedIn(user) {
+export async function signedIn(user) {
+  await claimDevice(user);
   session.user = user;
   remember(user);
   session.needsSetup = false;
@@ -42,11 +44,24 @@ export function signedIn(user) {
 
 export async function logout() {
   try { await api.logout(); } catch {}
+  await forgetDevice();
+  session.user = null;
+  remember(null);
+  navigate('/', { replace: true });
+}
+
+// Saved videos, progress and cached pages belong to whoever signed in
+// last. A session that simply expired never runs logout, so they are also
+// wiped when someone else signs in on this device.
+async function claimDevice(user) {
+  if (load('owner') !== user.id) await forgetDevice();
+  store('owner', user.id);
+}
+
+async function forgetDevice() {
   closePlayer();
   clearProgress();
   await clearOffline();
   try { for (const k of await caches.keys()) await caches.delete(k); } catch {}
-  session.user = null;
-  remember(null);
-  navigate('/', { replace: true });
+  store('owner', null);
 }

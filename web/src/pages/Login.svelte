@@ -15,7 +15,7 @@
     busy = true;
     error = '';
     try {
-      signedIn((await api.login(name, password)).user);
+      await signedIn((await api.login(name, password)).user);
     } catch (err) {
       error = err.message;
     }

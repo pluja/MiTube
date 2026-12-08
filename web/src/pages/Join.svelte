@@ -35,7 +35,7 @@
     busy = true;
     try {
       const r = mode === 'setup' ? await api.setup(token, name, password) : await api.join(token, name, password);
-      signedIn(r.user);
+      await signedIn(r.user);
       navigate('/', { replace: true });
     } catch (err) {
       error = err.message;
