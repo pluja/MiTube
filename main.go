@@ -4,6 +4,7 @@
 //	mitube scan                  index the library, make thumbnails, then exit
 //	mitube reset-password NAME   print a one-hour password reset link
 //	                             (for when the only admin is locked out)
+//	mitube version               print the version
 //
 // Configuration (flags override environment):
 //
@@ -58,6 +59,9 @@ import (
 	"mitube/web"
 )
 
+// version is set when a release is built: -ldflags "-X main.version=1.2.0".
+var version = "dev"
+
 var (
 	libDir  = flag.String("library", env("MITUBE_LIBRARY", "./library"), "library folder")
 	dataDir = flag.String("data", env("MITUBE_DATA", "./data"), "data folder (accounts, progress)")
@@ -79,8 +83,10 @@ func main() {
 		log.Print("scan complete")
 	case "reset-password":
 		resetPassword(strings.Join(flag.Args()[1:], " "))
+	case "version":
+		fmt.Println(version)
 	default:
-		log.Fatalf("unknown command %q (use serve, scan or reset-password)", cmd)
+		log.Fatalf("unknown command %q (use serve, scan, reset-password or version)", cmd)
 	}
 }
 
@@ -129,7 +135,7 @@ func serve() {
 		}
 	}()
 	srv := &http.Server{Addr: *addr, Handler: h, ReadHeaderTimeout: 10 * time.Second}
-	log.Printf("mitube serving %s on %s", lib.Root, *addr)
+	log.Printf("mitube %s serving %s on %s", version, lib.Root, *addr)
 	log.Fatal(srv.ListenAndServe())
 }
 

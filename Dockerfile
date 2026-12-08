@@ -8,11 +8,12 @@ RUN npm run build
 
 # --- 2. Build the Go binary with the UI embedded ----------------------------
 FROM golang:1.26-alpine AS app
+ARG VERSION=dev
 WORKDIR /src
 COPY go.mod ./
 COPY . .
 COPY --from=web /src/web/dist ./web/dist
-RUN CGO_ENABLED=0 go build -trimpath -tags timetzdata -ldflags="-s -w" -o /mitube .
+RUN CGO_ENABLED=0 go build -trimpath -tags timetzdata -ldflags="-s -w -X main.version=${VERSION}" -o /mitube .
 
 # --- 3. A small ffmpeg: every decoder, only the encoders MiTube uses ---------
 # Alpine's ffmpeg package brings about 125 MB of libraries. This build reads
@@ -42,13 +43,21 @@ RUN ./configure \
  && strip --strip-unneeded /out/usr/local/bin/* /out/usr/local/lib/*.so.*
 
 # --- 4. Runtime --------------------------------------------------------------
-FROM alpine:3.22
-RUN apk add --no-cache x264-libs opus zimg dav1d \
+# Alpine with ffmpeg's libraries, then without apk: it is the only user of
+# OpenSSL (about 6 MB). MiTube's own HTTPS calls use Go's TLS and the CA list.
+FROM alpine:3.22 AS base
+RUN apk add --no-cache x264-libs opus zimg dav1d zlib ca-certificates-bundle \
+ && apk del --no-cache apk-tools ssl_client libssl3 libcrypto3 \
+ && rm -rf /lib/apk /etc/apk /var/cache/apk \
  && adduser -D -u 1000 mitube && mkdir /data && chown mitube /data
+
+FROM scratch
+COPY --from=base / /
 COPY --from=ffmpeg /out/usr/local/ /usr/local/
 COPY --from=app /mitube /usr/local/bin/mitube
 # Optional sources: mount folders read-only under /sources (see README).
-ENV MITUBE_LIBRARY=/library MITUBE_DATA=/data MITUBE_SOURCES=/sources MITUBE_ADDR=:8080
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    MITUBE_LIBRARY=/library MITUBE_DATA=/data MITUBE_SOURCES=/sources MITUBE_ADDR=:8080
 VOLUME /library /data
 USER mitube
 EXPOSE 8080
