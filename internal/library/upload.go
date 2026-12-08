@@ -180,6 +180,9 @@ func (l *Library) placeVideo(src, parent, file, name string, d Details, guessed 
 	if parent == "" {
 		parent = filepath.Join(l.Root, d.Date[:4])
 	}
+	if strings.EqualFold(file, WebFile) || strings.EqualFold(file, LiteFile) { // MiTube's own copies are called that
+		file = "video" + strings.ToLower(filepath.Ext(file))
+	}
 
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return Video{}, err

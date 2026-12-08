@@ -751,3 +751,31 @@ func TestEvents(t *testing.T) {
 		t.Errorf("videos of the event: %d", len(items))
 	}
 }
+
+// A source file may be called lite.mp4 or web.mp4, but in the library those
+// names are MiTube's own copies, which would be written over the original.
+func TestImportRenamesReservedFileNames(t *testing.T) {
+	root, data, sources := t.TempDir(), t.TempDir(), t.TempDir()
+	for _, f := range []string{"a/" + LiteFile, "b/" + WebFile} {
+		os.MkdirAll(filepath.Dir(filepath.Join(sources, "NAS", f)), 0o755)
+		makeClip(t, filepath.Join(sources, "NAS", f), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac")
+	}
+	lib := openLib(t, root, Options{Sources: sources, Data: data})
+	if err := lib.Scan(); err != nil {
+		t.Fatal(err)
+	}
+	lib.Wait()
+	waiting, _ := lib.Inbox(false, 0, 10)
+	if len(waiting) != 2 {
+		t.Fatalf("waiting: %d, want 2", len(waiting))
+	}
+	for _, v := range waiting {
+		got, err := lib.Import(v.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if name := filepath.Base(got.Video); name == LiteFile || name == WebFile {
+			t.Errorf("imported %s keeps the reserved name %s", v.Video, name)
+		}
+	}
+}
