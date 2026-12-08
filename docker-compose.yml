@@ -1,13 +1,12 @@
 # MiTube on a home server.
 #
+#   mkdir -p library data && sudo chown -R 1000 library data
 #   docker compose up -d
 #   docker compose logs mitube     # first run: shows the one-time setup link
-#
-# The image is private. Log in once on the server with a token that can read
-# packages:   echo $TOKEN | docker login ghcr.io -u <github-user> --password-stdin
 
 services:
   mitube:
+    # latest is the newest release; pin a version (e.g. 1.2) to upgrade when you choose.
     image: ghcr.io/pluja/mitube:latest
     # To build it here instead:  build: .
     restart: unless-stopped
@@ -20,8 +19,8 @@ services:
       - "127.0.0.1:8080:8080"
 
     volumes:
-      # Your videos. MiTube writes thumbnails, details and comments here, so
-      # this folder must be writable by user 1000:  chown -R 1000 ./library
+      # Your videos. MiTube writes thumbnails, details and comments here.
+      # Both folders must be writable by user 1000 (see the top of this file).
       - ./library:/library
       # Accounts, sessions and guest links. Back this up too.
       - ./data:/data

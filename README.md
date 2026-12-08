@@ -80,22 +80,27 @@ With Docker Compose (see [`docker-compose.yml`](docker-compose.yml): it keeps th
 and lists every setting):
 
 ```sh
+mkdir -p library data && sudo chown -R 1000 library data   # MiTube runs as user 1000
 docker compose up -d
 docker compose logs mitube        # first run: shows the one-time setup link
 ```
 
-Or build and run it by hand:
+Or with `docker run`:
 
 ```sh
-docker build -t mitube .          # or: podman build -t mitube .
+sudo chown -R 1000 /path/to/library /path/to/mitube-data
 docker run -d --name mitube -p 8080:8080 \
   -v /path/to/library:/library \
   -v /path/to/mitube-data:/data \
-  mitube
+  ghcr.io/pluja/mitube:latest
 docker logs mitube                # first run: shows the one-time setup link
 ```
 
-The image is about 50 MB. It has its own small ffmpeg, built to read any video and write only what
+Images are built for x86 and ARM (a Raspberry Pi or most NAS boxes). `latest` is the newest release;
+pin a version such as `1.2.0` (or `1.2` for its fixes) to upgrade when you choose. `edge` follows
+every change on `main`. To build it yourself: `docker build -t mitube .`
+
+The image is about 45 MB. It has its own small ffmpeg, built to read any video and write only what
 MiTube needs.
 
 On first start the log prints a **setup link** (`/setup/…`). Open it to create the admin account.
@@ -426,8 +431,8 @@ MITUBE_FACES_MODEL=buffalo_l                                # the default, as in
     they're allowed to stream, so only share what you're comfortable with.
   - `Referrer-Policy: no-referrer` and a strict CSP are sent on every page, so links can't leak to
     other sites.
-- **Locked out?** If no admin can sign in, run `docker exec mitube mitube reset-password <name>`
-  on the server. It prints a one-hour, single-use link to choose a new password.
+- **Locked out?** If no admin can sign in, run `docker compose exec mitube mitube reset-password <name>`
+  (or `docker exec mitube mitube reset-password <name>`) on the server. It prints a one-hour, single-use link to choose a new password.
 - Passwords use PBKDF2-SHA256 (600,000 iterations) from Go's standard library. Sign-in is
   rate-limited, and state-changing requests from other sites are rejected.
 
@@ -544,3 +549,13 @@ accepts a guest session, but only for that guest's one video.
 | POST | `/api/admin/faces/decide` | `{action: name\|not\|ignore, name, faces: [{video, n}]}`, answers `{before}`; `{action: restore, states: before}` undoes it (admin) |
 | GET | `/media/faces/{id}/{n}` | one face's picture (family only) |
 | GET | `/media/inbox/{id}/video` · `/thumb` | preview a source video that isn't published (admins only) |
+
+## License
+
+MiTube is free software under the [GNU Affero General Public License v3.0](LICENSE): you may use,
+change and share it, and if you run a changed version for others, you must offer them its source.
+
+The Docker image also contains [FFmpeg](https://ffmpeg.org) (built with
+[x264](https://www.videolan.org/developers/x264.html), so under the GPL v2 or later), and Alpine Linux
+packages under their own licenses. The [`Dockerfile`](Dockerfile) shows exactly which FFmpeg release
+is downloaded and how it is built; its source is at <https://ffmpeg.org/releases/>.
