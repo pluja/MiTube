@@ -256,7 +256,7 @@ func follow(tracks *[]*track, d detection, i int, frame *image.RGBA) {
 	t.add(d.vector)
 	t.frames[i] = true
 	t.to, t.seen = at, t.seen+1
-	if clear := d.score * d.box.side(); clear > t.best {
+	if clear := d.score * d.box.side(); clear > t.best || t.thumb == nil {
 		t.best, t.at, t.side = clear, at, int(d.box.side())
 		t.thumb = crop(frame, d.box)
 	}

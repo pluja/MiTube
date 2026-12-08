@@ -27,3 +27,19 @@ func TestThumbCacheCountsEachPictureOnce(t *testing.T) {
 		t.Errorf("size after forgetting: %d", decoded.size)
 	}
 }
+
+// A service that sends no score (0) must still give each face a picture,
+// or making the grid of faces crashes.
+func TestFaceWithoutScoreGetsAPicture(t *testing.T) {
+	frame := image.NewRGBA(image.Rect(0, 0, 640, 480))
+	vec := normalized(make([]float32, 512))
+	vec[0] = 1
+	var tracks []*track
+	for i := range 3 {
+		follow(&tracks, detection{box: box{100, 100, 300, 300}, score: 0, vector: vec}, i, frame)
+	}
+	if len(tracks) != 1 || tracks[0].thumb == nil {
+		t.Fatalf("got %d tracks, first has picture: %v", len(tracks), len(tracks) > 0 && tracks[0].thumb != nil)
+	}
+	grid([]*image.RGBA{tracks[0].thumb})
+}
