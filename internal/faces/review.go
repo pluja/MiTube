@@ -266,7 +266,7 @@ func (s *Service) change(refs []Ref, decide func(*Face, State), to ...State) ([]
 	}
 	var before []State
 	var errs []error
-	var touched []*indexed
+	touched := map[*indexed]map[string]string{} // with the names confirmed in it before
 	named := map[string][]*entry{}
 	var unnamed []string
 	for id, ns := range byVideo {
@@ -306,7 +306,7 @@ func (s *Service) change(refs []Ref, decide func(*Face, State), to ...State) ([]
 			for _, e := range changed {
 				s.idx.insert(e)
 			}
-			s.idx.replaceOpen(iv)
+			s.idx.replaceOpen(iv, had)
 			errs = append(errs, err)
 			continue
 		}
@@ -314,7 +314,7 @@ func (s *Service) change(refs []Ref, decide func(*Face, State), to ...State) ([]
 			errs = append(errs, err)
 		}
 		before = append(before, olds...)
-		touched = append(touched, iv)
+		touched[iv] = had
 		for i, e := range changed {
 			if olds[i].Person != "" {
 				unnamed = append(unnamed, olds[i].Person)
@@ -330,8 +330,8 @@ func (s *Service) change(refs []Ref, decide func(*Face, State), to ...State) ([]
 	for name, es := range named {
 		s.idx.offer(name, es)
 	}
-	for _, iv := range touched {
-		s.idx.replaceOpen(iv)
+	for iv, had := range touched {
+		s.idx.replaceOpen(iv, had)
 	}
 	return before, errors.Join(errs...)
 }
@@ -347,12 +347,16 @@ func (iv *indexed) names() map[string]string {
 	return out
 }
 
+// errSamePeople leaves meta.json unwritten: each write waits for the disk.
+var errSamePeople = errors.New("people unchanged")
+
 // people adds names newly on the video's faces to its people, and takes
 // off those no face has any more, if MiTube put them there.
 func (s *Service) people(iv *indexed, had map[string]string) error {
 	now := iv.names()
 	var added []string
 	v, err := s.lib.UpdateMeta(iv.v.ID, func(m *library.Meta) error {
+		listed := len(m.People)
 		for k, name := range had {
 			if _, still := now[k]; !still && hasName(iv.file.Added, name) {
 				m.People = slices.DeleteFunc(m.People, func(p string) bool { return fold(p) == k })
@@ -368,12 +372,18 @@ func (s *Service) people(iv *indexed, had map[string]string) error {
 			m.People = append(m.People, name)
 			added = append(added, name)
 		}
+		if len(m.People) == listed && len(added) == 0 {
+			return errSamePeople
+		}
 		return nil
 	})
-	if err != nil {
+	switch {
+	case errors.Is(err, errSamePeople):
+	case err != nil:
 		return err
+	default:
+		iv.v = v
 	}
-	iv.v = v
 	iv.file.Added = slices.DeleteFunc(iv.file.Added, func(n string) bool { _, still := now[fold(n)]; return !still })
 	iv.file.Added = append(iv.file.Added, added...)
 	return nil

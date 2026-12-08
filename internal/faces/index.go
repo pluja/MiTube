@@ -219,11 +219,19 @@ func (x *index) leave(e *entry) {
 	}
 }
 
-// replaceOpen sorts a video's open faces again: who each can be depends on
-// who is named in the video, and that just changed.
-func (x *index) replaceOpen(iv *indexed) {
+// replaceOpen sorts a video's open faces again after the names confirmed
+// in it changed from had: who each can be depends on them. A name added
+// only rules a face out, so only those suggested as it move; a name taken
+// off may suit any of them. Placing is what costs, against every group.
+func (x *index) replaceOpen(iv *indexed, had map[string]string) {
+	now, freed := iv.names(), false
+	for k := range had {
+		if _, still := now[k]; !still {
+			freed = true
+		}
+	}
 	for _, e := range iv.entries {
-		if x.open[e] {
+		if x.open[e] && (freed || e.like != "" && e.cannotBe(e.like)) {
 			x.leave(e)
 			x.place(e)
 		}

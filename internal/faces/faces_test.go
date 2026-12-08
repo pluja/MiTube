@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"mitube/internal/ai"
 	"mitube/internal/atomicfile"
@@ -345,5 +346,33 @@ func TestAppearancesJoinNearbySightings(t *testing.T) {
 	}
 	if s.Appearances("2001-01-01_missing") != nil {
 		t.Error("a cast for a video that isn't there")
+	}
+}
+
+// A decision that leaves a video's people as they were doesn't write its
+// meta.json: on a slow disk, each write is felt when naming many faces.
+func TestSamePeopleLeaveMetaAlone(t *testing.T) {
+	s, _ := newLibrary(t, map[string][]vector{"2001-01-01_a": {face(3, 0)}, "2002-01-01_b": {face(3, 0.1)}},
+		map[string][]string{"2001-01-01_a": {"Leo"}})
+	s.Review() // reads the faces in
+	refs := []Ref{{"2001-01-01_a", 0}, {"2002-01-01_b", 0}}
+	old := time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, id := range []string{"2001-01-01_a", "2002-01-01_b"} {
+		os.Chtimes(filepath.Join(s.idx.videos[id].v.Dir(), library.MetaFile), old, old)
+	}
+	if _, err := s.Name(refs, "Leo"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Not(refs[1:], "Leo"); err != nil {
+		t.Fatal(err)
+	}
+	for id, rewritten := range map[string]bool{"2001-01-01_a": false, "2002-01-01_b": true} {
+		fi, _ := os.Stat(filepath.Join(s.idx.videos[id].v.Dir(), library.MetaFile))
+		if fi.ModTime().After(old) != rewritten {
+			t.Errorf("%s: meta.json rewritten %v, want %v", id, fi.ModTime().After(old), rewritten)
+		}
+	}
+	if v := s.idx.videos["2002-01-01_b"].v; len(v.People) != 0 {
+		t.Errorf("unnamed face left %v on the video", v.People)
 	}
 }
