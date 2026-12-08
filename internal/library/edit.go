@@ -1,6 +1,7 @@
 package library
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"mitube/internal/atomicfile"
 	"mitube/internal/usererr"
 )
 
@@ -124,37 +126,99 @@ func (l *Library) AddFolder(dir string) (Video, error) {
 }
 
 // UpdateMeta never renames the folder, so links, comments and guest links
-// keep working. Updates run one at a time, so none undoes another; the
-// library stays readable while meta.json is written, which waits for the
-// disk.
+// keep working.
 func (l *Library) UpdateMeta(id string, fn func(*Meta) error) (Video, error) {
+	updated, failed := l.UpdateMetas([]string{id}, func(_ string, m *Meta) error { return fn(m) })
+	return updated[id], failed[id]
+}
+
+// UpdateMetas is UpdateMeta for many videos, whose meta.json files are
+// saved together (atomicfile.WriteAll): one at a time, a large batch waits
+// minutes on some disks. A video whose fn fails is left as it was, with
+// its error in failed; one whose meta comes out the same isn't written.
+// Updates run one at a time, so none undoes another; the library stays
+// readable while they're saved.
+func (l *Library) UpdateMetas(ids []string, fn func(id string, m *Meta) error) (updated map[string]Video, failed map[string]error) {
 	l.metaMu.Lock()
 	defer l.metaMu.Unlock()
-	l.mu.RLock()
-	v := l.lookup(id)
-	var m Meta
-	if v != nil {
-		m = v.Meta
-		m.Tags, m.People, m.Authors = slices.Clone(m.Tags), slices.Clone(m.People), slices.Clone(m.Authors)
+	updated, failed = map[string]Video{}, map[string]error{}
+	type change struct {
+		id string
+		m  Meta
 	}
-	l.mu.RUnlock()
-	if v == nil {
-		return Video{}, ErrNotFound
+	var changes, same []change
+	var files []atomicfile.File
+	for _, id := range slices.Compact(slices.Sorted(slices.Values(ids))) {
+		l.mu.RLock()
+		v := l.lookup(id)
+		var m Meta
+		var dir string
+		if v != nil {
+			m, dir = v.Meta, v.dir
+			m.Tags, m.People, m.Authors = slices.Clone(m.Tags), slices.Clone(m.People), slices.Clone(m.Authors)
+		}
+		l.mu.RUnlock()
+		if v == nil {
+			failed[id] = ErrNotFound
+			continue
+		}
+		before, err := atomicfile.JSON(&m)
+		if err == nil {
+			err = fn(id, &m)
+		}
+		var after []byte
+		if err == nil {
+			after, err = atomicfile.JSON(&m)
+		}
+		switch {
+		case err != nil:
+			failed[id] = err
+		case bytes.Equal(before, after):
+			same = append(same, change{id, m})
+		default:
+			changes = append(changes, change{id, m})
+			files = append(files, atomicfile.File{Path: filepath.Join(dir, MetaFile), Data: after, Perm: 0o644})
+		}
 	}
-	if err := fn(&m); err != nil {
-		return Video{}, err
-	}
-	if err := writeMeta(v.dir, &m); err != nil {
-		return Video{}, err
+	written, err := atomicfile.WriteAll(files)
+	for _, c := range changes[written:] {
+		failed[c.id] = err
 	}
 
+	var shown []change
 	l.mu.Lock()
-	// A scan that finished meanwhile may have read the old meta.json: the
-	// new one goes on whatever it put in the index.
-	v = l.lookup(id)
-	if v == nil { // trashed meanwhile
-		l.mu.Unlock()
-		return Video{}, ErrNotFound
+	for _, c := range changes[:written] {
+		if l.applyMeta(c.id, c.m) {
+			shown = append(shown, c)
+		} else if l.lookup(c.id) == nil {
+			failed[c.id] = ErrNotFound // trashed meanwhile
+		}
+	}
+	l.mu.Unlock()
+	for _, c := range shown {
+		l.makeCopies(c.id, c.m)
+	}
+	for _, c := range append(changes[:written], same...) {
+		if _, gone := failed[c.id]; gone {
+			continue
+		}
+		if v, ok := l.Find(c.id); ok {
+			updated[c.id] = v
+		} else {
+			failed[c.id] = ErrNotFound // trashed meanwhile
+		}
+	}
+	return updated, failed
+}
+
+// applyMeta puts meta just saved on the video, and says whether that put
+// it in the library. A scan that finished meanwhile may have read the old
+// meta.json: the new one goes on whatever it put in the index. Caller
+// holds l.mu.
+func (l *Library) applyMeta(id string, m Meta) (nowShown bool) {
+	v := l.lookup(id)
+	if v == nil {
+		return false
 	}
 	l.touch(id)
 	// Re-place it: the date sets its position, and for source videos the
@@ -168,13 +232,7 @@ func (l *Library) UpdateMeta(id string, fn func(*Meta) error) (Video, error) {
 	if subtitlesChanged {
 		v.loadTranscript()
 	}
-	nowShown := l.place(v)
-	l.mu.Unlock()
-	if nowShown && !wasShown {
-		l.makeCopies(id, m)
-	}
-	got, _ := l.Find(id)
-	return got, nil
+	return l.place(v) && !wasShown
 }
 
 func (l *Library) SetDetails(id string, d Details) (Video, error) {
@@ -203,7 +261,7 @@ func (l *Library) SetDetails(id string, d Details) (Video, error) {
 // source video is hidden instead, as its file isn't MiTube's to move.
 func (l *Library) Trash(id string) error {
 	if v, ok := l.Get(id); ok && v.Source != "" {
-		return l.Decide(id, Hidden)
+		return l.Decide(Hidden, id)
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()

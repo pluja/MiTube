@@ -1,8 +1,11 @@
 package atomicfile
 
 import (
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -42,4 +45,54 @@ func TestMoveAcrossFolders(t *testing.T) {
 	if _, err := os.Stat(from); !os.IsNotExist(err) {
 		t.Error("the original is still there")
 	}
+}
+
+func TestWriteAllReplacesEach(t *testing.T) {
+	root := t.TempDir()
+	var files []File
+	for i := range 100 {
+		dir := filepath.Join(root, fmt.Sprint(i%7))
+		os.MkdirAll(dir, 0o755)
+		path := filepath.Join(dir, fmt.Sprintf("%d.json", i))
+		os.WriteFile(path, []byte("old"), 0o644)
+		files = append(files, File{path, []byte(fmt.Sprint("new ", i)), 0o600})
+	}
+	if n, err := WriteAll(files); err != nil || n != len(files) {
+		t.Fatalf("wrote %d: %v", n, err)
+	}
+	for i, f := range files {
+		b, _ := os.ReadFile(f.Path)
+		fi, _ := os.Stat(f.Path)
+		if string(b) != fmt.Sprint("new ", i) || fi.Mode().Perm() != 0o600 {
+			t.Errorf("%s: %q %v", f.Path, b, fi.Mode())
+		}
+	}
+	assertNoTemps(t, root)
+}
+
+func TestWriteAllReplacesNoneIfOneFails(t *testing.T) {
+	root := t.TempDir()
+	kept := filepath.Join(root, "meta.json")
+	os.WriteFile(kept, []byte("old"), 0o644)
+	_, err := WriteAll([]File{
+		{kept, []byte("new"), 0o644},
+		{filepath.Join(root, "gone", "meta.json"), []byte("new"), 0o644},
+	})
+	if err == nil {
+		t.Fatal("no error for a folder that doesn't exist")
+	}
+	if b, _ := os.ReadFile(kept); string(b) != "old" {
+		t.Errorf("replaced although another failed: %q", b)
+	}
+	assertNoTemps(t, root)
+}
+
+func assertNoTemps(t *testing.T, root string) {
+	t.Helper()
+	filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if strings.Contains(d.Name(), ".tmp") {
+			t.Errorf("temporary file left: %s", path)
+		}
+		return nil
+	})
 }

@@ -245,15 +245,21 @@ func (l *Library) loadSourceVideo(source, root, rel string) (*Video, error) {
 }
 
 // Decide with "" puts a hidden source video back up for review.
-func (l *Library) Decide(id, decision string) error {
+// Decide changes nothing unless every video is a source video.
+func (l *Library) Decide(decision string, ids ...string) error {
 	if decision != Published && decision != Hidden && decision != "" {
 		return usererr.Error("Unknown decision.")
 	}
-	if v, ok := l.Find(id); !ok || v.Source == "" {
-		return ErrNotFound
+	for _, id := range ids {
+		if v, ok := l.Find(id); !ok || v.Source == "" {
+			return ErrNotFound
+		}
 	}
-	_, err := l.UpdateMeta(id, func(m *Meta) error { m.Decision = decision; return nil })
-	return err
+	_, failed := l.UpdateMetas(ids, func(_ string, m *Meta) error { m.Decision = decision; return nil })
+	for _, err := range failed { // a full disk fails them all alike
+		return err
+	}
+	return nil
 }
 
 // Inbox lists source videos waiting for review or, with hidden, the

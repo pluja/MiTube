@@ -376,3 +376,31 @@ func TestSamePeopleLeaveMetaAlone(t *testing.T) {
 		t.Errorf("unnamed face left %v on the video", v.People)
 	}
 }
+
+// When faces.json can't be saved, the decision is undone everywhere: the
+// faces in memory and the names it put on meta.json, so nothing disagrees
+// after a restart.
+func TestUnsavedFacesLeaveNoNames(t *testing.T) {
+	s, _ := newLibrary(t, map[string][]vector{"2001-01-01_a": {face(4, 0)}, "2002-01-01_b": {face(4, 0.1)}}, nil)
+	s.Review()
+	blocked := filepath.Join(s.idx.videos["2002-01-01_b"].v.Dir(), library.FacesFile)
+	os.Remove(blocked)
+	os.Mkdir(blocked, 0o755) // a file can't be renamed over a folder
+	if _, err := s.Name([]Ref{{"2001-01-01_a", 0}, {"2002-01-01_b", 0}}, "Leo"); err == nil {
+		t.Fatal("no error")
+	}
+	for _, id := range []string{"2001-01-01_a", "2002-01-01_b"} {
+		iv := s.idx.videos[id]
+		var m library.Meta
+		b, _ := os.ReadFile(filepath.Join(iv.v.Dir(), library.MetaFile))
+		json.Unmarshal(b, &m)
+		var f File
+		b, _ = os.ReadFile(filepath.Join(iv.v.Dir(), library.FacesFile))
+		json.Unmarshal(b, &f)
+		saved := len(f.Faces) > 0 && f.Faces[0].Person == "Leo"
+		inMemory := iv.entries[0].face.Person == "Leo"
+		if inMemory != saved || slices.Contains(m.People, "Leo") != saved || slices.Contains(iv.v.People, "Leo") != saved {
+			t.Errorf("%s: faces.json says named %v, memory %v, meta.json people %v, index people %v", id, saved, inMemory, m.People, iv.v.People)
+		}
+	}
+}

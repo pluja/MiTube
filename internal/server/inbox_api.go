@@ -53,11 +53,9 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 			body.IDs = append(body.IDs, v.ID)
 		}
 	}
-	for _, id := range body.IDs {
-		if err := s.lib.Decide(id, body.Decision); err != nil {
-			fail(w, http.StatusBadRequest, err)
-			return
-		}
+	if err := s.lib.Decide(body.Decision, body.IDs...); err != nil {
+		fail(w, http.StatusBadRequest, err)
+		return
 	}
 	writeJSON(w, map[string]int{"videos": len(body.IDs)})
 }

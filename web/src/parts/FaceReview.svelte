@@ -100,7 +100,7 @@
     </div>
     {#if onskip}<Button variant="ghost" disabled={busy} onclick={onskip}>Skip</Button>{/if}
     <Button variant="filled" disabled={busy || !name.trim() || !chosen.length} onclick={save}>
-      {name.trim() ? `This is ${name.trim()}` : 'Type a name'}
+      {busy ? 'Saving…' : name.trim() ? `This is ${name.trim()}` : 'Type a name'}
     </Button>
   {/snippet}
 </Dialog>

@@ -252,9 +252,10 @@ func (e *entry) set(st State) {
 }
 
 // change decides about each face (with its State in to, if given), brings
-// each video's people in line, saves faces.json and updates the index.
-// A video whose people can't be updated is left as it was; it's the other
-// videos' states that come back, for undo.
+// each video's people in line, saves faces.json and updates the index. The
+// videos are saved together: one by one, a large group waits minutes on
+// some disks. A video whose people can't be updated is left as it was;
+// it's the other videos' states that come back, for undo.
 func (s *Service) change(refs []Ref, decide func(*Face, State), to ...State) ([]State, error) {
 	byVideo := map[string][]int{}
 	target := map[Ref]State{}
@@ -264,60 +265,131 @@ func (s *Service) change(refs []Ref, decide func(*Face, State), to ...State) ([]
 			target[r] = to[i]
 		}
 	}
-	var before []State
+	type decided struct {
+		iv      *indexed
+		changed []*entry
+		olds    []State
+		had     map[string]string // the names confirmed in it before
+		added   []string          // to its people
+		removed []string          // from its people
+		file    File              // as saved before
+	}
 	var errs []error
-	touched := map[*indexed]map[string]string{} // with the names confirmed in it before
-	named := map[string][]*entry{}
-	var unnamed []string
+	report := func(err error) { // once each: a full disk fails every video alike
+		if !slices.ContainsFunc(errs, func(e error) bool { return e.Error() == err.Error() }) {
+			errs = append(errs, err)
+		}
+	}
+	undo := func(d *decided) {
+		for i, e := range d.changed {
+			s.idx.remove(e)
+			e.set(d.olds[i])
+		}
+		for _, e := range d.changed {
+			s.idx.insert(e)
+		}
+		s.idx.replaceOpen(d.iv, d.had)
+	}
+	videos := map[string]*decided{}
 	for id, ns := range byVideo {
 		iv := s.idx.videos[id]
 		if iv == nil {
-			errs = append(errs, errGone)
+			report(errGone)
 			continue
 		}
-		var changed []*entry
-		var olds []State
+		d := &decided{iv: iv, had: iv.names(), file: iv.file}
+		d.file.Added = slices.Clone(iv.file.Added)
 		for _, n := range ns {
 			if n < 0 || n >= len(iv.entries) {
-				errs = append(errs, errGone)
+				report(errGone)
 				continue
 			}
-			if e := iv.entries[n]; !slices.Contains(changed, e) {
-				changed = append(changed, e)
-				olds = append(olds, e.state())
+			if e := iv.entries[n]; !slices.Contains(d.changed, e) {
+				d.changed = append(d.changed, e)
+				d.olds = append(d.olds, e.state())
 			}
 		}
-		if len(changed) == 0 {
+		if len(d.changed) == 0 {
 			continue
 		}
-		had := iv.names()
-		for _, e := range changed {
+		for _, e := range d.changed {
 			s.idx.remove(e)
 			decide(e.face, target[Ref{id, e.n}])
 		}
-		for _, e := range changed { // only once all are decided: cannotBe looks at the others
+		for _, e := range d.changed { // only once all are decided: cannotBe looks at the others
 			s.idx.insert(e)
 		}
-		if err := s.people(iv, had); err != nil {
-			for i, e := range changed {
-				s.idx.remove(e)
-				e.set(olds[i])
-			}
-			for _, e := range changed {
-				s.idx.insert(e)
-			}
-			s.idx.replaceOpen(iv, had)
-			errs = append(errs, err)
+		videos[id] = d
+	}
+
+	updated, failed := s.lib.UpdateMetas(slices.Collect(maps.Keys(videos)), func(id string, m *library.Meta) error {
+		d := videos[id]
+		var err error
+		d.added, d.removed, err = people(d.iv, d.had, m)
+		return err
+	})
+	var saved []*decided
+	var files []atomicfile.File
+	for id, d := range videos {
+		if err := failed[id]; err != nil {
+			undo(d)
+			report(err)
 			continue
 		}
-		if err := atomicfile.WriteJSON(filepath.Join(iv.v.Dir(), library.FacesFile), iv.file, 0o644); err != nil {
-			errs = append(errs, err)
+		iv := d.iv
+		iv.v = updated[id]
+		now := iv.names()
+		iv.file.Added = slices.DeleteFunc(iv.file.Added, func(n string) bool { _, still := now[fold(n)]; return !still })
+		iv.file.Added = append(iv.file.Added, d.added...)
+		b, err := atomicfile.JSON(iv.file)
+		if err == nil {
+			files = append(files, atomicfile.File{Path: filepath.Join(iv.v.Dir(), library.FacesFile), Data: b, Perm: 0o644})
+			saved = append(saved, d)
+			continue
 		}
-		before = append(before, olds...)
-		touched[iv] = had
-		for i, e := range changed {
-			if olds[i].Person != "" {
-				unnamed = append(unnamed, olds[i].Person)
+		iv.file = d.file
+		undo(d)
+		report(err)
+	}
+	// Faces that couldn't be saved go back to how they were, and so do the
+	// people their decision changed, or meta.json and faces.json disagree.
+	written, err := atomicfile.WriteAll(files)
+	if err != nil {
+		report(err)
+		unsaved := map[string]*decided{}
+		for _, d := range saved[written:] {
+			d.iv.file = d.file
+			undo(d)
+			unsaved[d.iv.v.ID] = d
+		}
+		saved = saved[:written]
+		updated, failed := s.lib.UpdateMetas(slices.Collect(maps.Keys(unsaved)), func(id string, m *library.Meta) error {
+			d := unsaved[id]
+			m.People = slices.DeleteFunc(m.People, func(p string) bool { return hasName(d.added, p) })
+			for _, name := range d.removed {
+				if !hasName(m.People, name) {
+					m.People = append(m.People, name)
+				}
+			}
+			return nil
+		})
+		for id, d := range unsaved {
+			if err := failed[id]; err != nil {
+				report(err)
+				continue
+			}
+			d.iv.v = updated[id]
+		}
+	}
+
+	var before []State
+	named := map[string][]*entry{}
+	var unnamed []string
+	for _, d := range saved {
+		before = append(before, d.olds...)
+		for i, e := range d.changed {
+			if d.olds[i].Person != "" {
+				unnamed = append(unnamed, d.olds[i].Person)
 			}
 			if e.face.Person != "" {
 				named[e.face.Person] = append(named[e.face.Person], e)
@@ -330,8 +402,8 @@ func (s *Service) change(refs []Ref, decide func(*Face, State), to ...State) ([]
 	for name, es := range named {
 		s.idx.offer(name, es)
 	}
-	for iv, had := range touched {
-		s.idx.replaceOpen(iv, had)
+	for _, d := range saved {
+		s.idx.replaceOpen(d.iv, d.had)
 	}
 	return before, errors.Join(errs...)
 }
@@ -347,46 +419,27 @@ func (iv *indexed) names() map[string]string {
 	return out
 }
 
-// errSamePeople leaves meta.json unwritten: each write waits for the disk.
-var errSamePeople = errors.New("people unchanged")
-
-// people adds names newly on the video's faces to its people, and takes
-// off those no face has any more, if MiTube put them there.
-func (s *Service) people(iv *indexed, had map[string]string) error {
+// people adds the names newly on the video's faces to m's people, and
+// takes off those no face has any more, if MiTube put them there.
+func people(iv *indexed, had map[string]string, m *library.Meta) (added, removed []string, err error) {
 	now := iv.names()
-	var added []string
-	v, err := s.lib.UpdateMeta(iv.v.ID, func(m *library.Meta) error {
-		listed := len(m.People)
-		for k, name := range had {
-			if _, still := now[k]; !still && hasName(iv.file.Added, name) {
-				m.People = slices.DeleteFunc(m.People, func(p string) bool { return fold(p) == k })
-			}
+	for k, name := range had {
+		if _, still := now[k]; !still && hasName(iv.file.Added, name) && hasName(m.People, name) {
+			m.People = slices.DeleteFunc(m.People, func(p string) bool { return fold(p) == k })
+			removed = append(removed, name)
 		}
-		for k, name := range now {
-			if _, before := had[k]; before || hasName(m.People, name) {
-				continue
-			}
-			if len(m.People) >= library.MaxListed {
-				return usererr.Error(fmt.Sprintf("%s already has %d people.", m.Title, library.MaxListed))
-			}
-			m.People = append(m.People, name)
-			added = append(added, name)
-		}
-		if len(m.People) == listed && len(added) == 0 {
-			return errSamePeople
-		}
-		return nil
-	})
-	switch {
-	case errors.Is(err, errSamePeople):
-	case err != nil:
-		return err
-	default:
-		iv.v = v
 	}
-	iv.file.Added = slices.DeleteFunc(iv.file.Added, func(n string) bool { _, still := now[fold(n)]; return !still })
-	iv.file.Added = append(iv.file.Added, added...)
-	return nil
+	for k, name := range now {
+		if _, before := had[k]; before || hasName(m.People, name) {
+			continue
+		}
+		if len(m.People) >= library.MaxListed {
+			return nil, nil, usererr.Error(fmt.Sprintf("%s already has %d people.", m.Title, library.MaxListed))
+		}
+		m.People = append(m.People, name)
+		added = append(added, name)
+	}
+	return added, removed, nil
 }
 
 // spelling reuses how a name is already written: "maya" becomes "Maya".

@@ -1,7 +1,10 @@
 package library
 
 import (
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -62,5 +65,45 @@ func TestConcurrentUpdatesAllLand(t *testing.T) {
 		if v, _ := l.Get("a"); len(v.Tags) != 30 {
 			t.Errorf("%d of 30 tags kept", len(v.Tags))
 		}
+	}
+}
+
+func TestUpdateMetasSavesManyAtOnce(t *testing.T) {
+	root := writeMetas(t, map[string]string{"a": "2001-01-01", "b": "2002-01-01", "same": "2003-01-01", "bad": "2004-01-01"})
+	lib := openLib(t, root, Options{})
+	if err := lib.Scan(); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
+	os.Chtimes(filepath.Join(root, "same", MetaFile), old, old)
+	refused := errors.New("refused")
+	updated, failed := lib.UpdateMetas([]string{"a", "b", "same", "bad", "missing", "a"}, func(id string, m *Meta) error {
+		switch id {
+		case "bad":
+			m.Title = "half done"
+			return refused
+		case "same":
+			return nil
+		}
+		m.Title = "New " + id
+		return nil
+	})
+	if len(updated) != 3 || updated["a"].Title != "New a" || updated["same"].Title != "same" {
+		t.Errorf("updated: %v", updated)
+	}
+	if len(failed) != 2 || failed["bad"] != refused || failed["missing"] != ErrNotFound {
+		t.Errorf("failed: %v", failed)
+	}
+	reopened := openLib(t, root, Options{})
+	if err := reopened.Scan(); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{"a": "New a", "b": "New b", "same": "same", "bad": "bad"} {
+		if v, _ := reopened.Get(id); v.Title != want {
+			t.Errorf("%s saved as %q, want %q", id, v.Title, want)
+		}
+	}
+	if fi, _ := os.Stat(filepath.Join(root, "same", MetaFile)); fi.ModTime().After(old) {
+		t.Error("an unchanged meta.json was written")
 	}
 }

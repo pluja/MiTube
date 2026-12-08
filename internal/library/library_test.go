@@ -424,10 +424,10 @@ func TestSources(t *testing.T) {
 		t.Error("a waiting video must not be reachable through Get")
 	}
 
-	if err := lib.Decide(img.ID, Published); err != nil {
+	if err := lib.Decide(Published, img.ID); err != nil {
 		t.Fatal(err)
 	}
-	lib.Decide(trip.ID, Hidden)
+	lib.Decide(Hidden, trip.ID)
 	scan()
 	if items, _ := lib.List(Query{Source: "Old NAS"}); len(items) != 1 || items[0].ID != img.ID {
 		t.Errorf("after publishing: %v", items)
@@ -438,7 +438,13 @@ func TestSources(t *testing.T) {
 	if f := lib.Facets(Query{}); len(f.Sources) != 1 || f.Sources[0].Count != 1 {
 		t.Errorf("source facet: %+v", f.Sources)
 	}
-	lib.Decide(trip.ID, "")
+	if err := lib.Decide("", trip.ID, "not-a-source-video"); err != ErrNotFound {
+		t.Errorf("a batch with an unknown video: %v", err)
+	}
+	if _, n := lib.Inbox(true, 0, 10); n != 1 {
+		t.Error("a refused batch still changed a video")
+	}
+	lib.Decide("", trip.ID)
 	if _, n := lib.Inbox(false, 0, 10); n != 1 {
 		t.Errorf("un-hidden video should wait again, waiting %d", n)
 	}
