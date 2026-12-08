@@ -6,7 +6,9 @@
     <meta name="theme-color" content="#ffffff" />
     <meta name="description" content="Our family video library" />
     <title>MiTube</title>
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- Browsers fetch the manifest without credentials unless told to: behind a
+         proxy's basic auth it would be refused, and the app couldn't be installed. -->
+    <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <script src="/theme.js"></script>
