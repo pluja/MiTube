@@ -60,9 +60,9 @@ func main() {
 	lib.Wait()
 
 	st := must.Get(auth.Open(*dataDir))
-	niri, _ := must.Get2(st.Setup(st.SetupToken(), "Niri", password))
+	alex, _ := must.Get2(st.Setup(st.SetupToken(), "Alex", password))
 	join := func(name string) *auth.User {
-		tok, _ := must.Get2(st.CreateInvite(niri, auth.Family, ""))
+		tok, _ := must.Get2(st.CreateInvite(alex, auth.Family, ""))
 		u, _ := must.Get2(st.Join(tok, name, password))
 		return u
 	}
@@ -70,10 +70,10 @@ func main() {
 
 	ppl := must.Get(people.Open(lib.Root))
 	profile := func(name, bio, birthday, color string, u *auth.User) {
-		must.Get(ppl.SetProfile(name, people.Profile{Bio: bio, Birthday: birthday}, niri))
-		must.Get(ppl.SetPhoto(name, bytes.NewReader(photo(color)), niri))
+		must.Get(ppl.SetProfile(name, people.Profile{Bio: bio, Birthday: birthday}, alex))
+		must.Get(ppl.SetPhoto(name, bytes.NewReader(photo(color)), alex))
 		if u != nil {
-			must.Get(ppl.Link(name, u.ID, u.Name, niri))
+			must.Get(ppl.Link(name, u.ID, u.Name, alex))
 		}
 	}
 	profile("Maya", "Loves dinosaurs, cartwheels and sandcastles.", "2021-05-05", "0xffb36b", maya)
@@ -82,7 +82,7 @@ func main() {
 
 	pls := must.Get(playlists.Open(lib.Root))
 	must.Get(pls.Create(playlists.Edit{Title: "Summer memories", Description: "Beaches, picnics and long evenings.", Visibility: playlists.Family,
-		Videos: []string{"2026-08-02_crete-beach-day", "2025-06-21_summer-solstice-picnic", "2024-07-20_lake-weekend"}}, niri.ID, niri.Name))
+		Videos: []string{"2026-08-02_crete-beach-day", "2025-06-21_summer-solstice-picnic", "2024-07-20_lake-weekend"}}, alex.ID, alex.Name))
 	must.Get(pls.Create(playlists.Edit{Title: "Leo's favourites", Visibility: playlists.Private,
 		Videos: []string{"2025-02-09_snow-day", "2024-09-01_leo-first-day-of-school"}}, leo.ID, leo.Name))
 
@@ -107,7 +107,7 @@ func main() {
 		return nil
 	}))
 
-	guestTok, _ := must.Get2(st.CreateGuestLink(niri, auth.NewGuestLink{VideoID: "2025-12-24_christmas-eve", Label: "Aunt Sue",
+	guestTok, _ := must.Get2(st.CreateGuestLink(alex, auth.NewGuestLink{VideoID: "2025-12-24_christmas-eve", Label: "Aunt Sue",
 		Pin: "123456", TTL: 30 * 24 * time.Hour}))
 
 	if *bulk > 0 {
@@ -119,7 +119,7 @@ Seeded %s, %s and %s.
 
   make dev-seed            then open the address Vite prints
   Inbox (admin):           a phone dump to split, 4 videos from "Camera roll" to review
-  Accounts:                Niri (admin), Maya, Leo, Grandma: password %q
+  Accounts:                Alex (admin), Maya, Leo, Grandma: password %q
   Guest link (PIN 123456): /g/%s
 
 `, *libDir, *dataDir, *srcDir, password, guestTok)

@@ -108,7 +108,7 @@ func TestGuestLinkSecurity(t *testing.T) {
 	if code, _ := admin.do("POST", "/api/auth/setup", map[string]string{"token": "guess", "name": "Mallory", "password": "password123"}); code != 400 {
 		t.Fatalf("setup with wrong token: got %d", code)
 	}
-	if code, _ := admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Niri", "password": "correct horse"}); code != 200 {
+	if code, _ := admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Alex", "password": "correct horse"}); code != 200 {
 		t.Fatalf("setup: got %d", code)
 	}
 
@@ -169,7 +169,7 @@ func TestGuestLinkSecurity(t *testing.T) {
 func TestPinLockout(t *testing.T) {
 	srv, st := setupServer(t)
 	admin := newClient(t, srv.URL)
-	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Niri", "password": "correct horse"})
+	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Alex", "password": "correct horse"})
 	_, res := admin.do("POST", "/api/admin/guest-links", map[string]any{"videoId": "2026-01-01_shared", "pin": "1111", "days": 1})
 	token := res["token"].(string)
 
@@ -218,7 +218,7 @@ func burst(t *testing.T, url string, n int, body any) map[int]int {
 func TestPinLockoutBurst(t *testing.T) {
 	srv, st := setupServer(t)
 	admin := newClient(t, srv.URL)
-	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Niri", "password": "correct horse"})
+	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Alex", "password": "correct horse"})
 	_, res := admin.do("POST", "/api/admin/guest-links", map[string]any{"videoId": "2026-01-01_shared", "pin": "1111", "days": 1})
 
 	codes := burst(t, srv.URL+"/api/guest/open", 40, map[string]string{"token": res["token"].(string), "pin": "0000"})
@@ -230,9 +230,9 @@ func TestPinLockoutBurst(t *testing.T) {
 func TestLoginLimitBurst(t *testing.T) {
 	srv, st := setupServer(t)
 	admin := newClient(t, srv.URL)
-	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Niri", "password": "correct horse"})
+	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Alex", "password": "correct horse"})
 
-	codes := burst(t, srv.URL+"/api/auth/login", 40, map[string]string{"name": "Niri", "password": "wrong"})
+	codes := burst(t, srv.URL+"/api/auth/login", 40, map[string]string{"name": "Alex", "password": "wrong"})
 	if codes[401] > 10 {
 		t.Fatalf("%d wrong passwords were checked, want at most 10: %v", codes[401], codes)
 	}
@@ -243,9 +243,9 @@ func TestLoginLimitBurst(t *testing.T) {
 func TestRightPasswordsAreNotCounted(t *testing.T) {
 	srv, st := setupServer(t)
 	admin := newClient(t, srv.URL)
-	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Niri", "password": "correct horse"})
+	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Alex", "password": "correct horse"})
 	for i := range 15 {
-		if code, _ := newClient(t, srv.URL).do("POST", "/api/auth/login", map[string]string{"name": "Niri", "password": "correct horse"}); code != 200 {
+		if code, _ := newClient(t, srv.URL).do("POST", "/api/auth/login", map[string]string{"name": "Alex", "password": "correct horse"}); code != 200 {
 			t.Fatalf("right password, try %d: %d", i, code)
 		}
 	}
@@ -270,7 +270,7 @@ func TestCrossSiteBlocked(t *testing.T) {
 func TestSecretsNotStoredInPlaintext(t *testing.T) {
 	srv, st := setupServer(t)
 	admin := newClient(t, srv.URL)
-	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Niri", "password": "correct horse"})
+	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Alex", "password": "correct horse"})
 	_, res := admin.do("POST", "/api/admin/guest-links", map[string]any{"videoId": "2026-01-01_shared", "pin": "98765", "days": 1})
 	token := res["token"].(string)
 	_, inv := admin.do("POST", "/api/admin/invites", map[string]any{"role": "family"})
@@ -289,7 +289,7 @@ func TestSecretsNotStoredInPlaintext(t *testing.T) {
 func TestAuthoringIsAdminOnly(t *testing.T) {
 	srv, st := setupServer(t)
 	admin := newClient(t, srv.URL)
-	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Niri", "password": "correct horse"})
+	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Alex", "password": "correct horse"})
 	_, inv := admin.do("POST", "/api/admin/invites", map[string]any{"role": "family"})
 	fam := newClient(t, srv.URL)
 	if code, _ := fam.do("POST", "/api/auth/join", map[string]string{"token": inv["token"].(string), "name": "Leo", "password": "dinosaurs"}); code != 200 {
@@ -315,7 +315,7 @@ func TestAuthoringIsAdminOnly(t *testing.T) {
 func TestGuestDownloadNeedsPermission(t *testing.T) {
 	srv, st := setupServer(t)
 	admin := newClient(t, srv.URL)
-	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Niri", "password": "correct horse"})
+	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Alex", "password": "correct horse"})
 	for _, allow := range []bool{false, true} {
 		_, res := admin.do("POST", "/api/admin/guest-links", map[string]any{"videoId": "2026-01-01_shared", "days": 1, "allowDownload": allow})
 		guest := newClient(t, srv.URL)
@@ -333,9 +333,9 @@ func TestGuestDownloadNeedsPermission(t *testing.T) {
 func TestConsoleRecovery(t *testing.T) {
 	srv, st := setupServer(t)
 	admin := newClient(t, srv.URL)
-	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Niri", "password": "correct horse"})
+	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Alex", "password": "correct horse"})
 
-	tok, err := auth.CreateRecovery(filepath.Dir(st.Path()), "niri")
+	tok, err := auth.CreateRecovery(filepath.Dir(st.Path()), "alex")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -346,7 +346,7 @@ func TestConsoleRecovery(t *testing.T) {
 	if code, _ := c.do("POST", "/api/auth/join", map[string]string{"token": tok, "password": "another one!"}); code != 400 {
 		t.Fatalf("recovery reused: %d", code)
 	}
-	if code, _ := newClient(t, srv.URL).do("POST", "/api/auth/login", map[string]string{"name": "Niri", "password": "a brand new one"}); code != 200 {
+	if code, _ := newClient(t, srv.URL).do("POST", "/api/auth/login", map[string]string{"name": "Alex", "password": "a brand new one"}); code != 200 {
 		t.Fatalf("login with new password: %d", code)
 	}
 	if code, _ := admin.do("GET", "/api/videos", nil); code != 401 {
@@ -364,9 +364,9 @@ func adminAndFamilyOn(t *testing.T, srv *httptest.Server, st *auth.Store) (admin
 	t.Helper()
 	admin = newClient(t, srv.URL)
 	if tok := st.SetupToken(); tok != "" {
-		admin.do("POST", "/api/auth/setup", map[string]string{"token": tok, "name": "Niri", "password": "correct horse"})
+		admin.do("POST", "/api/auth/setup", map[string]string{"token": tok, "name": "Alex", "password": "correct horse"})
 	} else {
-		admin.do("POST", "/api/auth/login", map[string]string{"name": "Niri", "password": "correct horse"})
+		admin.do("POST", "/api/auth/login", map[string]string{"name": "Alex", "password": "correct horse"})
 	}
 	return admin, joinAs(t, srv, admin, "Leo")
 }

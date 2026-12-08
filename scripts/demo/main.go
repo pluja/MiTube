@@ -241,14 +241,14 @@ func main() {
 	must.Ok(lib.Scan())
 	lib.Wait()
 	st := must.Get(auth.Open(filepath.Join(*dir, "data")))
-	niri, _ := must.Get2(st.Setup(st.SetupToken(), "Niri", password))
-	tok, _ := must.Get2(st.CreateInvite(niri, auth.Family, ""))
+	alex, _ := must.Get2(st.Setup(st.SetupToken(), "Alex", password))
+	tok, _ := must.Get2(st.CreateInvite(alex, auth.Family, ""))
 	must.Get2(st.Join(tok, "Grandma", password))
 
 	fmt.Printf(`
 Built %s: %d videos, credits in %s.
 
-  make dev-demo        then sign in as Niri (admin) or Grandma, password %q
+  make dev-demo        then sign in as Alex (admin) or Grandma, password %q
   Inbox:               a Madeira trip to split, phone and digitized-film sources to review
 
 `, *dir, len(all), filepath.Join(*dir, "CREDITS.md"), password)
