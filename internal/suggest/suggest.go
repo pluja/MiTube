@@ -190,7 +190,11 @@ func facts(v library.Video, lang string) string {
 	line("Place", v.Place)
 	line("People in it", strings.Join(v.People, ", "))
 	line("Tags", strings.Join(v.Tags, ", "))
-	if !v.AutoTitle && v.TitleModel == "" {
+	switch {
+	case v.TitleModel != "": // an AI's: it would only be repeated
+	case v.AutoTitle:
+		line("A title MiTube made up from its folder's or file's name, or its date", v.Title)
+	default:
 		line("Its current title", v.Title)
 	}
 	line("Its description", v.Description)
