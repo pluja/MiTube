@@ -87,7 +87,7 @@ func New(d Deps, opt Options) *Server {
 		s.suggest = suggest.New(d.Library, ai.Endpoint{}, "en")
 	}
 	if s.faces == nil {
-		s.faces = faces.New(d.Library, ai.Endpoint{})
+		s.faces = faces.New(d.Library, ai.Endpoint{}, nil)
 	}
 	m := s.mux
 

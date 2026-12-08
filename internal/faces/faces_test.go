@@ -49,7 +49,7 @@ func newLibrary(t *testing.T, videos map[string][]vector, people map[string][]st
 	if err := lib.Scan(); err != nil {
 		t.Fatal(err)
 	}
-	return New(lib, ai.Endpoint{Model: "test"}), lib
+	return New(lib, ai.Endpoint{Model: "test"}, nil), lib
 }
 
 func TestNamingFindsThemElsewhere(t *testing.T) {
@@ -297,7 +297,7 @@ func TestOlderScansStayInUse(t *testing.T) {
 	if err := atomicfile.WriteJSON(filepath.Join(old.Dir(), library.FacesFile), older, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s = New(lib, ai.Endpoint{Model: "test"})
+	s = New(lib, ai.Endpoint{Model: "test"}, nil)
 
 	if got := s.missing(false); len(got) != 0 {
 		t.Errorf("videos scanned with another model were queued again: %v", got)
@@ -402,5 +402,68 @@ func TestUnsavedFacesLeaveNoNames(t *testing.T) {
 		if inMemory != saved || slices.Contains(m.People, "Leo") != saved || slices.Contains(iv.v.People, "Leo") != saved {
 			t.Errorf("%s: faces.json says named %v, memory %v, meta.json people %v, index people %v", id, saved, inMemory, m.People, iv.v.People)
 		}
+	}
+}
+
+// Faces in videos filmed before someone was born aren't suggested as them,
+// but kept apart in their group, for when a birthday or a date is wrong.
+func TestNoSuggestionsFromBeforeABirthday(t *testing.T) {
+	s, _ := newLibrary(t, map[string][]vector{
+		"2010-05-05_a": {face(6, 0)},
+		"2012-05-05_b": {face(6, 0.2)},
+		"2005-05-05_c": {face(6, 0.3)},
+	}, nil)
+	born := map[string]string{}
+	s.birthdays = func() map[string]string { return born }
+	s.Review()
+	if _, err := s.Name([]Ref{{"2010-05-05_a", 0}}, "Leo"); err != nil {
+		t.Fatal(err)
+	}
+	videos := func(fs []Shown) string {
+		var ids []string
+		for _, f := range fs {
+			ids = append(ids, f.Video)
+		}
+		slices.Sort(ids)
+		return fmt.Sprint(ids)
+	}
+	leo := func() (suggested, early string) {
+		groups, _ := s.Review()
+		for _, g := range groups {
+			if g.Person == "Leo" {
+				return videos(g.Faces), videos(g.Early)
+			}
+		}
+		return "no group", ""
+	}
+	for _, step := range []struct {
+		birthday, suggested, early string
+	}{
+		{"", "[2005-05-05_c 2012-05-05_b]", "[]"},
+		{"2008-03-01", "[2012-05-05_b]", "[2005-05-05_c]"},
+		{"", "[2005-05-05_c 2012-05-05_b]", "[]"}, // taken off again
+	} {
+		born["Leo"] = step.birthday
+		if suggested, early := leo(); suggested != step.suggested || early != step.early {
+			t.Errorf("birthday %q: suggested %s, kept apart %s; want %s and %s", step.birthday, suggested, early, step.suggested, step.early)
+		}
+	}
+	born["Leo"] = "2008-03-01"
+	if _, err := s.Name([]Ref{{"2005-05-05_c", 0}}, "Leo"); err != nil { // by hand, a birthday doesn't stop it
+		t.Fatal(err)
+	}
+}
+
+// A vague date counts by its last day; a guessed one (the file's age) not at all.
+func TestBornAfterVagueDates(t *testing.T) {
+	x := newIndex()
+	x.born = map[string]string{"leo": "2008-06-01"}
+	for date, want := range map[string]bool{"2008-05-31": true, "2008": false, "2007": true, "2005/2009": false, "2008-05": true, "": false} {
+		if got := x.unborn(&indexed{v: library.Video{Meta: library.Meta{Date: date}}}, "Leo"); got != want {
+			t.Errorf("filmed %q, born 2008-06-01: before %v, want %v", date, got, want)
+		}
+	}
+	if x.unborn(&indexed{v: library.Video{Meta: library.Meta{Date: "2001-01-01", DateGuessed: true}}}, "Leo") {
+		t.Error("a guessed date ruled someone out")
 	}
 }

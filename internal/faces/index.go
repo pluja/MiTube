@@ -26,7 +26,8 @@ type index struct {
 	// review; open holds those already matched.
 	pending map[*entry]bool
 	open    map[*entry]bool
-	groups  map[*group]bool // of open faces like no one named
+	groups  map[*group]bool   // of open faces like no one named
+	born    map[string]string // birthdays, by folded name
 }
 
 type indexed struct {
@@ -46,6 +47,10 @@ type entry struct {
 	like  string
 	score float64
 	group *group
+	// The named person it looks most like among those born after it was
+	// filmed: not suggested, but shown on asking, as a date can be wrong.
+	early      string
+	earlyScore float64
 }
 
 // A group holds one face per video at most: two faces the scan kept apart
@@ -58,7 +63,7 @@ type group struct {
 
 func newIndex() *index {
 	return &index{videos: map[string]*indexed{}, known: map[string][]*entry{}, pending: map[*entry]bool{},
-		open: map[*entry]bool{}, groups: map[*group]bool{}}
+		open: map[*entry]bool{}, groups: map[*group]bool{}, born: map[string]string{}}
 }
 
 func fold(name string) string { return strings.ToLower(strings.TrimSpace(name)) }
@@ -148,23 +153,22 @@ func (x *index) remove(e *entry) {
 		}
 	}
 	x.leave(e)
-	e.like, e.score = "", 0
+	e.like, e.score, e.early, e.earlyScore = "", 0, "", 0
 	delete(x.open, e)
 	delete(x.pending, e)
 }
 
 // place finds an open face its best match: someone named, or a group.
 func (x *index) place(e *entry) {
-	e.like, e.score = "", 0
+	e.like, e.score, e.early, e.earlyScore = "", 0, "", 0
 	for k, faces := range x.known {
-		if e.cannotBe(k) {
+		if e.ruledOut(k) {
 			continue
 		}
+		unborn := x.unborn(e.video, k)
 		step := len(faces)/perName + 1
 		for i := 0; i < len(faces); i += step {
-			if s := e.likeness(faces[i]); s >= likeMin && s > e.score {
-				e.like, e.score = faces[i].face.Person, s
-			}
+			e.consider(faces[i], unborn)
 		}
 	}
 	if e.like != "" {
@@ -231,7 +235,7 @@ func (x *index) replaceOpen(iv *indexed, had map[string]string) {
 		}
 	}
 	for _, e := range iv.entries {
-		if x.open[e] && (freed || e.like != "" && e.cannotBe(e.like)) {
+		if x.open[e] && (freed || e.like != "" && e.ruledOut(e.like) || e.early != "" && e.ruledOut(e.early)) {
 			x.leave(e)
 			x.place(e)
 		}
@@ -242,31 +246,90 @@ func (x *index) replaceOpen(iv *indexed, had map[string]string) {
 // that person.
 func (x *index) offer(name string, named []*entry) {
 	for e := range x.open {
-		if e.cannotBe(name) {
+		if e.ruledOut(name) {
 			continue
 		}
+		unborn := x.unborn(e.video, name)
 		for _, n := range named {
-			if s := e.likeness(n); s >= likeMin && s > e.score {
+			if e.consider(n, unborn) {
 				x.leave(e)
-				e.like, e.score = name, s
 			}
 		}
 	}
+}
+
+// consider records named as whom the open face looks most like, if it
+// does, or kept apart if the face's video is from before they were born.
+// It says whether that's now its suggestion.
+func (e *entry) consider(named *entry, unborn bool) bool {
+	s := e.likeness(named)
+	switch {
+	case s < likeMin:
+	case unborn:
+		if s > e.earlyScore {
+			e.early, e.earlyScore = named.face.Person, s
+		}
+	case s > e.score:
+		e.like, e.score = named.face.Person, s
+		return true
+	}
+	return false
 }
 
 // forget re-places open faces that were suggested as name, after one of
 // that person's faces was unnamed.
 func (x *index) forget(name string) {
 	for e := range x.open {
-		if fold(e.like) == fold(name) {
+		if fold(e.like) == fold(name) || fold(e.early) == fold(name) {
+			x.leave(e)
 			x.place(e)
 		}
 	}
 }
 
-// cannotBe: someone said it isn't them, or they're another face in the video.
-func (e *entry) cannotBe(name string) bool {
+// setBirthdays sorts again the open faces whose suggestions a changed
+// birthday moves: those suggested as the person, and those it now allows.
+func (x *index) setBirthdays(byName map[string]string) {
+	born := map[string]string{}
+	for name, day := range byName {
+		born[fold(name)] = day
+	}
+	var changed []string
+	for k := range born {
+		if x.born[k] != born[k] {
+			changed = append(changed, k)
+		}
+	}
+	for k := range x.born {
+		if _, still := born[k]; !still {
+			changed = append(changed, k)
+		}
+	}
+	x.born = born
+	for _, k := range changed {
+		if faces := x.known[k]; len(faces) > 0 {
+			x.forget(k)
+			step := len(faces)/perName + 1
+			var sample []*entry
+			for i := 0; i < len(faces); i += step {
+				sample = append(sample, faces[i])
+			}
+			x.offer(faces[0].face.Person, sample)
+		}
+	}
+}
+
+// ruledOut: someone said it isn't them, or they're another face in the video.
+func (e *entry) ruledOut(name string) bool {
 	return hasName(e.face.Not, name) || namedIn(e.video, name, e)
+}
+
+// unborn: all of the video was filmed before name was born. A guessed
+// date, the file's age, is later than the filming, so it says nothing.
+func (x *index) unborn(iv *indexed, name string) bool {
+	born := x.born[fold(name)]
+	last := library.LastDay(iv.v.Date)
+	return born != "" && last != "" && !iv.v.DateGuessed && last < born
 }
 
 // likeness is 0 between faces scanned with different models: their

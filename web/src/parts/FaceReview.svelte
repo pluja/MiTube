@@ -24,8 +24,16 @@
   let name = $state(untrack(() => group.person || group.guess || ''));
   let out = $state(new Set());
   let busy = $state(false);
-  const chosen = $derived(group.faces.filter((f) => !out.has(key(f))));
+  // Faces like them from before their birthday: hidden, and unticked when shown.
+  const early = $derived(group.early ?? []);
+  let showEarly = $state(false);
+  let earlyIn = $state(new Set());
+  const chosen = $derived([
+    ...group.faces.filter((f) => !out.has(key(f))),
+    ...(showEarly ? early.filter((f) => earlyIn.has(key(f))) : []),
+  ]);
   const left = $derived(group.faces.filter((f) => out.has(key(f))));
+  const shown = $derived(group.faces.length + (showEarly ? early.length : 0));
   const listId = $props.id();
 
   function toggle(f) {
@@ -34,6 +42,11 @@
     out = next;
   }
   const all = (on) => (out = on ? new Set() : new Set(group.faces.map(key)));
+  function toggleEarly(f) {
+    const next = new Set(earlyIn);
+    next.has(key(f)) ? next.delete(key(f)) : next.add(key(f));
+    earlyIn = next;
+  }
 
   const ref = ({ video, n }) => ({ video, n });
 
@@ -80,7 +93,7 @@
   </form>
 
   {#if group.faces.length > 1}<div class="bar">
-    <span>{chosen.length} of {plural(group.faces.length, 'video')} ticked. Click any face that isn’t them.</span>
+    <span>{chosen.length} of {plural(shown, 'video')} ticked. Click any face that isn’t them.</span>
     <Button variant="ghost" size="sm" onclick={() => all(left.length > 0)}>{left.length ? 'Tick all' : 'Untick all'}</Button>
   </div>{/if}
 
@@ -92,6 +105,24 @@
         caption={year(f.date)} title={[f.title, f.date && fullDate(f.date)].filter(Boolean).join(" · ")} href={watchAtUrl(f.video, f.at)} />
     {/each}
   </div>
+
+  {#if early.length}
+    <div class="bar">
+      <span>{showEarly ? `Filmed before ${group.person}’s birthday, so not suggested. Tick any that are them.` : ''}</span>
+      <Button variant="ghost" size="sm" onclick={() => (showEarly = !showEarly)}>
+        {showEarly ? 'Hide' : 'Show'} {plural(early.length, 'face')} from before {group.person}’s birthday
+      </Button>
+    </div>
+    {#if showEarly}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="grid" onkeydown={(e) => { if (e.key === 'Enter' && !e.target.closest('a')) { e.preventDefault(); save(); } }}>
+        {#each early as f (key(f))}
+          <FaceTile src={faceUrl(f)} selected={earlyIn.has(key(f))} onclick={() => toggleEarly(f)}
+            caption={year(f.date)} title={[f.title, f.date && fullDate(f.date)].filter(Boolean).join(" · ")} href={watchAtUrl(f.video, f.at)} />
+        {/each}
+      </div>
+    {/if}
+  {/if}
 
   {#snippet actions()}
     <div class="left">

@@ -427,6 +427,10 @@ MITUBE_FACES_MODEL=buffalo_l                                # the default, as in
   as *Leo?*.
 - Two faces the scan kept apart in one video are never put together, so siblings who look alike
   don't end up in one group.
+- With a **birthday** on someone's profile, faces in videos filmed before it aren't offered as them
+  (a vague date counts by its last day; a date that's only the file's age doesn't count). *Is this
+  Maya?* keeps them behind *Show … from before Maya's birthday*, in case a date or the birthday is
+  wrong. Naming a face by hand always works.
 - A video's edit page shows its faces too: click one to name it.
 - Only frames go to the service, and only that service: nothing leaves your network unless it does.
 

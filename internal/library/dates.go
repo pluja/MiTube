@@ -77,6 +77,14 @@ func datePoint(s string) (first, last time.Time, ok bool) {
 	return t, t, true
 }
 
+// LastDay is the last day a date can mean, YYYY-MM-DD, or "" for none.
+func LastDay(date string) string {
+	if _, last, ok := dateSpan(date); ok {
+		return last.Format(time.DateOnly)
+	}
+	return ""
+}
+
 // IsDay: the date is one known day, not a month, year or span.
 func IsDay(date string) bool { return len(date) == 10 && !strings.Contains(date, "/") }
 

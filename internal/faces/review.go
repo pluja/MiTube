@@ -35,6 +35,9 @@ type Group struct {
 	Guess  string  `json:"guess,omitempty"`  // a name typed on most of their videos
 	Videos int     `json:"videos"`
 	Faces  []Shown `json:"faces"`
+	// Like the person, but in videos filmed before their birthday: shown
+	// only on asking, as a birthday or a date can be wrong.
+	Early []Shown `json:"early,omitempty"`
 }
 
 const (
@@ -52,20 +55,33 @@ func (s *Service) Review() (groups []Group, more int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// One face per video, the likeliest: a person appears once in each.
-	likes := map[string]map[*indexed]*entry{}
+	likes, early := map[string]map[*indexed]*entry{}, map[string]map[*indexed]*entry{}
+	keep := func(by map[string]map[*indexed]*entry, name string, e *entry, score float64) {
+		if by[name] == nil {
+			by[name] = map[*indexed]*entry{}
+		}
+		if o := by[name][e.video]; o == nil || score > o.score {
+			by[name][e.video] = e
+		}
+	}
 	for e := range s.idx.open {
-		if e.like == "" {
-			continue
+		if e.like != "" {
+			keep(likes, e.like, e, e.score)
 		}
-		if likes[e.like] == nil {
-			likes[e.like] = map[*indexed]*entry{}
-		}
-		if o := likes[e.like][e.video]; o == nil || e.score > o.score {
-			likes[e.like][e.video] = e
+		if e.early != "" {
+			keep(early, e.early, e, e.earlyScore)
 		}
 	}
 	for name, byVideo := range likes {
-		groups = append(groups, makeGroup(slices.Collect(maps.Values(byVideo)), name, ""))
+		g := makeGroup(slices.Collect(maps.Values(byVideo)), name, "")
+		for _, e := range early[name] {
+			if byVideo[e.video] == nil { // a face there is already offered as them
+				g.Early = append(g.Early, e.shown(e.earlyScore))
+			}
+		}
+		slices.SortFunc(g.Early, func(a, b Shown) int { return cmp.Compare(b.Score, a.Score) })
+		g.Early = g.Early[:min(len(g.Early), perGroup)]
+		groups = append(groups, g)
 	}
 	slices.SortFunc(groups, func(a, b Group) int {
 		return cmp.Or(cmp.Compare(len(b.Faces), len(a.Faces)), strings.Compare(a.Person, b.Person))
@@ -78,7 +94,7 @@ func (s *Service) Review() (groups []Group, more int) {
 			es = append(es, e)
 			seen += e.face.Seen
 		}
-		gr := makeGroup(es, "", guess(es))
+		gr := makeGroup(es, "", s.idx.guess(es))
 		if gr.Videos > 1 || seen >= minSeenOnce {
 			unnamed = append(unnamed, gr)
 		}
@@ -128,7 +144,7 @@ func (e *entry) shown(score float64) Shown {
 
 // guess is the name typed on most of the group's videos, not yet given to
 // another face there: families have often tagged people by hand.
-func guess(es []*entry) string {
+func (x *index) guess(es []*entry) string {
 	votes, videos := map[string]int{}, map[string]bool{}
 	names := map[string]string{}
 	for _, e := range es {
@@ -138,7 +154,7 @@ func guess(es []*entry) string {
 		}
 		videos[iv.v.ID] = true
 		for _, p := range iv.v.People {
-			if !namedIn(iv, p, nil) && !hasName(e.face.Not, p) {
+			if !namedIn(iv, p, nil) && !hasName(e.face.Not, p) && !x.unborn(iv, p) {
 				votes[fold(p)]++
 				names[fold(p)] = p
 			}

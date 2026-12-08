@@ -71,6 +71,19 @@ func (st *Store) All() []Person {
 
 // Names match case-insensitively, like tags. A person without a profile
 // yet comes back empty but named.
+// Birthdays are by name, for those who have one.
+func (st *Store) Birthdays() map[string]string {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	out := map[string]string{}
+	for _, p := range st.list {
+		if p.Birthday != "" {
+			out[p.Name] = p.Birthday
+		}
+	}
+	return out
+}
+
 func (st *Store) Get(name string) Person {
 	st.mu.Lock()
 	defer st.mu.Unlock()

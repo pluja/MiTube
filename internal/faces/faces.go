@@ -27,17 +27,18 @@ import (
 const settleBatch = 200
 
 type Service struct {
-	lib  *library.Library
-	api  ai.Endpoint
-	jobs *jobs.Queue
+	lib       *library.Library
+	api       ai.Endpoint
+	jobs      *jobs.Queue
+	birthdays func() map[string]string // by name; nil without people's profiles
 
 	mu      sync.Mutex
 	idx     *index
 	damaged map[string]bool // videos ffmpeg couldn't read: only tried again when asked
 }
 
-func New(lib *library.Library, api ai.Endpoint) *Service {
-	s := &Service{lib: lib, api: api, idx: newIndex(), damaged: map[string]bool{}}
+func New(lib *library.Library, api ai.Endpoint, birthdays func() map[string]string) *Service {
+	s := &Service{lib: lib, api: api, birthdays: birthdays, idx: newIndex(), damaged: map[string]bool{}}
 	s.jobs = jobs.New("faces", func(id string) (any, error) { return nil, s.find(id) })
 	if api.Enabled() {
 		go s.keepUp()
@@ -205,6 +206,9 @@ func (s *Service) sync() {
 			continue // scanned meanwhile
 		}
 		s.idx.put(x.v, x.f, x.scanned)
+	}
+	if s.birthdays != nil {
+		s.idx.setBirthdays(s.birthdays())
 	}
 }
 

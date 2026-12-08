@@ -791,7 +791,7 @@ func TestFaces(t *testing.T) {
 				t.Fatalf("ffmpeg: %v %s", err, out)
 			}
 		}
-		d.Faces = faces.New(d.Library, ai.Endpoint{URL: fake.URL, Model: "buffalo_l"})
+		d.Faces = faces.New(d.Library, ai.Endpoint{URL: fake.URL, Model: "buffalo_l"}, nil)
 	})
 	admin, fam := adminAndFamilyOn(t, srv, st)
 
