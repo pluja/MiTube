@@ -496,7 +496,7 @@ web/src/lib/                router, player, API client, small state modules
 web/public/                 PWA manifest, icons, service worker
 ```
 
-The design system is documented live at **/styleguide** (admins: account menu).
+The design system is documented live at **/styleguide** while developing (`make dev`; admins: account menu). Release builds leave it out.
 
 ### Conventions
 

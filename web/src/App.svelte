@@ -55,7 +55,7 @@
     if (e) return { C: Edit, props: { id: decodeURIComponent(e[1]) } };
     if (p === '/') return { C: Home };
     if (p === '/results') return { C: Results };
-    if (p === '/styleguide') return { C: Styleguide };
+    if (import.meta.env.DEV && p === '/styleguide') return { C: Styleguide };
     const m = p.match(/^\/watch\/([^/]+)$/);
     if (m) return { C: Watch, props: { id: decodeURIComponent(m[1]) } };
     return { C: NotFound };
