@@ -138,10 +138,17 @@ func extractAudio(video string) (string, error) {
 		return "", err
 	}
 	f.Close()
-	out, err := exec.Command("ffmpeg", "-v", "error", "-y", "-i", video, "-vn", "-ac", "1", "-ar", "16000",
+	// Far faster than real time; the limit only stops a file that hangs.
+	const limit = 2 * time.Hour
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-y", "-i", video, "-vn", "-ac", "1", "-ar", "16000",
 		"-c:a", "libopus", "-b:a", audioBitrate, f.Name()).CombinedOutput()
 	if err != nil {
 		os.Remove(f.Name())
+		if ctx.Err() != nil {
+			return "", fmt.Errorf("extracting the sound: not done after %v", limit)
+		}
 		return "", fmt.Errorf("extracting the sound: %v: %s", err, out)
 	}
 	return f.Name(), nil

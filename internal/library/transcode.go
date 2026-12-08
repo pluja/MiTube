@@ -2,6 +2,7 @@ package library
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"log"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"mitube/internal/jobs"
 )
@@ -180,7 +182,11 @@ func encodeArgs(v Video, p probeResult, toneMapHDR bool, how encoding, out strin
 }
 
 func runFFmpeg(queue *jobs.Queue, id string, duration float64, args []string) error {
-	cmd := exec.Command("ffmpeg", args...)
+	ctx, cancel := context.WithCancelCause(context.Background())
+	defer cancel(nil)
+	watchdog := time.AfterFunc(StallLimit, func() { cancel(ErrStalled) })
+	defer watchdog.Stop()
+	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
 	stdout, _ := cmd.StdoutPipe()
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
@@ -189,6 +195,7 @@ func runFFmpeg(queue *jobs.Queue, id string, duration float64, args []string) er
 	}
 	sc := bufio.NewScanner(stdout)
 	for sc.Scan() {
+		watchdog.Reset(StallLimit)
 		if us, ok := strings.CutPrefix(sc.Text(), "out_time_us="); ok && duration > 0 {
 			if n, err := strconv.ParseFloat(us, 64); err == nil {
 				queue.Progress(id, max(0, min(1, n/1e6/duration)))
@@ -196,6 +203,9 @@ func runFFmpeg(queue *jobs.Queue, id string, duration float64, args []string) er
 		}
 	}
 	if err := cmd.Wait(); err != nil {
+		if cause := context.Cause(ctx); cause != nil {
+			return cause
+		}
 		return fmt.Errorf("ffmpeg: %s", LastLine(stderr.String()))
 	}
 	return nil

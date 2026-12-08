@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"mitube/internal/ai"
 	"mitube/internal/atomicfile"
@@ -138,6 +139,10 @@ func scan(ctx context.Context, api ai.Endpoint, v library.Video) (f File, thumbs
 }
 
 func scanWith(ctx context.Context, api ai.Endpoint, file, vf string) (File, *image.RGBA, error) {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	watchdog := time.AfterFunc(library.StallLimit, func() { cancel(library.ErrStalled) })
+	defer watchdog.Stop()
 	cmd := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-i", file,
 		"-an", "-sn", "-dn", "-vf", vf, "-f", "image2pipe", "-c:v", "ppm", "-")
 	out, err := cmd.StdoutPipe()
@@ -164,6 +169,7 @@ func scanWith(ctx context.Context, api ai.Endpoint, file, vf string) (File, *ima
 			failed = fmt.Errorf("reading frames: %w", err)
 			break
 		}
+		watchdog.Reset(library.StallLimit)
 		// Long gaps between keyframes repeat the same picture.
 		h := fnv.New64a()
 		h.Write(frame.Pix)
@@ -197,10 +203,10 @@ func scanWith(ctx context.Context, api ai.Endpoint, file, vf string) (File, *ima
 	}
 	waited := cmd.Wait()
 	switch {
+	case ctx.Err() != nil: // stopped, so whatever failed after is no news
+		return File{}, nil, context.Cause(ctx)
 	case failed != nil:
 		return File{}, nil, failed
-	case ctx.Err() != nil:
-		return File{}, nil, ctx.Err()
 	case waited != nil:
 		return File{}, nil, fmt.Errorf("ffmpeg: %v: %s", waited, library.LastLine(stderr.String()))
 	}

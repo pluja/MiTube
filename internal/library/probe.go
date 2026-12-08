@@ -2,7 +2,9 @@ package library
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -10,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"mitube/internal/atomicfile"
 	"mitube/internal/usererr"
@@ -23,10 +26,32 @@ type probeResult struct {
 	camera
 }
 
+// Every ffmpeg and ffprobe run has a time limit, or one file that stops
+// answering (a dropped network share, a damaged video) would stall its whole
+// queue. Quick jobs get a fixed limit. Long ones are stopped only when they
+// stop making progress, because a big video on a slow machine takes hours;
+// even then, the end of a copy (moving its index to the front, for quick
+// starts) shows no progress while it rewrites a big file on a slow disk.
+var (
+	quickLimit = 2 * time.Minute
+	StallLimit = 30 * time.Minute
+)
+
+var ErrStalled = errors.New("ffmpeg stopped making progress")
+
+// quickCommand runs a job that takes seconds: reading a file's details, or
+// one picture.
+func quickCommand(name string, args ...string) (*exec.Cmd, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(context.Background(), quickLimit)
+	return exec.CommandContext(ctx, name, args...), cancel
+}
+
 func probe(file string) (probeResult, error) {
-	out, err := exec.Command("ffprobe", "-v", "error",
+	cmd, cancel := quickCommand("ffprobe", "-v", "error",
 		"-show_entries", "format=duration:format_tags:stream=codec_type,codec_name,width,height,color_transfer:stream_tags=handler_name",
-		"-of", "json", file).Output()
+		"-of", "json", file)
+	defer cancel()
+	out, err := cmd.Output()
 	if err != nil {
 		return probeResult{}, fmt.Errorf("ffprobe: %w", err)
 	}
@@ -88,8 +113,9 @@ func grab(video string, at float64, vf string, hdr bool) ([]byte, error) {
 		vf = toneMap + vf
 	}
 	var stderr bytes.Buffer
-	cmd := exec.Command("ffmpeg", "-v", "error", "-ss", strconv.FormatFloat(at, 'f', 2, 64), "-i", video,
+	cmd, cancel := quickCommand("ffmpeg", "-v", "error", "-ss", strconv.FormatFloat(at, 'f', 2, 64), "-i", video,
 		"-frames:v", "1", "-vf", vf, "-q:v", "3", "-f", "image2pipe", "-c:v", "mjpeg", "-")
+	defer cancel()
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil || len(out) == 0 {
@@ -159,7 +185,8 @@ func SaveImage(r io.Reader, dest, vf string) error {
 		return err
 	}
 	tmp := dest + ".tmp.jpg"
-	cmd := exec.Command("ffmpeg", "-v", "error", "-y", "-i", src.Name(), "-frames:v", "1", "-vf", vf, "-q:v", "3", tmp)
+	cmd, cancel := quickCommand("ffmpeg", "-v", "error", "-y", "-i", src.Name(), "-frames:v", "1", "-vf", vf, "-q:v", "3", tmp)
+	defer cancel()
 	if cmd.Run() != nil {
 		os.Remove(tmp)
 		return usererr.Error("That file doesn't look like a picture.")
