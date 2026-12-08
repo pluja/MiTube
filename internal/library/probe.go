@@ -2,11 +2,13 @@ package library
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -192,4 +194,49 @@ func SaveImage(r io.Reader, dest, vf string) error {
 		return usererr.Error("That file doesn't look like a picture.")
 	}
 	return os.Rename(tmp, dest)
+}
+
+// probeJob only touches the fields it owns, through UpdateMeta, so it can't
+// undo an edit or a finished web copy made meanwhile.
+func (l *Library) probeJob(id string) (any, error) {
+	v, ok := l.Find(id)
+	if !ok {
+		return nil, nil
+	}
+	p, err := probe(v.VideoFile())
+	if err != nil {
+		log.Printf("library: probe %s: %v", v.Path, err)
+	} else if needsProbe(v.Meta) {
+		if updated, err := l.UpdateMeta(id, func(m *Meta) error {
+			applyProbe(m, p)
+			l.refineTitle(&v, m)
+			return nil
+		}); err == nil {
+			v = updated
+		}
+	}
+	if v.Thumb == "" {
+		// 20% in is usually past fade-ins and titles.
+		if err := frameAt(v.VideoFile(), v.ThumbFile(), v.Duration*0.2, isHDR(p.Transfer)); err != nil {
+			log.Printf("library: thumbnail %s: %v", v.Path, err)
+		}
+		l.refreshed(id)
+	}
+	l.makeCopies(id, v.Meta)
+	return nil, nil
+}
+
+func needsProbe(m Meta) bool { return m.Duration == 0 || m.VideoCodec == "" || m.Probed < probeVersion }
+
+// applyProbe: the camera's filming date only replaces a guessed one; what
+// someone wrote is never overwritten.
+func applyProbe(m *Meta, p probeResult) {
+	if m.DateGuessed && p.Date != "" {
+		m.Date, m.DateGuessed = p.Date, false
+	}
+	m.Duration, m.Width, m.Height = p.Duration, p.Width, p.Height
+	m.VideoCodec, m.AudioCodec = p.VideoCodec, p.AudioCodec
+	m.Camera, m.Location = cmp.Or(m.Camera, p.Camera), cmp.Or(m.Location, p.Location)
+	m.Place = cmp.Or(m.Place, p.Place)
+	m.Probed = probeVersion
 }
