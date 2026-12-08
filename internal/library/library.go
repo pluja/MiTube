@@ -68,6 +68,7 @@ type Library struct {
 	sources  []Source
 	settings map[string]SourceSettings // by source name
 	scanMu   sync.Mutex                // one scan at a time
+	metaMu   sync.Mutex                // one UpdateMeta at a time, without holding mu while it writes
 	touched  map[string]bool           // changed since the running scan began; nil between scans
 	scanned  atomic.Bool               // the first scan has finished
 

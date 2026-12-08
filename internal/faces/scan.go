@@ -22,6 +22,7 @@ import (
 
 	"mitube/internal/ai"
 	"mitube/internal/library"
+	"mitube/internal/lowpriority"
 )
 
 const (
@@ -147,7 +148,7 @@ func scanWith(ctx context.Context, api ai.Endpoint, file, vf string) (File, *ima
 	}
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
-	if err := cmd.Start(); err != nil {
+	if err := lowpriority.Start(cmd); err != nil {
 		return File{}, nil, err
 	}
 

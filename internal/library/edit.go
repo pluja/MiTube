@@ -124,23 +124,37 @@ func (l *Library) AddFolder(dir string) (Video, error) {
 }
 
 // UpdateMeta never renames the folder, so links, comments and guest links
-// keep working.
+// keep working. Updates run one at a time, so none undoes another; the
+// library stays readable while meta.json is written, which waits for the
+// disk.
 func (l *Library) UpdateMeta(id string, fn func(*Meta) error) (Video, error) {
-	l.mu.Lock()
+	l.metaMu.Lock()
+	defer l.metaMu.Unlock()
+	l.mu.RLock()
 	v := l.lookup(id)
+	var m Meta
+	if v != nil {
+		m = v.Meta
+		m.Tags, m.People, m.Authors = slices.Clone(m.Tags), slices.Clone(m.People), slices.Clone(m.Authors)
+	}
+	l.mu.RUnlock()
 	if v == nil {
-		l.mu.Unlock()
 		return Video{}, ErrNotFound
 	}
-	m := v.Meta
-	m.Tags, m.People, m.Authors = slices.Clone(m.Tags), slices.Clone(m.People), slices.Clone(m.Authors)
 	if err := fn(&m); err != nil {
-		l.mu.Unlock()
 		return Video{}, err
 	}
 	if err := writeMeta(v.dir, &m); err != nil {
-		l.mu.Unlock()
 		return Video{}, err
+	}
+
+	l.mu.Lock()
+	// A scan that finished meanwhile may have read the old meta.json: the
+	// new one goes on whatever it put in the index.
+	v = l.lookup(id)
+	if v == nil { // trashed meanwhile
+		l.mu.Unlock()
+		return Video{}, ErrNotFound
 	}
 	l.touch(id)
 	// Re-place it: the date sets its position, and for source videos the

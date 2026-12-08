@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"mitube/internal/jobs"
+	"mitube/internal/lowpriority"
 )
 
 // Codecs every current browser plays (Chrome, Firefox, Safari, Edge).
@@ -190,7 +191,7 @@ func runFFmpeg(queue *jobs.Queue, id string, duration float64, args []string) er
 	stdout, _ := cmd.StdoutPipe()
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
-	if err := cmd.Start(); err != nil {
+	if err := lowpriority.Start(cmd); err != nil {
 		return err
 	}
 	sc := bufio.NewScanner(stdout)

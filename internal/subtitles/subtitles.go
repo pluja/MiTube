@@ -3,6 +3,7 @@
 package subtitles
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"mitube/internal/ai"
 	"mitube/internal/jobs"
 	"mitube/internal/library"
+	"mitube/internal/lowpriority"
 	"mitube/internal/usererr"
 )
 
@@ -142,14 +144,20 @@ func extractAudio(video string) (string, error) {
 	const limit = 2 * time.Hour
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-y", "-i", video, "-vn", "-ac", "1", "-ar", "16000",
-		"-c:a", "libopus", "-b:a", audioBitrate, f.Name()).CombinedOutput()
+	cmd := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-y", "-i", video, "-vn", "-ac", "1", "-ar", "16000",
+		"-c:a", "libopus", "-b:a", audioBitrate, f.Name())
+	var out bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &out
+	err = lowpriority.Start(cmd)
+	if err == nil {
+		err = cmd.Wait()
+	}
 	if err != nil {
 		os.Remove(f.Name())
 		if ctx.Err() != nil {
 			return "", fmt.Errorf("extracting the sound: not done after %v", limit)
 		}
-		return "", fmt.Errorf("extracting the sound: %v: %s", err, out)
+		return "", fmt.Errorf("extracting the sound: %v: %s", err, out.Bytes())
 	}
 	return f.Name(), nil
 }
