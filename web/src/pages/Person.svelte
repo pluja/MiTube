@@ -2,10 +2,11 @@
   import Avatar from '../ui/Avatar.svelte';
   import Button from '../ui/Button.svelte';
   import Chip from '../ui/Chip.svelte';
+  import ChipSelect from '../ui/ChipSelect.svelte';
   import VideoGrid from '../parts/VideoGrid.svelte';
   import PersonDialog from '../parts/PersonDialog.svelte';
   import { api } from '../lib/api.js';
-  import { setTitle, watchUrl } from '../lib/router.svelte.js';
+  import { setTitle, watchUrl, query, navigate, personUrl } from '../lib/router.svelte.js';
   import { store } from '../lib/store.svelte.js';
   import { ageAt, credits } from '../lib/people.js';
   import { fullDate, isoDate, relTime } from '../lib/format.js';
@@ -25,6 +26,9 @@
 
   const shown = $derived(chosen ?? (person && !person.videos && person.filmed ? 'author' : 'person'));
   const age = $derived(ageAt(person?.birthday, isoDate()));
+  // In the address, so it stays when coming back from a video.
+  const order = $derived(query().get('order') ?? '');
+  const setOrder = (v) => navigate(personUrl(name) + (v ? `?order=${v}` : ''), { replace: true });
 </script>
 
 <div class="person">
@@ -53,15 +57,17 @@
     </section>
   {/if}
 
-  {#if person?.filmed}
-    <div class="shown">
+  <div class="shown">
+    {#if person?.filmed}
       <Chip selected={shown === 'person'} onclick={() => (chosen = 'person')}>With {name}</Chip>
       <Chip selected={shown === 'author'} onclick={() => (chosen = 'author')}>Filmed by {name}</Chip>
-    </div>
-  {:else}
-    <h2>Videos with {name}</h2>
-  {/if}
-  {#if person}{#key shown}<VideoGrid filters={{ [shown]: name }} />{/key}{/if}
+    {:else}
+      <h2>Videos with {name}</h2>
+    {/if}
+    <ChipSelect label="Newest first" any="Newest first" value={order}
+      options={[{ value: 'oldest', label: 'Oldest first' }]} onchange={setOrder} />
+  </div>
+  {#if person}{#key shown}<VideoGrid filters={{ [shown]: name, ...(order && { order }) }} />{/key}{/if}
 </div>
 
 {#if person}<PersonDialog bind:open={editing} {person} onsaved={(p) => (person = p)} />{/if}
@@ -74,7 +80,8 @@
   .meta { color: var(--text-2); }
   .bio { white-space: pre-wrap; max-width: 680px; }
   h2 { font-size: var(--fs-lg); margin-bottom: var(--sp-4); }
-  .shown { display: flex; gap: var(--sp-3); margin-bottom: var(--sp-4); }
+  .shown { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-4); }
+  .shown h2 { margin: 0 var(--sp-2) 0 0; }
   .comments { margin-bottom: var(--sp-6); padding-bottom: var(--sp-5); border-bottom: 1px solid var(--border); }
   .comments ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); max-width: 760px; }
   .comments span { color: var(--text-2); font-size: var(--fs-xs); }
