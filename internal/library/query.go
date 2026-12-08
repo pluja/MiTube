@@ -255,7 +255,7 @@ func (l *Library) Occasion(today string) (name string, items []Video) {
 }
 
 // fits: every day a date can mean is in the time a search names. A video
-// from "1987" isn't from New Year's Day, though 1 January 1987 is in it.
+// from "1997" isn't from New Year's Day, though 1 January 1997 is in it.
 // Most dates fail on their first day, so the walk stays short.
 func fits(date string, when func(time.Time) bool) bool {
 	first, last, ok := dateSpan(date)

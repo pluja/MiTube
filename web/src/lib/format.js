@@ -12,8 +12,8 @@ export const duration = (sec) => (sec ? clock(sec) : '');
 const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
 const units = [['year', 365], ['month', 30], ['week', 7], ['day', 1]];
 
-// A video's date is a day (2009-08-02), a month (1987-12), a year (1980), or
-// from one to another of these (1975/1982), as in internal/library/dates.go.
+// A video's date is a day (2009-08-02), a month (1997-12), a year (1990), or
+// from one to another of these (1985/1992), as in internal/library/dates.go.
 export const datePattern = String.raw`\d{4}(-\d{2}){0,2}('?s)?(\s*[\-–\/]\s*\d{4}(-\d{2}){0,2})?`;
 const dayOrMoment = /^\d{4}-\d{2}-\d{2}(T|$)/;
 const asDate = (point) => new Date(`${point.padEnd(10, '-01')}T12:00:00`);
@@ -50,7 +50,7 @@ const formats = {
   10: new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' }),
 };
 
-/** "14 Jul 2009", "Dec 1987", "1980", "1975–1982". */
+/** "14 Jul 2009", "Dec 1997", "1990", "1985–1992". */
 export function fullDate(date) {
   const [from, to] = date.split('/');
   if (!to) return formats[from.length]?.format(asDate(from)) ?? date;

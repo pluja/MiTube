@@ -13,7 +13,7 @@
   const validDate = new RegExp(`^(?:${datePattern})$`, 'v');
   let dateLeft = $state(false);
   const dateError = $derived(dateLeft && details.date && !validDate.test(details.date.trim())
-    ? 'Write it like 2009-08-02, or 1987-12, 1980 or 1975-1982 when unsure.' : '');
+    ? 'Write it like 2009-08-02, or 1997-12, 1990 or 1985-1992 when unsure.' : '');
 </script>
 
 <div class="form">
@@ -21,7 +21,7 @@
   <TextField label="Description" bind:value={details.description} multiline maxlength="10000"
     placeholder="Where were you? Who said what? Future you will be glad you wrote it down." />
   <TextField label="Filmed on" bind:value={details.date} pattern={datePattern} autocomplete="off" error={dateError}
-    hint={[dateHint, 'A day, or when unsure a month (1987-12), a year (1980) or years (1975-1982).'].filter(Boolean).join(' ')}
+    hint={[dateHint, 'A day, or when unsure a month (1997-12), a year (1990) or years (1985-1992).'].filter(Boolean).join(' ')}
     onchange={ondatechange} onblur={() => (dateLeft = true)} />
   <TagInput label="People" bind:values={details.people} suggestions={names} placeholder="Add a name, press Enter" />
   <TagInput label="Filmed by" bind:values={details.authors} suggestions={names} placeholder="Who shot or edited it?" />

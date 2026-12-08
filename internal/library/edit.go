@@ -52,7 +52,7 @@ func (d *Details) Clean() error {
 	if d.Date != "" {
 		date, ok := NormalizeDate(d.Date)
 		if !ok {
-			return usererr.Error("Write the date like 2009-08-02, or 1987-12, 1980 or 1975-1982 when unsure.")
+			return usererr.Error("Write the date like 2009-08-02, or 1997-12, 1990 or 1985-1992 when unsure.")
 		}
 		d.Date = date
 	}

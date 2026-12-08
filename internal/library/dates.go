@@ -11,9 +11,9 @@ import (
 // a day nobody remembers:
 //
 //	2009-08-02   a day
-//	1987-12      a month
-//	1980         a year
-//	1975/1982    from one to another of these (ISO 8601 intervals)
+//	1997-12      a month
+//	1990         a year
+//	1985/1992    from one to another of these (ISO 8601 intervals)
 //
 // Videos sort and are filed under their first possible day. Only a day
 // takes part in "on this day" and events.
@@ -29,8 +29,8 @@ var (
 	layouts = map[int]string{4: "2006", 7: "2006-01", 10: time.DateOnly}
 )
 
-// NormalizeDate turns a date as people write it ("1975-1982", "1980s",
-// "1987-12-25") into the stored form, or reports false.
+// NormalizeDate turns a date as people write it ("1985-1992", "1990s",
+// "1997-12-25") into the stored form, or reports false.
 func NormalizeDate(s string) (string, bool) {
 	s = dashes.ReplaceAllString(strings.TrimSpace(s), "/")
 	s = years.ReplaceAllString(s, "$1/$2")
@@ -93,7 +93,7 @@ func dateStart(date string) string {
 }
 
 // within: day (YYYY-MM-DD) falls inside a date that isn't a single day, so
-// it may make it exact (a camera's clock in a video filed under "1987").
+// it may make it exact (a camera's clock in a video filed under "1997").
 func within(day, date string) bool {
 	first, last, ok := dateSpan(date)
 	t, err := time.Parse(time.DateOnly, day)
@@ -105,9 +105,9 @@ func within(day, date string) bool {
 // "20250714_101500", "WhatsApp Video 2025-07-14 at 10.15.00".
 var dayInName = regexp.MustCompile(`(?:^|\D)((?:18|19|20)\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?:\D|$)`)
 
-// A month, year, decade or years, at the start of a name ("1980 Beach day",
-// "1975-1982_trip") or as a word of its own ("Christmas 1987"). A number
-// inside a word, like IMG_1987, is a camera's counter, not a year.
+// A month, year, decade or years, at the start of a name ("1990 Sledging",
+// "1985-1992_trip") or as a word of its own ("Christmas 1997"). A number
+// inside a word, like IMG_1997, is a camera's counter, not a year.
 const vagueDate = `((?:18|19|20)\d\d(?:'?s|\s*[-–]\s*(?:18|19|20)\d\d|[-_.](?:0[1-9]|1[0-2]))?)`
 
 var (
