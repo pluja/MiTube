@@ -170,6 +170,8 @@ func facts(v library.Video, lang string) string {
 	b.WriteString("Facts:\n")
 	day, err := time.Parse(time.DateOnly, v.Date)
 	switch {
+	case v.Date != "" && !library.IsDay(v.Date):
+		fmt.Fprintf(&b, "- Filmed %s; the exact day is unknown\n", strings.Replace(v.Date, "/", " to ", 1))
 	case err != nil:
 	case v.DateGuessed:
 		fmt.Fprintf(&b, "- When it was filmed is unknown: the file is from %s, which may be much later\n", calendar.LongDate(day, "en"))

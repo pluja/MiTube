@@ -1,0 +1,147 @@
+package library
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// A video's date holds as much as is known, so an old film is never given
+// a day nobody remembers:
+//
+//	2009-08-02   a day
+//	1987-12      a month
+//	1980         a year
+//	1975/1982    from one to another of these (ISO 8601 intervals)
+//
+// Videos sort and are filed under their first possible day. Only a day
+// takes part in "on this day" and events.
+
+// The earliest year a name or an edit may give: home movies start in the
+// 1890s. Camera clocks have their own, later limit (plausible).
+const firstYear = 1850
+
+var (
+	dashes  = regexp.MustCompile(`\s*(?:/|–|—|\s-\s)\s*`)
+	years   = regexp.MustCompile(`^(\d{4})-(\d{4})$`)
+	decade  = regexp.MustCompile(`^(\d{3}0)'?s$`)
+	layouts = map[int]string{4: "2006", 7: "2006-01", 10: time.DateOnly}
+)
+
+// NormalizeDate turns a date as people write it ("1975-1982", "1980s",
+// "1987-12-25") into the stored form, or reports false.
+func NormalizeDate(s string) (string, bool) {
+	s = dashes.ReplaceAllString(strings.TrimSpace(s), "/")
+	s = years.ReplaceAllString(s, "$1/$2")
+	if m := decade.FindStringSubmatch(s); m != nil {
+		y, _ := strconv.Atoi(m[1])
+		s = m[1] + "/" + strconv.Itoa(y+9)
+	}
+	from, to, ok := strings.Cut(s, "/")
+	if ok && from == to {
+		s = from
+	}
+	first, _, valid := dateSpan(s)
+	if !valid || first.Year() < firstYear || first.After(time.Now().Add(48*time.Hour)) {
+		return "", false
+	}
+	return s, true
+}
+
+// dateSpan is the first and last day a stored date can mean.
+func dateSpan(date string) (first, last time.Time, ok bool) {
+	from, to, isRange := strings.Cut(date, "/")
+	first, last, ok = datePoint(from)
+	if ok && isRange {
+		var end time.Time
+		_, end, ok = datePoint(to)
+		ok = ok && !end.Before(first)
+		last = end
+	}
+	return first, last, ok
+}
+
+func datePoint(s string) (first, last time.Time, ok bool) {
+	layout, known := layouts[len(s)]
+	t, err := time.Parse(layout, s)
+	if !known || err != nil {
+		return time.Time{}, time.Time{}, false
+	}
+	switch len(s) {
+	case 4:
+		return t, t.AddDate(1, 0, -1), true
+	case 7:
+		return t, t.AddDate(0, 1, -1), true
+	}
+	return t, t, true
+}
+
+// IsDay: the date is one known day, not a month, year or span.
+func IsDay(date string) bool { return len(date) == 10 && !strings.Contains(date, "/") }
+
+// dateStart is a date's first possible day, YYYY-MM-DD, to sort and file it by.
+func dateStart(date string) string {
+	from, _, _ := strings.Cut(date, "/")
+	switch len(from) {
+	case 4:
+		return from + "-01-01"
+	case 7:
+		return from + "-01"
+	}
+	return from
+}
+
+// within: day (YYYY-MM-DD) falls inside a date that isn't a single day, so
+// it may make it exact (a camera's clock in a video filed under "1987").
+func within(day, date string) bool {
+	first, last, ok := dateSpan(date)
+	t, err := time.Parse(time.DateOnly, day)
+	return ok && !IsDay(date) && err == nil && !t.Before(first) && !t.After(last)
+}
+
+// dayInName matches a full date the way people and phones put it anywhere
+// in a name: "2025-07-14_crete", "VID_20250714_101500", "PXL_20250714…",
+// "20250714_101500", "WhatsApp Video 2025-07-14 at 10.15.00".
+var dayInName = regexp.MustCompile(`(?:^|\D)((?:18|19|20)\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?:\D|$)`)
+
+// A month, year, decade or years, at the start of a name ("1980 Beach day",
+// "1975-1982_trip") or as a word of its own ("Christmas 1987"). A number
+// inside a word, like IMG_1987, is a camera's counter, not a year.
+const vagueDate = `((?:18|19|20)\d\d(?:'?s|\s*[-–]\s*(?:18|19|20)\d\d|[-_.](?:0[1-9]|1[0-2]))?)`
+
+var (
+	vagueAtStart = regexp.MustCompile(`^` + vagueDate + `(?:[\s_.-]|$)`)
+	vagueWord    = regexp.MustCompile(`(?:^|[\s(\[,])` + vagueDate + `(?:$|[\s)\],])`)
+)
+
+// nameDate reads a date from the first of names that has one, else from a
+// folder named only a date (a year folder), else it is the file's age, and
+// guessed.
+func nameDate(names []string, folder string, fallback time.Time) (date string, guessed bool) {
+	for _, name := range names {
+		if d, ok := dateInName(extension.ReplaceAllString(name, "")); ok {
+			return d, false
+		}
+	}
+	if d, ok := NormalizeDate(folder); ok {
+		return d, false
+	}
+	return fallback.Format(time.DateOnly), true
+}
+
+func dateInName(name string) (string, bool) {
+	if m := dayInName.FindStringSubmatch(name); m != nil {
+		if d, ok := NormalizeDate(m[1] + "-" + m[2] + "-" + m[3]); ok {
+			return d, true
+		}
+	}
+	for _, re := range []*regexp.Regexp{vagueAtStart, vagueWord} {
+		if m := re.FindStringSubmatch(name); m != nil {
+			if d, ok := NormalizeDate(strings.NewReplacer("_", "-", ".", "-").Replace(m[1])); ok {
+				return d, true
+			}
+		}
+	}
+	return "", false
+}

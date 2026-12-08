@@ -158,10 +158,32 @@ library/
 }
 ```
 
+`date` says as much as is known, so an old film never gets a day nobody remembers:
+
+| `date` | means |
+| --- | --- |
+| `"2026-08-02"` | that day |
+| `"1987-12"` | sometime in December 1987 |
+| `"1980"` | sometime in 1980 |
+| `"1975/1982"` | sometime from 1975 to 1982 (any two of the above, the ISO 8601 way) |
+
+A video is sorted and filed under its first possible day (`1975/1982` under 1975 and the 1970s). A
+search for a time ("1980", "Christmas") finds it only when all of its date fits, and only an exact
+day takes part in *On this day* and events. You can type any of these forms in the app, or
+`1975-1982` and `1980s`.
+
+When `meta.json` is created, the date is read from the names: a full date anywhere
+(`VID_20250714_101500.mp4`), or a month, year, decade or years at the start of a name or as a word
+of its own (`1980 Beach day.mp4`, `1975-1982 Pool.mp4`, `Christmas 1987.mp4`; not `IMG_1987.MOV`,
+a camera's counter). Failing that, a folder named only a date gives it (`1980/`), and then the
+file's age.
+
 `duration`, `width`, `height`, `videoCodec`, `audioCodec` and `added` are filled in automatically,
 and so is what the camera recorded, when it did:
 
-- the **filming date**, when the folder or file name doesn't start with one. iPhones store the local
+- the **filming date**, when the names don't give one, or to make a vague one exact when it falls
+  inside it (a phone clip in a `1987` folder). A digitized film's file says when it was digitized,
+  which never replaces the year you gave it. iPhones store the local
   time, so a clip filmed just after midnight lands on the right day. Old AVCHD camcorders (`.MTS`)
   are read too;
 - `camera` (`"Apple iPhone 15 Pro"`, `"GoPro"`, `"Sony"`);

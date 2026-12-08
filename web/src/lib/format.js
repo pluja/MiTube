@@ -12,9 +12,29 @@ export const duration = (sec) => (sec ? clock(sec) : '');
 const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
 const units = [['year', 365], ['month', 30], ['week', 7], ['day', 1]];
 
+// A video's date is a day (2009-08-02), a month (1987-12), a year (1980), or
+// from one to another of these (1975/1982), as in internal/library/dates.go.
+export const datePattern = String.raw`\d{4}(-\d{2}){0,2}('?s)?(\s*[\-–\/]\s*\d{4}(-\d{2}){0,2})?`;
+const dayOrMoment = /^\d{4}-\d{2}-\d{2}(T|$)/;
+const asDate = (point) => new Date(`${point.padEnd(10, '-01')}T12:00:00`);
+
+/** The first and last day a date can mean, as YYYY-MM-DD. */
+export function dateSpan(date) {
+  const [from, to = from] = date.split('/');
+  const [y, m] = to.split('-').map(Number);
+  const last = to.length === 4 ? `${to}-12-31` : to.length === 7 ? `${to}-${new Date(y, m, 0).getDate()}` : to;
+  return [from.padEnd(10, '-01'), last];
+}
+
 // Calendar days, not elapsed hours: "2026-11-09" is "today" all day, in the
-// viewer's own timezone.
+// viewer's own timezone. A vague date is as long ago as its middle, or a
+// span of years.
 export function ago(date) {
+  if (!dayOrMoment.test(date)) {
+    const [first, last] = dateSpan(date).map(asDate);
+    const years = [last, first].map((d) => new Date().getFullYear() - d.getFullYear());
+    return years[0] === years[1] ? ago(isoDate(new Date((+first + +last) / 2))) : `${years[0]}–${years[1]} years ago`;
+  }
   const d = new Date(date.length === 10 ? date + 'T00:00' : date);
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -24,8 +44,19 @@ export function ago(date) {
   }
 }
 
-const full = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-export const fullDate = (date) => full.format(new Date(date + 'T12:00:00'));
+const formats = {
+  4: new Intl.DateTimeFormat(undefined, { year: 'numeric' }),
+  7: new Intl.DateTimeFormat(undefined, { month: 'short', year: 'numeric' }),
+  10: new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' }),
+};
+
+/** "14 Jul 2009", "Dec 1987", "1980", "1975–1982". */
+export function fullDate(date) {
+  const [from, to] = date.split('/');
+  if (!to) return formats[from.length]?.format(asDate(from)) ?? date;
+  if (from.length === to.length) return formats[from.length].formatRange(asDate(from), asDate(to));
+  return `${fullDate(from)} – ${fullDate(to)}`;
+}
 
 export function bytes(n) {
   const u = ['B', 'KB', 'MB', 'GB', 'TB'];

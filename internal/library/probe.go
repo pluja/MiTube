@@ -228,10 +228,11 @@ func (l *Library) probeJob(id string) (any, error) {
 
 func needsProbe(m Meta) bool { return m.Duration == 0 || m.VideoCodec == "" || m.Probed < probeVersion }
 
-// applyProbe: the camera's filming date only replaces a guessed one; what
-// someone wrote is never overwritten.
+// applyProbe: the camera's filming date replaces a guessed one, and makes
+// a month, year or span exact when it falls inside; a digitized film's
+// "camera" date is the day it was digitized, which never does.
 func applyProbe(m *Meta, p probeResult) {
-	if m.DateGuessed && p.Date != "" {
+	if p.Date != "" && (m.DateGuessed || within(p.Date, m.Date)) {
 		m.Date, m.DateGuessed = p.Date, false
 	}
 	m.Duration, m.Width, m.Height = p.Duration, p.Width, p.Height

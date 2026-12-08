@@ -20,7 +20,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -178,7 +177,7 @@ type scanResult struct {
 }
 
 func newestFirst(a, b *Video) int {
-	if c := strings.Compare(b.Date, a.Date); c != 0 {
+	if c := strings.Compare(dateStart(b.Date), dateStart(a.Date)); c != 0 {
 		return c
 	}
 	return strings.Compare(a.ID, b.ID)
@@ -293,10 +292,15 @@ func (l *Library) load(dir string, entries []os.DirEntry) (*Video, error) {
 	rel, _ := filepath.Rel(l.Root, dir)
 	v := &Video{ID: name, Path: filepath.ToSlash(rel), Meta: m, Size: fi.Size(), dir: dir}
 	if !hasMeta {
-		l.nameNew(v, name, fi.ModTime())
+		l.nameNew(v, fi.ModTime())
 		m = v.Meta
 		if err := writeMeta(dir, &m); err != nil {
 			return nil, err
+		}
+	} else if v.redate() {
+		m = v.Meta
+		if err := writeMeta(dir, &m); err != nil {
+			log.Printf("library: %s: the date read from its name is kept only until a restart: %v", dir, err)
 		}
 	}
 	if m.Title == "" {
@@ -312,11 +316,28 @@ func (l *Library) load(dir string, entries []os.DirEntry) (*Video, error) {
 
 // nameNew gives a video found without a meta.json a date and title made up
 // from its name and file.
-func (l *Library) nameNew(v *Video, name string, modified time.Time) {
-	v.Date, v.DateGuessed = nameDate(name, modified)
+func (l *Library) nameNew(v *Video, modified time.Time) {
 	names, folder := v.titleNames()
+	v.Date, v.DateGuessed = nameDate(names, folder, modified)
 	v.Title, v.AutoTitle = l.title(names, folder, v.filmed(), "")
 	v.Added = time.Now().UTC().Format(time.RFC3339)
+}
+
+// redate gives a video whose date is only its file's age one read from its
+// names, for a meta.json written before MiTube read months, years and year
+// folders. A date someone set, or the camera's, is never guessed. A name
+// with the guess itself is MiTube's: an upload's folder is named after it.
+func (v *Video) redate() bool {
+	if !v.DateGuessed {
+		return false
+	}
+	names, folder := v.titleNames()
+	date, guessed := nameDate(names, folder, time.Time{})
+	if guessed || date == v.Date {
+		return false
+	}
+	v.Date, v.DateGuessed = date, false
+	return true
 }
 
 // finishLoad ties up what a folder's files say: a copy that was deleted
@@ -339,20 +360,6 @@ func (v *Video) refreshThumb() {
 		// The version in the URL changes with the file, so browsers can cache it forever.
 		v.Thumb = fmt.Sprintf("/media/%s/thumb?v=%d", url.PathEscape(v.ID), fi.ModTime().UnixMilli())
 	}
-}
-
-// nameDateRe matches dates the way people and phones put them in names:
-// "2025-07-14_crete", "VID_20250714_101500", "PXL_20250714…",
-// "20250714_101500", "WhatsApp Video 2025-07-14 at 10.15.00".
-var nameDateRe = regexp.MustCompile(`(?:^|\D)((?:19|20)\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?:\D|$)`)
-
-func nameDate(name string, fallback time.Time) (date string, guessed bool) {
-	if m := nameDateRe.FindStringSubmatch(name); m != nil {
-		if t, err := time.Parse(time.DateOnly, m[1]+"-"+m[2]+"-"+m[3]); err == nil && plausible(t) != "" {
-			return m[1] + "-" + m[2] + "-" + m[3], false
-		}
-	}
-	return fallback.Format(time.DateOnly), true
 }
 
 func writeMeta(dir string, m *Meta) error {

@@ -40,6 +40,9 @@ func (l *Library) Events() []Event {
 		run = run[:0]
 	}
 	for _, v := range l.videos { // newest first
+		if !IsDay(v.Date) { // a month or a year can't say which outing it was
+			continue
+		}
 		if len(run) > 0 && !sameEvent(run, v) {
 			flush()
 		}

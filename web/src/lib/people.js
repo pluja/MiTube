@@ -1,5 +1,5 @@
 import { store } from './store.svelte.js';
-import { plural } from './format.js';
+import { plural, dateSpan } from './format.js';
 
 export function personOf(name, accountId) {
   const lower = name?.toLowerCase();
@@ -10,11 +10,19 @@ export function personOf(name, accountId) {
 export const photoOf = (name, accountId) => personOf(name, accountId)?.photo;
 
 /** Both YYYY-MM-DD. */
-export function ageAt(birthday, date) {
-  if (!birthday || !date || date < birthday) return null;
+function ageOn(birthday, day) {
+  if (day < birthday) return null;
   const [by, bm, bd] = birthday.split('-').map(Number);
-  const [y, m, d] = date.split('-').map(Number);
+  const [y, m, d] = day.split('-').map(Number);
   return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0);
+}
+
+/** An age, or "4–5" when the date is vague enough to span a birthday. */
+export function ageAt(birthday, date) {
+  if (!birthday || !date) return null;
+  const [first, last] = dateSpan(date);
+  const youngest = ageOn(birthday, first) ?? 0, oldest = ageOn(birthday, last);
+  return oldest == null || youngest === oldest ? oldest : `${youngest}–${oldest}`;
 }
 
 export function withAge(name, date) {

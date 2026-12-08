@@ -222,7 +222,7 @@ func (l *Library) loadSourceVideo(source, root, rel string) (*Video, error) {
 	case errors.Is(err, os.ErrNotExist):
 		m.Source, m.Video = source, filepath.ToSlash(rel)
 		fresh := &Video{Meta: m, file: file}
-		l.nameNew(fresh, filepath.Base(rel), fi.ModTime())
+		l.nameNew(fresh, fi.ModTime())
 		m = fresh.Meta
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return nil, err
@@ -235,6 +235,11 @@ func (l *Library) loadSourceVideo(source, root, rel string) (*Video, error) {
 	}
 	m.Source, m.Video = source, filepath.ToSlash(rel)
 	v := &Video{ID: id, Path: source + "/" + filepath.ToSlash(rel), Meta: m, Size: fi.Size(), dir: dir, file: file}
+	if v.redate() {
+		if err := writeMeta(dir, &v.Meta); err != nil {
+			log.Printf("library: %s: the date read from its name is kept only until a restart: %v", dir, err)
+		}
+	}
 	v.finishLoad()
 	return v, nil
 }

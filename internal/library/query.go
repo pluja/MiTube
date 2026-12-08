@@ -51,7 +51,7 @@ func (q Query) matcher() func(v *Video) (ok, inTitle bool) {
 	rest, phrases, when := calendar.Match(words.Fold(q.Q))
 	terms := strings.Fields(rest)
 	return func(v *Video) (bool, bool) {
-		if q.From != "" && v.Date < q.From || q.To != "" && v.Date > q.To {
+		if start := dateStart(v.Date); q.From != "" && start < q.From || q.To != "" && start > q.To {
 			return false, false
 		}
 		if len(terms) == 0 && when == nil {
@@ -59,11 +59,8 @@ func (q Query) matcher() func(v *Video) (ok, inTitle bool) {
 		}
 		title := words.Fold(v.Title)
 		hay := words.Fold(strings.Join([]string{v.Title, v.Description, strings.Join(v.Tags, " "), strings.Join(v.People, " "), strings.Join(v.Authors, " "), v.Place, v.Camera}, " ")) + " " + v.transcript
-		if when != nil {
-			filmed, _ := time.Parse(time.DateOnly, v.Date)
-			if !when(filmed) && !hasAll(hay, phrases) {
-				return false, false
-			}
+		if when != nil && !fits(v.Date, when) && !hasAll(hay, phrases) {
+			return false, false
 		}
 		all, inTitle := true, len(terms) > 0 || hasAll(title, phrases)
 		for _, t := range terms {
@@ -110,7 +107,7 @@ func (l *Library) Related(v Video, n int) []Video {
 		v    *Video
 		dist time.Duration
 	}
-	t := day(v.Date)
+	t := day(dateStart(v.Date))
 	l.mu.RLock()
 	defer l.mu.RUnlock()
 	all := make([]scored, 0, len(l.videos))
@@ -118,7 +115,7 @@ func (l *Library) Related(v Video, n int) []Video {
 		if o.ID == v.ID {
 			continue
 		}
-		d := day(o.Date).Sub(t).Abs()
+		d := day(dateStart(o.Date)).Sub(t).Abs()
 		for _, p := range o.People {
 			if ContainsFold(v.People, p) {
 				d /= 2
@@ -255,6 +252,17 @@ func (l *Library) Occasion(today string) (name string, items []Video) {
 		}
 	}
 	return name, items
+}
+
+// fits: every day a date can mean is in the time a search names. A video
+// from "1987" isn't from New Year's Day, though 1 January 1987 is in it.
+// Most dates fail on their first day, so the walk stays short.
+func fits(date string, when func(time.Time) bool) bool {
+	first, last, ok := dateSpan(date)
+	for d := first; ok && !d.After(last); d = d.AddDate(0, 0, 1) {
+		ok = when(d)
+	}
+	return ok
 }
 
 func hasAll(text string, phrases []string) bool {

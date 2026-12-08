@@ -158,7 +158,7 @@ func (l *Library) placeVideo(src, parent, file, name string, d Details, guessed 
 	if err != nil {
 		return Video{}, usererr.Error("This file couldn't be read as a video.")
 	}
-	if guessed && p.Date != "" {
+	if p.Date != "" && (guessed || within(p.Date, d.Date)) {
 		d.Date, guessed = p.Date, false
 	}
 	if d.Date == "" {
@@ -187,7 +187,7 @@ func (l *Library) placeVideo(src, parent, file, name string, d Details, guessed 
 	if err := os.MkdirAll(parent, 0o755); err != nil {
 		return Video{}, err
 	}
-	dir, err := newFolder(parent, d.Date+"_"+slug, func(id string) bool { _, used := l.Find(id); return used })
+	dir, err := newFolder(parent, strings.ReplaceAll(d.Date, "/", "-")+"_"+slug, func(id string) bool { _, used := l.Find(id); return used })
 	if err != nil {
 		return Video{}, err
 	}

@@ -36,9 +36,9 @@ func (l *Library) Split(path string) (int, error) {
 		return 0, usererr.NotFound("That folder isn't waiting to be split.")
 	}
 	dir := filepath.Join(l.Root, filepath.FromSlash(path))
-	parent := dir
+	parent, folder := dir, filepath.Base(dir)
 	if dir == l.Root {
-		parent = ""
+		parent, folder = "", ""
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -51,7 +51,7 @@ func (l *Library) Split(path string) (int, error) {
 		if err != nil {
 			return n, err
 		}
-		date, guessed := nameDate(f, fi.ModTime())
+		date, guessed := nameDate([]string{f}, folder, fi.ModTime())
 		if _, err := l.placeVideo(src, parent, f, f, Details{Date: date}, guessed, nil); err != nil {
 			log.Printf("library: split %s: %v", src, err)
 			failed = true // e.g. a broken file: leave it where it is

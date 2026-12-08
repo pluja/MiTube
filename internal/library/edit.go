@@ -48,9 +48,11 @@ func (d *Details) Clean() error {
 		return usererr.Error("The description is too long.")
 	}
 	if d.Date != "" {
-		if _, err := time.Parse(time.DateOnly, d.Date); err != nil {
-			return usererr.Error("Use a date like 2026-07-14.")
+		date, ok := NormalizeDate(d.Date)
+		if !ok {
+			return usererr.Error("Write the date like 2009-08-02, or 1987-12, 1980 or 1975-1982 when unsure.")
 		}
+		d.Date = date
 	}
 	var err error
 	if d.Tags, err = cleanList(d.Tags, "tag"); err != nil {

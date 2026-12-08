@@ -15,7 +15,7 @@
   import { faceKey as key, faceUrl, watchAtUrl } from '../lib/router.svelte.js';
   import { showToast } from '../lib/toast.svelte.js';
   import { store, libraryChanged } from '../lib/store.svelte.js';
-  import { plural } from '../lib/format.js';
+  import { plural, fullDate } from '../lib/format.js';
 
   let { group, title, last, onclose, onskip, ondone } = $props();
   let undone = $state(false);
@@ -89,7 +89,7 @@
   <div class="grid" onkeydown={(e) => { if (e.key === 'Enter' && !e.target.closest('a')) { e.preventDefault(); save(); } }}>
     {#each group.faces as f (key(f))}
       <FaceTile src={faceUrl(f)} selected={!out.has(key(f))} onclick={() => toggle(f)}
-        caption={year(f.date)} title={[f.title, f.date].filter(Boolean).join(" · ")} href={watchAtUrl(f.video, f.at)} />
+        caption={year(f.date)} title={[f.title, f.date && fullDate(f.date)].filter(Boolean).join(" · ")} href={watchAtUrl(f.video, f.at)} />
     {/each}
   </div>
 

@@ -634,7 +634,7 @@ func TestNameDate(t *testing.T) {
 		"DS9100A0.MP4":                          "2026-01-02",
 		"clip 20251399.mp4":                     "2026-01-02", // month 13: not a date
 	} {
-		if got, _ := nameDate(name, fallback); got != want {
+		if got, _ := nameDate([]string{name}, "", fallback); got != want {
 			t.Errorf("nameDate(%q) = %s, want %s", name, got, want)
 		}
 	}
