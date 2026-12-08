@@ -23,7 +23,7 @@ type guestVideo struct {
 }
 
 func (s *Server) guestOpen(w http.ResponseWriter, r *http.Request) {
-	ip, ok := s.throttle(w, r, s.tokenLimit)
+	forgive, ok := s.throttle(w, r, s.tokenLimit)
 	if !ok {
 		return
 	}
@@ -36,18 +36,17 @@ func (s *Server) guestOpen(w http.ResponseWriter, r *http.Request) {
 		existing = c.Value
 	}
 	gs, err := s.auth.OpenGuestLink(body.Token, body.Pin, existing)
+	if err == nil || errors.Is(err, auth.ErrPinRequired) { // asking for the PIN isn't a guess
+		forgive()
+	}
 	switch {
-	case errors.Is(err, auth.ErrPinWrong):
-		s.tokenLimit.Fail(ip)
-		fallthrough
-	case errors.Is(err, auth.ErrPinRequired):
+	case errors.Is(err, auth.ErrPinWrong), errors.Is(err, auth.ErrPinRequired):
 		respond(w, http.StatusUnauthorized, map[string]any{"error": err.Error(), "pinRequired": true})
 		return
 	case errors.Is(err, auth.ErrPinLocked):
 		fail(w, http.StatusTooManyRequests, err)
 		return
 	case err != nil:
-		s.tokenLimit.Fail(ip)
 		fail(w, http.StatusNotFound, err)
 		return
 	}

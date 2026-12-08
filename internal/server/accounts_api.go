@@ -31,7 +31,7 @@ func (s *Server) signedIn(w http.ResponseWriter, r *http.Request, u *auth.User, 
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
-	ip, ok := s.throttle(w, r, s.loginLimit)
+	forgive, ok := s.throttle(w, r, s.loginLimit)
 	if !ok {
 		return
 	}
@@ -41,10 +41,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	u, tok, err := s.auth.Login(body.Name, body.Password)
 	if err != nil {
-		s.loginLimit.Fail(ip)
 		fail(w, http.StatusUnauthorized, err)
 		return
 	}
+	forgive()
 	s.signedIn(w, r, u, tok)
 }
 
@@ -61,7 +61,7 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) { s.redeem(w, r, 
 func (s *Server) join(w http.ResponseWriter, r *http.Request)  { s.redeem(w, r, s.auth.Join) }
 
 func (s *Server) redeem(w http.ResponseWriter, r *http.Request, use func(token, name, password string) (*auth.User, string, error)) {
-	ip, ok := s.throttle(w, r, s.tokenLimit)
+	forgive, ok := s.throttle(w, r, s.tokenLimit)
 	if !ok {
 		return
 	}
@@ -70,10 +70,10 @@ func (s *Server) redeem(w http.ResponseWriter, r *http.Request, use func(token, 
 		return
 	}
 	u, tok, err := use(body.Token, body.Name, body.Password)
+	if !errors.Is(err, auth.ErrInvalid) {
+		forgive()
+	}
 	if err != nil {
-		if errors.Is(err, auth.ErrInvalid) {
-			s.tokenLimit.Fail(ip)
-		}
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
@@ -81,16 +81,16 @@ func (s *Server) redeem(w http.ResponseWriter, r *http.Request, use func(token, 
 }
 
 func (s *Server) checkInvite(w http.ResponseWriter, r *http.Request) {
-	ip, ok := s.throttle(w, r, s.tokenLimit)
+	forgive, ok := s.throttle(w, r, s.tokenLimit)
 	if !ok {
 		return
 	}
 	info, err := s.auth.CheckInvite(r.PathValue("token"))
 	if err != nil {
-		s.tokenLimit.Fail(ip)
 		fail(w, http.StatusNotFound, err)
 		return
 	}
+	forgive()
 	writeJSON(w, map[string]any{"role": info.Role, "resetFor": info.ResetFor, "createdBy": info.CreatedBy, "expires": info.Expires})
 }
 

@@ -170,29 +170,39 @@ func (st *Store) findGuestLink(tok, existing string) (*GuestLink, *GuestSession,
 }
 
 // checkPin verifies the PIN, if the link has one. Too many wrong tries lock
-// the link for a while. The slow hash runs without holding the lock.
+// the link for a while. The slow hash runs without holding the lock, so
+// each try is counted before it, or guesses sent all at once would get in
+// while the first ones are being checked.
 func (st *Store) checkPin(g *GuestLink, pin string) error {
 	st.mu.Lock()
-	hash, locked := g.PinHash, time.Now().Before(g.lockedUntil)
-	st.mu.Unlock()
+	hash, now := g.PinHash, time.Now()
 	switch {
 	case hash == "":
+		st.mu.Unlock()
 		return nil
-	case locked:
+	case now.Before(g.lockedUntil):
+		st.mu.Unlock()
 		return ErrPinLocked
 	case pin == "":
+		st.mu.Unlock()
 		return ErrPinRequired
 	}
+	g.fails++
+	lastTry := g.fails >= pinMaxFails
+	if lastTry {
+		g.fails, g.lockedUntil = 0, now.Add(pinLockout)
+	}
+	st.mu.Unlock()
+
 	ok := checkSecret(hash, pin)
 
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	if ok {
-		g.fails = 0
+	switch {
+	case ok:
+		g.fails, g.lockedUntil = 0, time.Time{}
 		return nil
-	}
-	if g.fails++; g.fails >= pinMaxFails {
-		g.fails, g.lockedUntil = 0, time.Now().Add(pinLockout)
+	case lastTry:
 		return ErrPinLocked
 	}
 	return ErrPinWrong

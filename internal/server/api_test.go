@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -183,6 +184,70 @@ func TestPinLockout(t *testing.T) {
 	}
 	if code, _ := guest.do("POST", "/api/guest/open", map[string]string{"token": token, "pin": "1111"}); code != 429 {
 		t.Fatalf("right pin while locked: %d", code)
+	}
+}
+
+// burst sends n copies of a JSON POST at once and counts the status codes.
+func burst(t *testing.T, url string, n int, body any) map[int]int {
+	b, _ := json.Marshal(body)
+	codes := make(chan int, n)
+	var wg sync.WaitGroup
+	for range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res, err := http.Post(url, "application/json", bytes.NewReader(b))
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			res.Body.Close()
+			codes <- res.StatusCode
+		}()
+	}
+	wg.Wait()
+	close(codes)
+	counts := map[int]int{}
+	for code := range codes {
+		counts[code]++
+	}
+	return counts
+}
+
+// Wrong guesses sent all at once must not get more tries than one by one.
+func TestPinLockoutBurst(t *testing.T) {
+	srv, st := setupServer(t)
+	admin := newClient(t, srv.URL)
+	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Niri", "password": "correct horse"})
+	_, res := admin.do("POST", "/api/admin/guest-links", map[string]any{"videoId": "2026-01-01_shared", "pin": "1111", "days": 1})
+
+	codes := burst(t, srv.URL+"/api/guest/open", 40, map[string]string{"token": res["token"].(string), "pin": "0000"})
+	if codes[401] >= 5 {
+		t.Fatalf("%d wrong PINs were checked, want at most 4 before the lock: %v", codes[401], codes)
+	}
+}
+
+func TestLoginLimitBurst(t *testing.T) {
+	srv, st := setupServer(t)
+	admin := newClient(t, srv.URL)
+	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Niri", "password": "correct horse"})
+
+	codes := burst(t, srv.URL+"/api/auth/login", 40, map[string]string{"name": "Niri", "password": "wrong"})
+	if codes[401] > 10 {
+		t.Fatalf("%d wrong passwords were checked, want at most 10: %v", codes[401], codes)
+	}
+}
+
+// Each sign-in counts as a try while its password is checked; a right one
+// gives it back, so a family member signing in often is never locked out.
+func TestRightPasswordsAreNotCounted(t *testing.T) {
+	srv, st := setupServer(t)
+	admin := newClient(t, srv.URL)
+	admin.do("POST", "/api/auth/setup", map[string]string{"token": st.SetupToken(), "name": "Niri", "password": "correct horse"})
+	for i := range 15 {
+		if code, _ := newClient(t, srv.URL).do("POST", "/api/auth/login", map[string]string{"name": "Niri", "password": "correct horse"}); code != 200 {
+			t.Fatalf("right password, try %d: %d", i, code)
+		}
 	}
 }
 

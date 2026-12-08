@@ -45,15 +45,15 @@ func fail(w http.ResponseWriter, code int, err error) {
 	}
 }
 
-// throttle answers 429 to a client that has failed too often, and says
-// who it is, for the caller to count its own failures against.
-func (s *Server) throttle(w http.ResponseWriter, r *http.Request, l *auth.Limiter) (ip string, ok bool) {
-	ip = s.clientIP(r)
-	if l.Blocked(ip) {
+// throttle answers 429 to a client that has failed too often. Otherwise it
+// counts this request as a wrong guess, and the caller calls forgive when
+// it turns out not to be one.
+func (s *Server) throttle(w http.ResponseWriter, r *http.Request, l *auth.Limiter) (forgive func(), ok bool) {
+	forgive, ok = l.Take(s.clientIP(r))
+	if !ok {
 		writeErr(w, http.StatusTooManyRequests, "Too many attempts. Try again in 15 minutes.")
-		return ip, false
 	}
-	return ip, true
+	return forgive, ok
 }
 
 // page reads ?offset and ?limit; a missing or out-of-range limit is def.
