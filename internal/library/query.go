@@ -250,7 +250,8 @@ func (l *Library) ThroughTheYears(today string) (name string, items []Video) {
 		var earlier []Video
 		years := map[string]bool{}
 		for _, v := range all {
-			if filmed, _ := time.Parse(time.DateOnly, v.Date); t.Sub(filmed) > 60*24*time.Hour { // not this year's
+			// Not this year's: a video that may have been filmed lately ("2026-12") is.
+			if lastDay, _ := time.Parse(time.DateOnly, LastDay(v.Date)); t.Sub(lastDay) > 60*24*time.Hour {
 				earlier = append(earlier, v)
 				years[yearOf(v.Date)] = true
 			}

@@ -86,3 +86,12 @@ func TestYearByYear(t *testing.T) {
 		t.Errorf("Ana year by year: %s", got)
 	}
 }
+
+func TestThroughTheYearsLeavesThisYearOut(t *testing.T) {
+	root := writeMetas(t, map[string]string{"last-year": "2025-12-02", "this-month": "2026-12", "before": "2024-12-10"})
+	lib := openLib(t, root, Options{})
+	lib.Scan()
+	if name, items := lib.ThroughTheYears("2026-12-09"); name != "December" || fmt.Sprint(ids(items)) != "[last-year before]" {
+		t.Errorf("%s through the years: %v", name, ids(items))
+	}
+}
