@@ -19,13 +19,17 @@
   });
   const most = $derived(Math.max(...strip.map((y) => y.count)));
   const label = (year) => (strip.length <= 12 || year % 10 === 0 ? year : '');
-  // Tips near either end open inwards, so they stay on screen.
-  const side = (i) => (i < strip.length * 0.1 ? 'start' : i >= strip.length * 0.9 ? 'end' : '');
+  // Tips (up to ~130px wide) near either end open inwards, so they stay on screen.
+  let width = $state(0);
+  function side(i) {
+    const middle = ((i + 0.5) / strip.length) * width;
+    return middle < 72 ? 'start' : width - middle < 72 ? 'end' : '';
+  }
 </script>
 
 {#if strip.length}
   <Shelf title="Year by year" hint="Pick a year to see what was filmed in it." variant="plain">
-    <div class="strip" style:--n={strip.length}>
+    <div class="strip" style:--n={strip.length} bind:clientWidth={width}>
       {#each strip as { year, count }, i (year)}
         {#if count}
           <a href={filterUrl('year', year)} class={side(i)} style:--h="{Math.max(4, (count / most) * 100)}%">
