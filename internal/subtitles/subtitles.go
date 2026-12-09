@@ -74,6 +74,8 @@ func (s *Service) Request(id, lang string) error {
 		return usererr.Error(fmt.Sprintf("This video is longer than %s, more than a transcription service takes.", maxDuration))
 	case lang != "" && !slices.Contains(s.Languages(), lang):
 		return usererr.Error("Pick one of the languages offered.")
+	case s.jobs.Status(id) != nil && s.jobs.Status(id).State == "working":
+		return usererr.Error("Its subtitles are being made right now; ask again once they're done.")
 	}
 	s.mu.Lock()
 	if lang == "" {
