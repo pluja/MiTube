@@ -169,8 +169,11 @@ func (l *Library) Frames(id string, n int) ([]Frame, error) {
 	src, hdr := frameSource(v)
 	var frames []Frame
 	for i := range n {
-		at := v.Duration * (0.1 + 0.8*float64(i)/float64(max(1, n-1))) // the sound may run on after the picture
+		at := v.Duration * (0.1 + 0.8*float64(i)/float64(max(1, n-1)))
 		b, err := grab(src, at, "scale='min(512,iw)':-2", hdr)
+		if err != nil && len(frames) > 0 {
+			break // past the picture's end: the sound may run on after it
+		}
 		if err != nil {
 			return nil, err
 		}

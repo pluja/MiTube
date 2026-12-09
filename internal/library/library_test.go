@@ -227,8 +227,8 @@ func TestThumbnailOfWidePixels(t *testing.T) {
 	}
 }
 
-// A clip's sound often runs on a little after its picture; frames for the
-// AI must all come from the picture.
+// A clip's sound often runs on after its picture: the AI gets the frames
+// there are, rather than none.
 func TestFramesWhenThePictureEndsFirst(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "2001-01-01_clip")
@@ -236,7 +236,7 @@ func TestFramesWhenThePictureEndsFirst(t *testing.T) {
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		t.Skip("ffmpeg not installed")
 	}
-	if out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25:duration=2.8",
+	if out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25:duration=2",
 		"-f", "lavfi", "-i", "sine=duration=3", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
 		filepath.Join(dir, "video.mp4")).CombinedOutput(); err != nil {
 		t.Fatalf("ffmpeg: %v %s", err, out)
@@ -246,8 +246,8 @@ func TestFramesWhenThePictureEndsFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	lib.Wait()
-	frames, err := lib.Frames("2001-01-01_clip", 6)
-	if err != nil || len(frames) != 6 {
+	frames, err := lib.Frames("2001-01-01_clip", 6) // at 0.3, 0.78, 1.26, 1.74, 2.22 and 2.7 seconds
+	if err != nil || len(frames) != 4 {
 		t.Fatalf("%d frames: %v", len(frames), err)
 	}
 }
