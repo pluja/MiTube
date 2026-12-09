@@ -216,7 +216,7 @@ func (l *Library) birthdays(dates map[string]string) []group {
 	}
 	slices.SortFunc(people, func(a, b birthday) int { return strings.Compare(a.name, b.name) })
 	return grouped(l.videos, 1, func(v *Video) (titles []string) {
-		for _, p := range celebrated(v, people) {
+		for _, p := range celebrated(v, people, l.opt.Language) {
 			titles = append(titles, calendar.Birthday(p.name, p.age, l.opt.Language))
 		}
 		return titles
@@ -231,14 +231,14 @@ type turning struct {
 // celebrated: whose birthday v is. Someone in it, filmed within a few days
 // of theirs; or someone its title names, if it says it's a birthday and its
 // date leaves only one of theirs.
-func celebrated(v *Video, people []birthday) (out []turning) {
+func celebrated(v *Video, people []birthday, lang string) (out []turning) {
 	first, last, ok := dateSpan(v.filmed())
 	if !ok {
 		return nil
 	}
 	text := naming(v)
 	var named []birthday
-	if calendar.SaysBirthday(text) {
+	if calendar.SaysBirthday(text, lang) {
 		for _, p := range people {
 			if words.Has(text, words.Fold(p.name)) || ContainsFold(v.People, p.name) && words.Has(text, words.Fold(firstName(p.name))) {
 				named = append(named, p)

@@ -126,12 +126,21 @@ func TestBirthday(t *testing.T) {
 			t.Errorf("%d in %s: %q, want %q", c.age, c.lang, got, c.want)
 		}
 	}
-	for text, want := range map[string]bool{
-		"cumpleanos de ana": true, "kindergeburtstag": true, "aniversari de la mia": true, "ana s 5th birthday": true,
-		"dia de reis": false, "la boda": false, "cumplir": false,
+	for _, c := range []struct {
+		text, lang string
+		want       bool
+	}{
+		{"cumpleanos de ana", "es", true}, {"cumple de ana", "es", true}, {"kindergeburtstag", "de", true},
+		{"aniversari de la mia", "ca", true}, {"ana s 5th birthday", "en", true}, {"buon compleanno", "it", true},
+		{"joyeux anniversaire", "fr", true}, {"aniversario da maria", "pt", true},
+		{"dia de reis", "ca", false}, {"la boda", "es", false}, {"cumplir", "es", false},
+		// Anniversaries: Spanish has a word of its own; the others' is their birthday's.
+		{"50 aniversario de pepe y carmen", "es", false}, {"pepe y carmen cumplen 50 anos de casados", "es", false},
+		{"aniversari de casament dels avis", "ca", false}, {"anniversaire de mariage", "fr", false},
+		{"aniversario de casamento", "pt", false},
 	} {
-		if got := SaysBirthday(text); got != want {
-			t.Errorf("SaysBirthday(%q) = %v", text, got)
+		if got := SaysBirthday(c.text, c.lang); got != c.want {
+			t.Errorf("SaysBirthday(%q, %s) = %v", c.text, c.lang, got)
 		}
 	}
 }

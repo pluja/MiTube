@@ -1,6 +1,7 @@
 package calendar
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -33,15 +34,19 @@ func Birthday(name string, age int, lang string) string {
 	return strings.NewReplacer("{name}", name, "{age}", strconv.Itoa(age)).Replace(title)
 }
 
-// Parts of words, so "Kindergeburtstag" and "cumpleanos" count.
-var birthdayWords = []string{"birthday", "cumple", "aniversari", "anniversaire", "compleann", "geburtstag"}
+// Parts of words count ("Kindergeburtstag"), but not in Spanish: "cumplen"
+// may be years married, and "aniversario" is an anniversary. It's a
+// birthday in Portuguese, as "aniversari" is in Catalan and "anniversaire"
+// in French, unless it's a wedding's.
+var (
+	birthdayWords        = regexp.MustCompile(`birthday|compleann|geburtstag|\bcumple(s|anos)?\b|\baniversaris?\b|\banniversaires?\b`)
+	portugueseBirthday   = regexp.MustCompile(`\baniversarios?\b`)
+	weddingAnniversaries = regexp.MustCompile(`\b(aniversari|aniversario|anniversaire)s? de (casament|casamento|noces|mariage)\b`)
+)
 
-// SaysBirthday: a folded text (words.Fold) mentions a birthday.
-func SaysBirthday(text string) bool {
-	for _, w := range birthdayWords {
-		if strings.Contains(text, w) {
-			return true
-		}
-	}
-	return false
+// SaysBirthday: a folded text (words.Fold) in a library of lang mentions a
+// birthday.
+func SaysBirthday(text, lang string) bool {
+	text = weddingAnniversaries.ReplaceAllString(text, "")
+	return birthdayWords.MatchString(text) || lang == "pt" && portugueseBirthday.MatchString(text)
 }
