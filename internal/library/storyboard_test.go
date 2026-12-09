@@ -3,6 +3,7 @@ package library
 import (
 	"fmt"
 	"image/jpeg"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,7 +15,8 @@ func TestStoryboard(t *testing.T) {
 	root := t.TempDir()
 	for id, shape := range map[string]string{
 		"2020-01-01_wide": "null", "2020-01-02_tall": "transpose=1",
-		"2020-01-03_pal": "scale=720:576,setsar=64/45", // widescreen PAL tape: wide pixels
+		"2020-01-03_pal":      "scale=720:576,setsar=64/45", // widescreen PAL tape: wide pixels
+		"2020-01-04_100%dfun": "null",                       // ffmpeg reads %d in a picture's name as a frame number
 	} {
 		os.MkdirAll(filepath.Join(root, id), 0o755)
 		makeClip(t, filepath.Join(root, id, "video.mp4"), "-vf", shape, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac")
@@ -26,9 +28,9 @@ func TestStoryboard(t *testing.T) {
 	lib.Wait()
 
 	// Ten by ten frames, each 160 pixels on its long side.
-	for id, want := range map[string]string{"2020-01-01_wide": "1600x900", "2020-01-02_tall": "900x1600", "2020-01-03_pal": "1600x900"} {
+	for id, want := range map[string]string{"2020-01-01_wide": "1600x900", "2020-01-02_tall": "900x1600", "2020-01-03_pal": "1600x900", "2020-01-04_100%dfun": "1600x900"} {
 		v, _ := lib.Get(id)
-		if !strings.HasPrefix(v.Storyboard, "/media/"+id+"/storyboard?v=") {
+		if !strings.HasPrefix(v.Storyboard, "/media/"+url.PathEscape(id)+"/storyboard?v=") {
 			t.Errorf("%s: storyboard URL %q", id, v.Storyboard)
 		}
 		f, err := os.Open(filepath.Join(root, id, StoryboardFile))
@@ -41,7 +43,7 @@ func TestStoryboard(t *testing.T) {
 			t.Errorf("%s: storyboard %s (%v), want %s", id, got, err, want)
 		}
 	}
-	if leftovers, _ := filepath.Glob(filepath.Join(root, "*", ".*.tmp*")); len(leftovers) > 0 {
+	if leftovers, _ := filepath.Glob(filepath.Join(root, "*", ".*")); len(leftovers) > 0 {
 		t.Errorf("temporary files left: %v", leftovers)
 	}
 }
