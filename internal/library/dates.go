@@ -113,6 +113,9 @@ func yearsBetween(from, to time.Time) int {
 
 func IsDay(date string) bool { return len(date) == 10 && !strings.Contains(date, "/") }
 
+// yearOf is the year a date is filed under.
+func yearOf(date string) string { return date[:min(4, len(date))] }
+
 // dateStart is a date's first possible day, YYYY-MM-DD, to sort and file it by.
 func dateStart(date string) string {
 	from, _, _ := strings.Cut(date, "/")

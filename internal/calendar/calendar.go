@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"mitube/internal/words"
 )
@@ -225,6 +227,28 @@ func pick(t time.Time, lang string, better func(rank, best int) bool) (name stri
 		}
 	}
 	return name, year, ok
+}
+
+// Themes: what a day is about, most telling first: an occasion on it or in
+// the week after, the summer, then the month. Capitalized, for titles.
+func Themes(t time.Time, lang string) (out []string) {
+	for d := range 8 {
+		if name, _, ok := Broad(t.AddDate(0, 0, d), lang); ok && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	if _, ok := monthNames[lang]; !ok {
+		lang = "en"
+	}
+	if slices.ContainsFunc(summer.spans(t.Year()), func(s span) bool { return s.has(t) }) {
+		out = append(out, capitalized(summer.names[lang][0]))
+	}
+	return append(out, capitalized(monthNames[lang][t.Month()-1][0]))
+}
+
+func capitalized(s string) string {
+	r, size := utf8.DecodeRuneInString(s)
+	return string(unicode.ToUpper(r)) + s[size:]
 }
 
 // LongDate writes a date out: "14 July 2009", "14 de julio de 2009",

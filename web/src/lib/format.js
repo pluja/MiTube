@@ -104,6 +104,23 @@ export function isoDate(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+/** Days from today to a YYYY-MM-DD day; 29 February rolls over to 1 March. */
+export function daysUntil(date) {
+  const [y, m, d] = date.split('-').map(Number);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return Math.round((new Date(y, m - 1, d) - today) / 864e5);
+}
+
+/** "today", "tomorrow", "on Friday", "on 3 January". */
+export function untilDay(date) {
+  const days = daysUntil(date);
+  if (days === 0) return 'today';
+  if (days === 1) return 'tomorrow';
+  const [y, m, d] = date.split('-').map(Number);
+  return 'on ' + new Date(y, m - 1, d).toLocaleDateString(undefined, days < 7 ? { weekday: 'long' } : { day: 'numeric', month: 'long' });
+}
+
 // 1:05 or 1:02:03
 const stamp = /\b(?:(\d{1,2}):)?([0-5]?\d):([0-5]\d)\b/g;
 const seconds = (m) => (+(m[1] ?? 0)) * 3600 + +m[2] * 60 + +m[3];

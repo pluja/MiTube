@@ -9,7 +9,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"sort"
 	"sync"
 	"time"
 
@@ -76,15 +75,4 @@ func (s *Store) Set(user, video string, t, d float64) error {
 		m[video] = Entry{t, d, time.Now().UTC()}
 	}
 	return atomicfile.WriteJSON(filepath.Join(s.dir, user+".json"), m, 0o600)
-}
-
-// Newest first.
-func (s *Store) Recent(user string, n int) []string {
-	all := s.All(user)
-	ids := make([]string, 0, len(all))
-	for id := range all {
-		ids = append(ids, id)
-	}
-	sort.Slice(ids, func(i, j int) bool { return all[ids[i]].At.After(all[ids[j]].At) })
-	return ids[:min(n, len(ids))]
 }

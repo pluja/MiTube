@@ -3,7 +3,8 @@
   import { getProgress } from '../lib/progress.svelte.js';
   import { videoSrc } from '../lib/api.js';
 
-  let { video, preview = false, radius = 'var(--r-md)' } = $props();
+  // badge: a snippet given the video, shown in the top corner
+  let { video, preview = false, radius = 'var(--r-md)', badge } = $props();
 
   let previewing = $state(false);
   let timer;
@@ -39,6 +40,7 @@
       muted autoplay playsinline preload="auto"
     ></video>
   {/if}
+  {#if badge && !previewing}<span class="badge corner">{@render badge(video)}</span>{/if}
   {#if video.duration && !previewing}<span class="badge">{duration(video.duration)}</span>{/if}
   {#if progress > 0}<span class="progress" style:--p={progress}></span>{/if}
 </div>
@@ -59,10 +61,13 @@
     position: absolute; right: 6px; bottom: 6px; padding: 1px 4px; border-radius: 4px;
     background: var(--badge-bg); color: #fff; font-size: var(--fs-xs); font-weight: var(--fw-medium);
   }
+  .corner { right: auto; bottom: auto; left: 6px; top: 6px; }
+  .corner :global(*) { color: inherit; }
+  .corner:empty { display: none; }
   .progress { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgb(255 255 255 / 0.4); }
   .progress::after {
     content: ''; position: absolute; inset: 0; background: var(--brand);
     transform-origin: left; transform: scaleX(var(--p));
   }
-  .thumb:has(.progress) .badge { bottom: 10px; }
+  .thumb:has(.progress) .badge:not(.corner) { bottom: 10px; }
 </style>

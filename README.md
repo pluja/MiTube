@@ -31,7 +31,7 @@ with the titles, dates and comments.
 
 **Watching**
 - A home page, search and a watch page like YouTube's, in a light or dark theme.
-- Comments, replies, likes, playlists, and "continue watching".
+- Comments, replies, likes and playlists; a video you leave picks up where you left off.
 - A player with chapters, playback speed, quality, subtitles, picture in picture and keyboard
   shortcuts. On a phone you tap to show the controls and double tap to skip.
 - Videos your browser can't play (iPhone HEVC, old camcorder files, AVI…) are converted in the
@@ -45,8 +45,9 @@ with the titles, dates and comments.
 - Filters for year, people, who filmed it, place, camera, tag and source.
 - The filming date, camera and town are read from the video itself (GPS places are looked up
   offline, nothing leaves your server).
-- "On this day" shows what you filmed on today's date in earlier years. "Events" groups videos
-  into birthdays, yearly occasions like Christmas, and trips.
+- A home page for exploring: a random memory, "on this day", a birthday coming up, what nobody
+  has watched yet. "Events" groups videos into birthdays, yearly occasions like Christmas, and
+  trips.
 
 **People**
 - Every person gets a page with their videos, a photo, a bio and a birthday. The birthday shows
@@ -221,7 +222,7 @@ sense without MiTube.
 ```
 data/
   auth.json            accounts, sessions, invites, guest links (mode 0600, secrets hashed)
-  progress/<user>.json "continue watching" positions
+  progress/<user>.json where each person stopped watching
   sources.json         settings for each source (see below)
   sources/<video>/     MiTube's files for a source video: meta.json, thumb.jpg, comments.json, web.mp4
 ```
@@ -314,9 +315,17 @@ Set `MITUBE_TRANSCODE=off` to never make copies of either kind.
   authors (who shot it, who edited it); they are shown under the video, found by search, offered as a
   filter, and listed on the People page even if they are in no video. Their page shows both what
   they appear in and what they filmed.
-- **On this day:** the home page shows videos filmed on today's date in earlier years, or within a
-  week either side if there are none on the exact day. Around an occasion it also shows, say,
-  *Christmas through the years*.
+- **The home page** is for exploring rather than picking up where you left off:
+  - **A random memory**, more often one nobody has watched yet; *Another one* picks again.
+  - ***Christmas* through the years:** an occasion on today or within a week, or else the summer,
+    or else the month (*October through the years*), whichever was filmed in at least two years.
+  - **On this day:** videos filmed on today's date in earlier years, or within a week either side
+    if there are none on the exact day.
+  - **Year by year:** how much was filmed each year; a bar opens its year.
+  - **People**, with birthdays in the next month first, and for the first birthday in the next two
+    weeks, a video from each year of that person's life with their age on it.
+  - **Nobody has watched these yet**, **days worth reliving** (events) and **just added** (in the
+    last 30 days).
 - **Events** group videos three ways. *Events* in the sidebar lists them; an event plays in the
   order it was filmed.
   - **Birthdays** (*Maya turns 6*): a video of someone filmed within three days of their birthday,
@@ -502,7 +511,7 @@ main.go                     entry point (serve | scan)
 internal/library/           folder scanning, meta.json, search, uploads, edits, web copies (ffmpeg)
 internal/auth/              accounts, sessions, invites, guest links, rate limiting
 internal/social/            comments.json (comments, likes, views) per video folder
-internal/progress/          per-person "continue watching"
+internal/progress/          where each person stopped watching
 internal/playlists/         playlists.json
 internal/people/            people.json and profile photos
 internal/usererr/           errors whose message is meant for people
@@ -566,9 +575,9 @@ accepts a guest session, but only for that guest's one video.
 | GET | `/api/videos/{id}` | one video + likes/views + related |
 | GET/POST/PATCH/DELETE | `/api/videos/{id}/comments[/{cid}]` | comments |
 | PUT | `/api/videos/{id}/like` · POST `/api/videos/{id}/view` | likes, views |
-| GET | `/api/continue` · GET `/api/progress` · PUT `/api/progress/{id}` | continue watching |
+| GET | `/api/progress` · PUT `/api/progress/{id}` | where you stopped watching |
 | GET | `/api/facets?` same filters as `/api/videos` | years, tags, people, places, cameras, sources with counts, each among videos matching the other filters; `loading` while the first scan runs |
-| GET | `/api/memories?date=YYYY-MM-DD` | on this day in earlier years; this occasion through the years |
+| GET | `/api/home?date=YYYY-MM-DD` | the home page: random picks, on this day, through the years, a birthday coming up, unwatched, events, just added |
 | GET | `/api/events[/{id}]` | events (birthdays, occasions, trips), newest first; one event |
 | GET | `/api/people[/{name}[/comments]]` | people with video counts; one profile; their comments |
 | PUT | `/api/people/{name}` · `/api/people/{name}/photo` | profile (bio, birthday) · photo. Admin or the linked person |

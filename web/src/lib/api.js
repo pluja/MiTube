@@ -46,8 +46,7 @@ export const api = {
   /** action: name | not | ignore; faces: [{ video, n }]. Answers { before }: the states restoreFaces puts back. */
   decideFaces: (action, faces, name = '') => req('POST', '/api/admin/faces/decide', { action, faces, name }),
   restoreFaces: (states) => req('POST', '/api/admin/faces/decide', { action: 'restore', states }),
-  continueWatching: () => req('GET', '/api/continue'),
-  memories: (date) => req('GET', `/api/memories?date=${date}`),
+  home: (date) => req('GET', `/api/home?date=${date}`),
   events: () => req('GET', '/api/events'),
   event: (id) => req('GET', `/api/events/${enc(id)}`),
   playlists: () => req('GET', '/api/playlists'),

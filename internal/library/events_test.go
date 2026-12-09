@@ -67,3 +67,18 @@ func TestOccasionsAndBirthdays(t *testing.T) {
 		t.Errorf("Ana's birthday runs %s to %s, want the month its vaguest video means", e.From, e.To)
 	}
 }
+
+func TestYearByYear(t *testing.T) {
+	root := writeMetas(t, map[string]string{"a": "1990-06-01", "b": "1990-07-01", "c": "1992", "d": "1995-01-01"})
+	for id, people := range map[string]string{"a": `"Ana","Biel","Carla"`, "b": `"Ana"`, "c": `"Ana","Biel"`, "d": `"Biel"`} {
+		meta := filepath.Join(root, id, MetaFile)
+		b, _ := os.ReadFile(meta)
+		os.WriteFile(meta, []byte(strings.Replace(string(b), "{", `{"people":[`+people+`],`, 1)), 0o644)
+	}
+	lib := openLib(t, root, Options{})
+	lib.Scan()
+	// One a year, oldest first; of 1990's, the one most about Ana.
+	if got := fmt.Sprint(ids(lib.YearByYear("ana"))); got != "[b c]" {
+		t.Errorf("Ana year by year: %s", got)
+	}
+}

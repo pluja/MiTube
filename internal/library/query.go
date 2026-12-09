@@ -237,24 +237,47 @@ func (l *Library) OnThisDay(today string) (items []Video, exact bool) {
 	return near, false
 }
 
-// Occasion takes today as the viewer's YYYY-MM-DD and returns that
-// occasion's videos from earlier years.
-func (l *Library) Occasion(today string) (name string, items []Video) {
+// ThroughTheYears takes today as the viewer's YYYY-MM-DD and returns what
+// today is about (see calendar.Themes) with its videos from earlier years:
+// the first theme filmed in at least two of them.
+func (l *Library) ThroughTheYears(today string) (name string, items []Video) {
 	t, err := time.Parse(time.DateOnly, today)
 	if err != nil {
 		return "", nil
 	}
-	name, _, ok := calendar.Broad(t, l.opt.Language)
-	if !ok {
-		return "", nil
-	}
-	all, _ := l.List(Query{Q: name})
-	for _, v := range all {
-		if filmed, _ := time.Parse(time.DateOnly, v.Date); t.Sub(filmed) > 60*24*time.Hour { // not this year's
-			items = append(items, v)
+	for _, theme := range calendar.Themes(t, l.opt.Language) {
+		all, _ := l.List(Query{Q: theme})
+		var earlier []Video
+		years := map[string]bool{}
+		for _, v := range all {
+			if filmed, _ := time.Parse(time.DateOnly, v.Date); t.Sub(filmed) > 60*24*time.Hour { // not this year's
+				earlier = append(earlier, v)
+				years[yearOf(v.Date)] = true
+			}
+		}
+		if len(years) >= 2 {
+			return theme, earlier
 		}
 	}
-	return name, items
+	return "", nil
+}
+
+// YearByYear: a video of someone from each year they were filmed, oldest
+// first. Of each year's, the one with the fewest people, as it's the most
+// about them.
+func (l *Library) YearByYear(person string) []Video {
+	all, _ := l.List(Query{Person: person, Oldest: true})
+	var out []Video
+	for _, v := range all {
+		if last := len(out) - 1; last >= 0 && yearOf(out[last].Date) == yearOf(v.Date) {
+			if len(v.People) < len(out[last].People) {
+				out[last] = v
+			}
+			continue
+		}
+		out = append(out, v)
+	}
+	return out
 }
 
 // fits: every day a date can mean is in the time a search names. A video

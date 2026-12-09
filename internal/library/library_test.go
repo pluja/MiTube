@@ -572,6 +572,8 @@ func TestSearchByOccasion(t *testing.T) {
 		"2003-12-25_later":     "Presents",
 		"2009-04-10_procesion": "Procesión",
 		"1999-07-01_wrongdate": "Christmas 2002 (scanned tape)",
+		"2001-10-05_leaves":    "Leaves",
+		"2005-10-20_park":      "Park",
 	} {
 		dir := filepath.Join(root, name)
 		os.MkdirAll(dir, 0o755)
@@ -598,11 +600,14 @@ func TestSearchByOccasion(t *testing.T) {
 	if got := ids("semana santa procesion"); got != "2009-04-10_procesion" {
 		t.Errorf("semana santa procesion: %s", got)
 	}
-	if name, items := lib.Occasion("2004-12-26"); name != "Christmas" || len(items) != 4 {
-		t.Errorf("occasion shelf: %q with %d videos", name, len(items))
-	}
-	if name, _ := lib.Occasion("2004-03-03"); name != "" {
-		t.Errorf("no occasion on 3 March, got %q", name)
+	for today, want := range map[string]string{
+		"2004-12-26": "Christmas: 4",
+		"2006-10-10": "October: 2", // no occasion near: the month
+		"2004-04-12": ": 0",        // Holy Week and April were filmed in one year only
+	} {
+		if name, items := lib.ThroughTheYears(today); fmt.Sprintf("%s: %d", name, len(items)) != want {
+			t.Errorf("through the years on %s: %q with %d videos, want %s", today, name, len(items), want)
+		}
 	}
 }
 

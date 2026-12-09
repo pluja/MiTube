@@ -131,24 +131,3 @@ func (s *Server) putProgress(w http.ResponseWriter, r *http.Request, u *auth.Use
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
-
-func (s *Server) continueWatching(w http.ResponseWriter, r *http.Request, u *auth.User) {
-	var items []library.Video
-	for _, id := range s.progress.Recent(u.ID, 12) {
-		if v, ok := s.lib.Get(id); ok {
-			items = append(items, v)
-		}
-	}
-	writeJSON(w, map[string]any{"items": s.cards(items)})
-}
-
-// The client sends the date, so "today" is the viewer's, not the server's.
-func (s *Server) memories(w http.ResponseWriter, r *http.Request, _ *auth.User) {
-	today := r.URL.Query().Get("date")
-	items, exact := s.lib.OnThisDay(today)
-	name, occasion := s.lib.Occasion(today)
-	writeJSON(w, map[string]any{
-		"items": s.cards(items), "exact": exact,
-		"occasion": map[string]any{"name": name, "items": s.cards(occasion)},
-	})
-}

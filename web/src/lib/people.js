@@ -1,5 +1,5 @@
 import { store } from './store.svelte.js';
-import { plural, dateSpan } from './format.js';
+import { plural, dateSpan, isoDate } from './format.js';
 
 export function personOf(name, accountId) {
   const lower = name?.toLowerCase();
@@ -23,6 +23,15 @@ export function ageAt(birthday, date) {
   const [first, last] = dateSpan(date);
   const youngest = ageOn(birthday, first) ?? 0, oldest = ageOn(birthday, last);
   return oldest == null || youngest === oldest ? oldest : `${youngest}–${oldest}`;
+}
+
+/** Someone's next birthday, today or later: { on: YYYY-MM-DD, turns }, or null. */
+export function nextBirthday(birthday, today = isoDate()) {
+  if (!birthday || birthday > today) return null;
+  const year = Number(today.slice(0, 4));
+  const thisYear = `${year}${birthday.slice(4)}`;
+  const on = thisYear >= today ? thisYear : `${year + 1}${birthday.slice(4)}`;
+  return { on, turns: Number(on.slice(0, 4)) - Number(birthday.slice(0, 4)) };
 }
 
 /**

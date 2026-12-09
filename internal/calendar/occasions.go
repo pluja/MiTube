@@ -1,11 +1,14 @@
 package calendar
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // Each language lists its own words; English names everything, so anyone
 // can search for "Oktoberfest" or "Fallas". `local` keeps regional
 // occasions out of other languages' titles.
-var occasions = append(fixed, months()...)
+var occasions = slices.Concat(fixed, seasons, months())
 
 var fixed = []occasion{
 	{rank: 0, spans: day(time.December, 24), names: map[string][]string{
@@ -78,16 +81,22 @@ var fixed = []occasion{
 		"en": {"Thanksgiving"}}},
 	{rank: 0, spans: day(time.December, 6), local: []string{"de", "fr"}, names: map[string][]string{
 		"en": {"St Nicholas Day"}, "it": {"San Nicola"}, "fr": {"Saint-Nicolas"}, "de": {"Nikolaus", "Nikolaustag"}}},
+}
 
+// Seasons, like months, are only for search; summer is when families film
+// most, so the home page may name it.
+var seasons = []occasion{
 	{rank: 3, spans: season([2]int{3, 20}, [2]int{6, 20}), names: map[string][]string{
 		"en": {"spring"}, "es": {"primavera"}, "ca": {"primavera"}, "it": {"primavera"}, "fr": {"printemps"}, "de": {"Frühling"}, "pt": {"primavera"}}},
-	{rank: 3, spans: season([2]int{6, 21}, [2]int{9, 22}), names: map[string][]string{
-		"en": {"summer"}, "es": {"verano"}, "ca": {"estiu"}, "it": {"estate"}, "fr": {"été"}, "de": {"Sommer"}, "pt": {"verão"}}},
+	summer,
 	{rank: 3, spans: season([2]int{9, 23}, [2]int{12, 20}), names: map[string][]string{
 		"en": {"autumn", "fall"}, "es": {"otoño"}, "ca": {"tardor"}, "it": {"autunno"}, "fr": {"automne"}, "de": {"Herbst"}, "pt": {"outono"}}},
 	{rank: 3, spans: season([2]int{12, 21}, [2]int{3, 19}), names: map[string][]string{
 		"en": {"winter"}, "es": {"invierno"}, "ca": {"hivern"}, "it": {"inverno"}, "fr": {"hiver"}, "de": {"Winter"}, "pt": {"inverno"}}},
 }
+
+var summer = occasion{rank: 3, spans: season([2]int{6, 21}, [2]int{9, 22}), names: map[string][]string{
+	"en": {"summer"}, "es": {"verano"}, "ca": {"estiu"}, "it": {"estate"}, "fr": {"été"}, "de": {"Sommer"}, "pt": {"verão"}}}
 
 // The first name is used in dates.
 var monthNames = map[string][12][]string{

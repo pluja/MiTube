@@ -1,6 +1,7 @@
 package calendar
 
 import (
+	"fmt"
 	"strconv"
 	"testing"
 	"time"
@@ -131,6 +132,20 @@ func TestBirthday(t *testing.T) {
 	} {
 		if got := SaysBirthday(text); got != want {
 			t.Errorf("SaysBirthday(%q) = %v", text, got)
+		}
+	}
+}
+
+func TestThemes(t *testing.T) {
+	for _, c := range []struct{ day, lang, want string }{
+		{"2026-12-15", "en", "[Christmas December]"}, // Christmas starts within a week
+		{"2026-12-09", "en", "[December]"},
+		{"2026-10-26", "en", "[Halloween October]"},
+		{"2026-07-20", "es", "[Verano Julio]"},
+		{"2026-07-20", "xx", "[Summer July]"},
+	} {
+		if got := fmt.Sprint(Themes(d(c.day), c.lang)); got != c.want {
+			t.Errorf("%s in %s: %s, want %s", c.day, c.lang, got, c.want)
 		}
 	}
 }

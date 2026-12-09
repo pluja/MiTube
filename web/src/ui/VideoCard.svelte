@@ -1,5 +1,6 @@
 <!--
   variant: grid | compact (small thumb left) | row (big thumb left)
+  badge: a snippet given the video, shown on the thumbnail's top corner
   Omit `video` to render a loading skeleton of the same shape.
 -->
 <script>
@@ -8,13 +9,13 @@
   import { ago, people, views } from '../lib/format.js';
   import { watchUrl } from '../lib/router.svelte.js';
 
-  let { video, variant = 'grid', href } = $props();
+  let { video, variant = 'grid', href, badge } = $props();
   const when = $derived(video ? (video.views ? `${views(video.views)} · ` : '') + ago(video.date) : '');
 </script>
 
 {#if video}
   <a class="card {variant}" href={href ?? watchUrl(video.id)}>
-    <Thumbnail {video} preview={variant !== 'compact'} radius={variant === 'compact' ? 'var(--r-sm)' : 'var(--r-md)'} />
+    <Thumbnail {video} {badge} preview={variant !== 'compact'} radius={variant === 'compact' ? 'var(--r-sm)' : 'var(--r-md)'} />
     <div class="info">
       {#if variant === 'grid'}<Avatar name={video.people?.[0] ?? ''} />{/if}
       <div class="text">

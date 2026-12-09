@@ -567,6 +567,49 @@ func TestBirthdayEvents(t *testing.T) {
 	}
 }
 
+func TestHome(t *testing.T) {
+	srv, st := setupServerWith(t, library.Options{}, func(d *Deps) {
+		for _, name := range []string{"2023-12-28_lights", "2024-12-24_carols"} {
+			dir := filepath.Join(d.Library.Root, name)
+			os.MkdirAll(dir, 0o755)
+			os.WriteFile(filepath.Join(dir, "video.mp4"), []byte("not really a video"), 0o644)
+			os.WriteFile(filepath.Join(dir, "thumb.jpg"), []byte("not really a picture"), 0o644)
+			os.WriteFile(filepath.Join(dir, "meta.json"), []byte(`{"title":"`+name+`","date":"`+name[:10]+`","video":"video.mp4","duration":10,"people":["Maya"],"added":"2026-12-20T10:00:00Z"}`), 0o644)
+		}
+	})
+	admin, fam := adminAndFamilyOn(t, srv, st)
+	if code, _ := fam.do("GET", "/api/home", nil); code != 400 {
+		t.Errorf("home without a date: %d", code)
+	}
+	admin.do("PUT", "/api/people/Maya", map[string]any{"birthday": "2020-12-30"})
+	fam.do("POST", "/api/videos/2023-12-28_lights/view", nil)
+
+	_, home := fam.do("GET", "/api/home?date=2026-12-25", nil)
+	count := func(v any) int { return len(v.(map[string]any)["items"].([]any)) }
+	if picks := home["picks"].([]any); len(picks) == 0 || len(picks) > 2 {
+		t.Errorf("picks: %d, want the videos with thumbnails", len(picks))
+	}
+	if u := home["unwatched"].(map[string]any); u["total"] != float64(3) {
+		t.Errorf("unwatched: %v", u["total"])
+	}
+	if ty := home["throughTheYears"].(map[string]any); ty["name"] != "Christmas" || count(ty) != 4 {
+		t.Errorf("through the years: %v with %d", ty["name"], count(ty))
+	}
+	b, _ := home["birthday"].(map[string]any)
+	if b == nil || b["name"] != "Maya" || b["on"] != "2026-12-30" || b["turns"] != float64(6) || count(b) != 3 {
+		t.Errorf("upcoming birthday: %v", b)
+	}
+	if n := len(home["events"].([]any)); n != 3 { // Christmas 2025, Maya turns 3, Maya turns 5
+		t.Errorf("events: %d", n)
+	}
+	if n := len(home["added"].([]any)); n != 2 {
+		t.Errorf("just added: %d, want the two added five days ago", n)
+	}
+	if _, later := fam.do("GET", "/api/home?date=2027-02-01", nil); later["birthday"] != nil {
+		t.Errorf("no birthday is near in February: %v", later["birthday"])
+	}
+}
+
 func TestSmallCopyIsServedOnlyWhenAsked(t *testing.T) {
 	srv, st := setupServerWith(t, library.Options{}, func(d *Deps) {
 		dir := filepath.Join(d.Library.Root, "2026-01-01_shared")
