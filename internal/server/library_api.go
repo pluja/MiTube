@@ -23,6 +23,14 @@ func (s *Server) cards(vs []library.Video) []card {
 
 func (s *Server) listVideos(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	lq := libraryQuery(r)
+	if id := r.URL.Query().Get("event"); id != "" {
+		e, ok := s.lib.Event(id, s.people.Birthdays())
+		if !ok {
+			writeErr(w, http.StatusNotFound, "Event not found.")
+			return
+		}
+		lq.IDs = e.Videos
+	}
 	lq.Offset, lq.Limit = page(r, 60, 200)
 	items, total := s.lib.List(lq)
 	writeJSON(w, map[string]any{"items": s.cards(items), "total": total})
@@ -66,11 +74,11 @@ func (s *Server) getVideo(w http.ResponseWriter, r *http.Request, u *auth.User) 
 }
 
 func (s *Server) listEvents(w http.ResponseWriter, r *http.Request, _ *auth.User) {
-	writeJSON(w, nonNil(s.lib.Events()))
+	writeJSON(w, nonNil(s.lib.Events(s.people.Birthdays())))
 }
 
 func (s *Server) getEvent(w http.ResponseWriter, r *http.Request, _ *auth.User) {
-	e, ok := s.lib.Event(r.PathValue("id"))
+	e, ok := s.lib.Event(r.PathValue("id"), s.people.Birthdays())
 	if !ok {
 		writeErr(w, http.StatusNotFound, "Event not found.")
 		return

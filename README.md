@@ -46,7 +46,7 @@ with the titles, dates and comments.
 - The filming date, camera and town are read from the video itself (GPS places are looked up
   offline, nothing leaves your server).
 - "On this day" shows what you filmed on today's date in earlier years. "Events" groups videos
-  filmed close together into trips and parties.
+  into birthdays, yearly occasions like Christmas, and trips.
 
 **People**
 - Every person gets a page with their videos, a photo, a bio and a birthday. The birthday shows
@@ -169,7 +169,7 @@ library/
 
 A video is sorted and filed under its first possible day (`1985/1992` under 1985 and the 1980s). A
 search for a time ("1990", "Christmas") finds it only when all of its date fits, and only an exact
-day takes part in *On this day* and events. You can type any of these forms in the app, or
+day takes part in *On this day* and trips. You can type any of these forms in the app, or
 `1985-1992` and `1990s`.
 
 When `meta.json` is created, the date is read from the names: a full date anywhere
@@ -317,10 +317,19 @@ Set `MITUBE_TRANSCODE=off` to never make copies of either kind.
 - **On this day:** the home page shows videos filmed on today's date in earlier years, or within a
   week either side if there are none on the exact day. Around an occasion it also shows, say,
   *Christmas through the years*.
-- **Events:** videos filmed within a day of each other (in the same country, three or more) are
-  grouped into an event, a trip or a party, titled by its occasion or by town and dates
-  (*Christmas 2009*, *Chaniá · 1–4 August 2026*). *Events* in the sidebar lists them; an event plays
-  in the order it was filmed. Events aren't stored: they follow the dates, so edits regroup them.
+- **Events** group videos three ways. *Events* in the sidebar lists them; an event plays in the
+  order it was filmed.
+  - **Birthdays** (*Maya turns 6*): a video of someone filmed within three days of their birthday,
+    or one whose title says it's a birthday and names them. One video is enough.
+  - **Occasions** (*Christmas 2009*): two or more videos from the same occasion and year, known
+    from the day filmed or, when the date is vague, from the title, folder or tags ("Nadal 1996").
+    Months and seasons don't count.
+  - **Trips and outings** (*Chaniá · 1–4 August 2026*): three or more videos filmed a day apart at
+    most, in the same country.
+
+  The same videos don't show twice: a trip named after an occasion joins it, an occasion inside a
+  trip is left to the trip, and a trip that is exactly a birthday is left to the birthday. Events
+  aren't stored: they follow dates, titles and birthdays, so edits regroup them.
 - **Filters** narrow any search, or the whole library: year, people, filmed by, place, camera, tag
   and source, newest or oldest first. Each list only offers what would still find something, with
   counts. The sidebar's decades open the library at that time.
@@ -553,14 +562,14 @@ accepts a guest session, but only for that guest's one video.
 |---|---|---|
 | GET | `/api/auth/me` · POST `/api/auth/login` · `/logout` · `/setup` · `/join` | accounts |
 | POST | `/api/guest/open` | open a guest link (with PIN) |
-| GET | `/api/videos?q=&tag=&year=&person=&source=&place=&camera=&from=&to=&order=oldest&offset=&limit=` | list / search |
+| GET | `/api/videos?q=&tag=&year=&person=&source=&place=&camera=&from=&to=&event=&order=oldest&offset=&limit=` | list / search |
 | GET | `/api/videos/{id}` | one video + likes/views + related |
 | GET/POST/PATCH/DELETE | `/api/videos/{id}/comments[/{cid}]` | comments |
 | PUT | `/api/videos/{id}/like` · POST `/api/videos/{id}/view` | likes, views |
 | GET | `/api/continue` · GET `/api/progress` · PUT `/api/progress/{id}` | continue watching |
 | GET | `/api/facets?` same filters as `/api/videos` | years, tags, people, places, cameras, sources with counts, each among videos matching the other filters; `loading` while the first scan runs |
 | GET | `/api/memories?date=YYYY-MM-DD` | on this day in earlier years; this occasion through the years |
-| GET | `/api/events[/{id}]` | events (videos filmed close together), newest first; one event |
+| GET | `/api/events[/{id}]` | events (birthdays, occasions, trips), newest first; one event |
 | GET | `/api/people[/{name}[/comments]]` | people with video counts; one profile; their comments |
 | PUT | `/api/people/{name}` · `/api/people/{name}/photo` | profile (bio, birthday) · photo. Admin or the linked person |
 | PUT | `/api/admin/people/{name}/account` | link a profile to a family account (admin) |

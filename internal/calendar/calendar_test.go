@@ -89,3 +89,48 @@ func TestEaster(t *testing.T) {
 		}
 	}
 }
+
+func TestMentioned(t *testing.T) {
+	for _, c := range []struct{ text, from, to, want string }{
+		{"dinar de nadal", "1996-01-01", "1996-12-31", "Christmas 1996"},
+		{"nit de nadal a casa", "1996-01-01", "1996-12-31", "Christmas 1996"}, // Christmas Eve is part of Christmas
+		{"nadal", "1997-01-01", "1997-01-31", "Christmas 1996"},
+		{"semana_santa en la playa", "1996-01-01", "1996-12-31", "Holy Week 1996"},
+		{"carnaval escola", "1996-02-01", "1996-02-29", "Carnival 1996"},
+		{"estiu a la platja", "1996-01-01", "1996-12-31", ""}, // a season says too little
+		{"agost", "1996-01-01", "1996-12-31", ""},             // and so does a month
+		{"dinar de nadal", "1996-08-10", "1996-08-10", ""},    // not when it was filmed
+		{"nadal", "1975-01-01", "1982-12-31", ""},             // which one?
+	} {
+		got := ""
+		if day, ok := Mentioned(words.Fold(c.text), d(c.from), d(c.to)); ok {
+			name, year, _ := Broad(day, "en")
+			got = name + " " + strconv.Itoa(year)
+		}
+		if got != c.want {
+			t.Errorf("%q in %s–%s: %q, want %q", c.text, c.from, c.to, got, c.want)
+		}
+	}
+}
+
+func TestBirthday(t *testing.T) {
+	for _, c := range []struct {
+		age        int
+		lang, want string
+	}{
+		{6, "en", "Ana turns 6"}, {1, "es", "Ana cumple 1 año"}, {6, "es", "Ana cumple 6 años"}, {6, "ca", "Ana fa 6 anys"},
+		{1, "fr", "Ana fête son premier anniversaire"}, {6, "de", "Ana wird 6"}, {0, "it", "Nasce Ana"}, {6, "xx", "Ana turns 6"},
+	} {
+		if got := Birthday("Ana", c.age, c.lang); got != c.want {
+			t.Errorf("%d in %s: %q, want %q", c.age, c.lang, got, c.want)
+		}
+	}
+	for text, want := range map[string]bool{
+		"cumpleanos de ana": true, "kindergeburtstag": true, "aniversari de la mia": true, "ana s 5th birthday": true,
+		"dia de reis": false, "la boda": false, "cumplir": false,
+	} {
+		if got := SaysBirthday(text); got != want {
+			t.Errorf("SaysBirthday(%q) = %v", text, got)
+		}
+	}
+}

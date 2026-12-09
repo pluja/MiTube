@@ -743,17 +743,18 @@ func TestEvents(t *testing.T) {
 	lib := openLib(t, root, Options{})
 	lib.Scan()
 	var got []string
-	for _, e := range lib.Events() {
+	for _, e := range lib.Events(nil) {
 		got = append(got, fmt.Sprintf("%s (%d)", e.Title, e.Count))
 	}
-	want := "Christmas 2009 (3) | Réthymno · 5–7 August 2009 (4)"
+	want := "Christmas 2009 (3) | Réthymno · 5–7 August 2009 (4)" // the Christmas trip is Christmas
 	if strings.Join(got, " | ") != want {
 		t.Errorf("events:\n got %s\nwant %s", strings.Join(got, " | "), want)
 	}
-	if e, ok := lib.Event("2009-08-05_2009-08-07"); !ok || e.People[0] != "Maya" {
+	e, ok := lib.Event("2009-08-05_2009-08-07", nil)
+	if !ok || e.People[0] != "Maya" {
 		t.Errorf("event by id: %+v", e)
 	}
-	if items, _ := lib.List(Query{From: "2009-08-05", To: "2009-08-07"}); len(items) != 4 {
+	if items, _ := lib.List(Query{IDs: e.Videos}); len(items) != 4 {
 		t.Errorf("videos of the event: %d", len(items))
 	}
 }

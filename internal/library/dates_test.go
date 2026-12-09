@@ -146,14 +146,9 @@ func TestVagueDatesInTheLibrary(t *testing.T) {
 	if items, exact := lib.OnThisDay("2026-01-01"); !exact || fmt.Sprint(ids(items)) != "[new-year]" {
 		t.Errorf("on this day: %v (exact %v)", ids(items), exact)
 	}
-	events := lib.Events()
-	if len(events) != 1 || events[0].ID != "1997-12-24_1998-01-01" && events[0].ID != "1997-12-24_1997-12-26" {
+	// "christmas" says when in December it was filmed; "snow" and "garden" don't.
+	if events := lib.Events(nil); len(events) != 1 || events[0].Title != "Christmas 1997" || events[0].Count != 5 {
 		t.Errorf("events: %+v", events)
-	}
-	for _, e := range events {
-		if e.Count != 3 && e.Count != 4 {
-			t.Errorf("event %s has %d videos: the vague ones must stay out", e.ID, e.Count)
-		}
 	}
 	related := lib.Related(all[slices.IndexFunc(all, func(v Video) bool { return v.ID == "snow" })], 2)
 	if fmt.Sprint(ids(related)) != "[garden christmas]" {

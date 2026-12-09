@@ -16,9 +16,9 @@
 </script>
 
 <Page title="Events" width="wide">
-  {#snippet subtitle()}<p class="sub">Videos filmed within a day of each other, in the same country, at least three of them.</p>{/snippet}
+  {#snippet subtitle()}<p class="sub">Birthdays, yearly occasions like Christmas, and trips: three or more videos filmed a day apart at most.</p>{/snippet}
   {#if events?.length === 0}
-    <EmptyState icon="calendar" title="No events yet">When a few videos are filmed close together, they show up here as one.</EmptyState>
+    <EmptyState icon="calendar" title="No events yet">Birthdays, occasions like Christmas, and a few videos filmed close together show up here.</EmptyState>
   {:else if events}
     <div class="grid">
       {#each events.slice(0, shown) as e (e.id)}<EventCard event={e} />{/each}

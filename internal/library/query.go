@@ -12,7 +12,8 @@ import (
 
 type Query struct {
 	Q, Tag, Person, Author, Year, Source, Place, Camera string
-	From, To                                            string // filming dates, inclusive
+	From, To                                            string   // filming dates, inclusive
+	IDs                                                 []string // only these videos, unless nil
 	Oldest                                              bool
 	Offset, Limit                                       int
 }
@@ -26,6 +27,7 @@ const (
 	byPlace
 	byCamera
 	bySource
+	byID
 )
 
 func (q Query) misses(v *Video) int {
@@ -42,6 +44,7 @@ func (q Query) misses(v *Video) int {
 	fail(byPlace, q.Place != "" && v.Place != q.Place)
 	fail(byCamera, q.Camera != "" && v.Camera != q.Camera)
 	fail(bySource, q.Source != "" && v.Source != q.Source)
+	fail(byID, q.IDs != nil && !slices.Contains(q.IDs, v.ID))
 	return m
 }
 

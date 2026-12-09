@@ -4,6 +4,7 @@
   import VideoGrid from '../parts/VideoGrid.svelte';
   import { api } from '../lib/api.js';
   import { personUrl } from '../lib/router.svelte.js';
+  import { plural } from '../lib/format.js';
   import { store } from '../lib/store.svelte.js';
 
   let { id } = $props();
@@ -21,10 +22,10 @@
   <Page title={event.title} width="wide">
     {#snippet subtitle()}
       <p class="sub">
-        {event.count} videos{#each event.people as p, i}{i ? ', ' : ' · '}<a href={personUrl(p)}>{p}</a>{/each}
+        {plural(event.count, 'video')}{#each event.people as p, i}{i ? ', ' : ' · '}<a href={personUrl(p)}>{p}</a>{/each}
       </p>
     {/snippet}
-    <VideoGrid filters={{ from: event.from, to: event.to, order: 'oldest' }} />
+    <VideoGrid filters={{ event: event.id, order: 'oldest' }} />
   </Page>
 {/if}
 

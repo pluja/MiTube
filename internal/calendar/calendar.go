@@ -162,6 +162,41 @@ func Match(query string) (rest string, phrases []string, when func(time.Time) bo
 	}
 }
 
+// Mentioned finds the occasion a folded text names ("dinar de nadal") that
+// was on between from and to, and a day of it to name it by (see Broad).
+// Months and seasons say too little, and a span holding more than one
+// (1975–1982) can't say which.
+func Mentioned(text string, from, to time.Time) (day time.Time, ok bool) {
+	for _, n := range allNames { // longest first
+		if n.o.rank >= 3 || !words.Has(text, n.name) {
+			continue
+		}
+		var starting, overlapping []time.Time
+		for y := from.Year() - 1; y <= to.Year(); y++ {
+			for _, s := range n.o.spans(y) {
+				if s.to.Before(from) || s.from.After(to) {
+					continue
+				}
+				first := s.from
+				if first.Before(from) {
+					first = from
+				}
+				overlapping = append(overlapping, first)
+				if !s.from.Before(from) {
+					starting = append(starting, first)
+				}
+			}
+		}
+		switch {
+		case len(starting) == 1:
+			return starting[0], true
+		case len(starting) == 0 && len(overlapping) == 1:
+			return overlapping[0], true
+		}
+	}
+	return time.Time{}, false
+}
+
 // Name picks the most specific occasion ("Christmas Eve") and the year it
 // belongs to (2002 for 3 January 2003). Months and seasons don't count.
 func Name(t time.Time, lang string) (name string, year int, ok bool) {

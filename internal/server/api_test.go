@@ -549,6 +549,24 @@ func TestPeopleProfiles(t *testing.T) {
 	}
 }
 
+func TestBirthdayEvents(t *testing.T) {
+	srv, st := setupServer(t)
+	admin, fam := adminAndFamilyOn(t, srv, st)
+	if code, _ := fam.do("GET", "/api/events/maya-turns-5", nil); code != 404 {
+		t.Errorf("no birthday yet: %d", code)
+	}
+	admin.do("PUT", "/api/people/Maya", map[string]any{"birthday": "2020-12-30"}) // both videos are from 1 January 2026
+	if code, e := fam.do("GET", "/api/events/maya-turns-5", nil); code != 200 || e["count"] != float64(2) {
+		t.Errorf("Maya's birthday: %d %v", code, e)
+	}
+	if code, r := fam.do("GET", "/api/videos?event=maya-turns-5", nil); code != 200 || r["total"] != float64(2) {
+		t.Errorf("videos of Maya's birthday: %d %v", code, r)
+	}
+	if code, _ := fam.do("GET", "/api/videos?event=nobody-turns-9", nil); code != 404 {
+		t.Errorf("videos of an event that isn't: %d", code)
+	}
+}
+
 func TestSmallCopyIsServedOnlyWhenAsked(t *testing.T) {
 	srv, st := setupServerWith(t, library.Options{}, func(d *Deps) {
 		dir := filepath.Join(d.Library.Root, "2026-01-01_shared")
