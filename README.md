@@ -360,11 +360,13 @@ MITUBE_TRANSCRIPTION_LANGUAGES=es,ca,en                     # optional: the lang
 - Only the sound is sent, as a small speech-quality copy (about 7 MB an hour). The edit page names the
   service it goes to.
 - Whisper invents words over music and noise ("Thanks for watching", often in Japanese or Russian).
-  MiTube drops what Whisper itself isn't sure of, its typical made-up lines and sound notes
-  (`*music*`). A video with nothing left gets an empty subtitle file, so it isn't sent again.
+  MiTube drops each line Whisper itself isn't sure of (where people talk over each other, fewer
+  lines beat made-up ones), its typical made-up lines and sound notes (`*music*`). A video with
+  nothing left gets an empty subtitle file, so it isn't sent again.
 - Whisper guesses the language from the first 30 seconds, so a video that starts with music can come
   out in the wrong language, even translated. With `MITUBE_TRANSCRIPTION_LANGUAGES`, a guess outside
-  that list is redone in each listed language, and the likeliest is kept.
+  that list is redone in each listed language, and the likeliest is kept. If one still comes out
+  wrong, its edit page can redo it in the language you pick.
 - Services that work: [speaches](https://speaches.ai) (faster-whisper; `large-v3-turbo` is fast and
   good with Spanish and Catalan), whisper.cpp's `whisper-server` started with
   `--inference-path /v1/audio/transcriptions --convert`, LocalAI, OpenAI itself with `whisper-1`, or

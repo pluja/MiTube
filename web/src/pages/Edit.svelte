@@ -4,6 +4,7 @@
   import EmptyState from '../ui/EmptyState.svelte';
   import ProgressBar from '../ui/ProgressBar.svelte';
   import Badge from '../ui/Badge.svelte';
+  import SelectField from '../ui/SelectField.svelte';
   import DetailsForm from '../parts/DetailsForm.svelte';
   import FaceReview from '../parts/FaceReview.svelte';
   import { untrack } from 'svelte';
@@ -111,8 +112,13 @@
   }
   const useTags = (tags) => (details.tags = [...new Set([...details.tags, ...tags.map((t) => t.toLowerCase())])]);
 
+  let spoken = $state(''); // empty: the service tells
+  const spokenOptions = $derived([
+    { value: '', label: 'Detect it' },
+    ...(session.features.subtitlesLanguages ?? []).map((code) => ({ value: code, label: languageName(code) })),
+  ]);
   async function makeSubtitles() {
-    try { subs = (await api.requestSubtitles(id)).status; } catch (e) { showToast(e.message); }
+    try { subs = (await api.requestSubtitles(id, spoken)).status; } catch (e) { showToast(e.message); }
   }
 
   async function retryWeb() {
@@ -277,7 +283,11 @@
               {:else}
                 <p class="hint">Writes down what's said, in its language. The sound is sent to <b>{session.features.subtitlesHost}</b>.</p>
               {/if}
-              <Button icon="refresh" disabled={!video.audioCodec} onclick={makeSubtitles}>{video.subtitles ? 'Redo subtitles' : 'Make subtitles'}</Button>
+              {#if video.subtitles}<p class="hint">Wrong language? Say which one is spoken in it, and redo them.</p>{/if}
+              <div class="row end">
+                <SelectField label="Language" bind:value={spoken} options={spokenOptions} />
+                <Button icon="refresh" disabled={!video.audioCodec} onclick={makeSubtitles}>{video.subtitles ? 'Redo subtitles' : 'Make subtitles'}</Button>
+              </div>
             {/if}
           </div>
         {/if}
@@ -310,6 +320,7 @@
 <style>
   .ai { margin-bottom: var(--sp-5); }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+  .row.end { align-items: flex-end; }
   .back { color: var(--text-2); font-size: var(--fs-sm); }
   .back:hover { color: var(--text); }
   .grid { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: var(--sp-6); align-items: start; }

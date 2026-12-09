@@ -94,7 +94,8 @@ export const api = {
   thumbFromImage: (id, file) => send('PUT', `/api/admin/videos/${enc(id)}/thumbnail`, file),
   retryWebCopy: (id) => req('POST', `/api/admin/videos/${enc(id)}/web-copy`),
   subtitleStatus: (id) => req('GET', `/api/admin/videos/${enc(id)}/subtitles`),
-  requestSubtitles: (id) => req('POST', `/api/admin/videos/${enc(id)}/subtitles`),
+  /** language: the one spoken in it, when the service got it wrong; empty lets it tell. */
+  requestSubtitles: (id, language) => req('POST', `/api/admin/videos/${enc(id)}/subtitles`, language ? { language } : undefined),
   subtitles: () => req('GET', '/api/admin/subtitles'),
   requestAllSubtitles: () => req('POST', '/api/admin/subtitles'),
   suggestion: (id) => req('GET', `/api/admin/videos/${enc(id)}/suggest`),

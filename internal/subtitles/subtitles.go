@@ -9,9 +9,11 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"sync"
 	"time"
 
 	"mitube/internal/ai"
+	"mitube/internal/calendar"
 	"mitube/internal/jobs"
 	"mitube/internal/library"
 	"mitube/internal/lowpriority"
@@ -30,10 +32,13 @@ type Service struct {
 	api       ai.Endpoint
 	languages []string // the family's, ISO 639-1; empty trusts Whisper's guess
 	jobs      *jobs.Queue
+
+	mu     sync.Mutex
+	chosen map[string]string // video ID → the language someone said it's in
 }
 
 func New(lib *library.Library, api ai.Endpoint, languages []string) *Service {
-	s := &Service{lib: lib, api: api, languages: languages}
+	s := &Service{lib: lib, api: api, languages: languages, chosen: map[string]string{}}
 	s.jobs = jobs.New("subtitles", func(id string) (any, error) { return nil, s.transcribe(id) })
 	return s
 }
@@ -42,8 +47,19 @@ func (s *Service) Enabled() bool { return s.api.Enabled() }
 
 func (s *Service) Host() string { return s.api.Host() }
 
-// Request redoes videos that already have subtitles.
-func (s *Service) Request(id string) error {
+// Languages are those someone can say a video is in: the family's, or
+// else the ones MiTube itself speaks.
+func (s *Service) Languages() []string {
+	if len(s.languages) > 0 {
+		return s.languages
+	}
+	return calendar.Languages
+}
+
+// Request redoes videos that already have subtitles. lang ("es") is the
+// language someone says the video is in, for when the service got it wrong;
+// empty lets the service tell.
+func (s *Service) Request(id, lang string) error {
 	if !s.Enabled() {
 		return usererr.Error("No transcription service is set up (MITUBE_TRANSCRIPTION_API_ENDPOINT).")
 	}
@@ -56,7 +72,16 @@ func (s *Service) Request(id string) error {
 		return usererr.Error("This video has no sound.")
 	case tooLong(v):
 		return usererr.Error(fmt.Sprintf("This video is longer than %s, more than a transcription service takes.", maxDuration))
+	case lang != "" && !slices.Contains(s.Languages(), lang):
+		return usererr.Error("Pick one of the languages offered.")
 	}
+	s.mu.Lock()
+	if lang == "" {
+		delete(s.chosen, id)
+	} else {
+		s.chosen[id] = lang
+	}
+	s.mu.Unlock()
 	s.jobs.Add(id)
 	return nil
 }
@@ -79,7 +104,7 @@ func (s *Service) Missing() []string {
 func (s *Service) RequestAll() int {
 	n := 0
 	for _, id := range s.Missing() {
-		if s.Request(id) == nil {
+		if s.Request(id, "") == nil {
 			n++
 		}
 	}
@@ -105,11 +130,15 @@ func (s *Service) transcribe(id string) error {
 		return err
 	}
 	defer os.Remove(audio)
-	t, err := s.api.Transcribe(context.Background(), audio, "")
+	s.mu.Lock()
+	lang := s.chosen[id]
+	delete(s.chosen, id)
+	s.mu.Unlock()
+	t, err := s.api.Transcribe(context.Background(), audio, lang)
 	if err != nil {
 		return err
 	}
-	if len(s.languages) > 0 && !slices.Contains(s.languages, t.Language) {
+	if lang == "" && len(s.languages) > 0 && !slices.Contains(s.languages, t.Language) {
 		t = s.inFamilyLanguage(audio, t)
 	}
 	cues := make([]library.Cue, len(t.Segments))

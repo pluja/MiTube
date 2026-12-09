@@ -763,6 +763,27 @@ func TestSubtitles(t *testing.T) {
 	if _, r := fam.do("GET", "/api/videos?q=cumpleanos", nil); r["total"] != 1.0 {
 		t.Errorf("search should find words said in the video: %v", r["total"])
 	}
+
+	// Someone says which language it's in: only that one is asked for.
+	if _, me := admin.do("GET", "/api/auth/me", nil); fmt.Sprint(me["features"].(map[string]any)["subtitlesLanguages"]) != "[ca es]" {
+		t.Errorf("languages offered: %v", me["features"])
+	}
+	if code, _ := admin.do("POST", "/api/admin/videos/"+id+"/subtitles", map[string]string{"language": "ru"}); code != 400 {
+		t.Errorf("a language not offered: %d", code)
+	}
+	if code, _ := admin.do("POST", "/api/admin/videos/"+id+"/subtitles", map[string]string{"language": "ca"}); code != 200 {
+		t.Fatalf("redo in Catalan: %d", code)
+	}
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		_, r := fam.do("GET", "/api/videos/"+id, nil)
+		if v = r["video"].(map[string]any); v["subtitles"] != "video.es.vtt" || time.Now().After(deadline) {
+			break
+		}
+	}
+	// The fake service isn't sure of its Catalan: no lines rather than wrong ones.
+	if v["subtitles"] != "video.ca.vtt" || v["captions"] == true || strings.Join(got.languages, ",") != ",ca,es,ca" {
+		t.Errorf("after redoing in Catalan: %v, asked for %q", v, got.languages)
+	}
 }
 
 func TestFaces(t *testing.T) {

@@ -17,7 +17,7 @@ func (s *Server) features(u *auth.User) map[string]any {
 		return f
 	}
 	if s.subtitles.Enabled() {
-		f["subtitlesHost"] = s.subtitles.Host()
+		f["subtitlesHost"], f["subtitlesLanguages"] = s.subtitles.Host(), s.subtitles.Languages()
 	}
 	if s.suggest.Enabled() {
 		f["aiTitlesHost"] = s.suggest.Host()
@@ -43,7 +43,11 @@ func (s *Server) subtitleStatus(w http.ResponseWriter, r *http.Request, _ *auth.
 
 func (s *Server) requestSubtitles(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	id := r.PathValue("id")
-	if err := s.subtitles.Request(id); err != nil {
+	var body struct{ Language string } // optional: empty lets the service tell
+	if r.ContentLength != 0 && !readJSON(w, r, &body) {
+		return
+	}
+	if err := s.subtitles.Request(id, body.Language); err != nil {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
