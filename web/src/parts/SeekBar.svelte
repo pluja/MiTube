@@ -28,6 +28,7 @@
 
   function down(event) {
     if (event.button) return;
+    measureRoom();
     bar.setPointerCapture(event.pointerId);
     scrubbing = true;
     pointerAt = secondsAt(event);
@@ -61,7 +62,17 @@
   const showFrame = $derived(!!storyboard && sheet.url === storyboard);
   const frameAt = (seconds) => Math.min(frames - 1, Math.round((seconds / total) * frames));
 
-  const tipWidth = $derived(showFrame ? Math.max(120, sheet.width + 16) : 120); // + the tip's padding
+  // The player cuts off what overflows it: on a phone, a tall frame shrinks
+  // to the room above the bar, less the tip's padding, gaps and text.
+  let room = $state(Infinity);
+  function measureRoom() {
+    let clip = bar.parentElement;
+    while (clip && getComputedStyle(clip).overflow === 'visible') clip = clip.parentElement;
+    room = clip ? bar.getBoundingClientRect().top - clip.getBoundingClientRect().top : Infinity;
+  }
+  const scale = $derived(Math.max(0, Math.min(1, (room - 24 - (chapterAt(pointerAt) ? 32 : 16)) / sheet.height)));
+
+  const tipWidth = $derived(showFrame ? Math.max(120, sheet.width * scale + 16) : 120); // + the tip's padding
   const tipLeft = $derived(Math.max(0, Math.min(width - tipWidth, (pointerAt / total) * width - tipWidth / 2)));
 </script>
 
@@ -80,7 +91,7 @@
   onpointerdown={down}
   onpointermove={move}
   onpointerup={up}
-  onpointerenter={() => (hovering = true)}
+  onpointerenter={() => { measureRoom(); hovering = true; }}
   onpointerleave={() => (hovering = false)}
   onkeydown={key}
 >
@@ -95,8 +106,10 @@
     <div class="tip" style:left="{tipLeft}px" style:width="{tipWidth}px">
       {#if showFrame}
         {@const k = frameAt(pointerAt)}
-        <i class="frame" style:width="{sheet.width}px" style:height="{sheet.height}px" style:background-image="url({storyboard})"
-          style:background-position="-{(k % columns) * sheet.width}px -{Math.floor(k / columns) * sheet.height}px"></i>
+        {@const [width, height] = [sheet.width * scale, sheet.height * scale]}
+        <i class="frame" style:width="{width}px" style:height="{height}px" style:background-image="url({storyboard})"
+          style:background-size="{width * columns}px {height * (frames / columns)}px"
+          style:background-position="-{(k % columns) * width}px -{Math.floor(k / columns) * height}px"></i>
       {/if}
       {#if chapterAt(pointerAt)}<span>{chapterAt(pointerAt)}</span>{/if}
       {clock(pointerAt)}
