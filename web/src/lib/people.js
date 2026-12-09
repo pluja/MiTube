@@ -25,13 +25,14 @@ export function ageAt(birthday, date) {
   return oldest == null || youngest === oldest ? oldest : `${youngest}–${oldest}`;
 }
 
-/** Someone's next birthday, today or later: { on: YYYY-MM-DD, turns }, or null. */
+/** Someone's next birthday, today or later: { on: YYYY-MM-DD, turns }, or null. 29 February is 1 March in other years. */
 export function nextBirthday(birthday, today = isoDate()) {
   if (!birthday || birthday > today) return null;
+  const [born, month, day] = birthday.split('-').map(Number);
   const year = Number(today.slice(0, 4));
-  const thisYear = `${year}${birthday.slice(4)}`;
-  const on = thisYear >= today ? thisYear : `${year + 1}${birthday.slice(4)}`;
-  return { on, turns: Number(on.slice(0, 4)) - Number(birthday.slice(0, 4)) };
+  const inYear = (y) => isoDate(new Date(y, month - 1, day));
+  const on = inYear(year) >= today ? inYear(year) : inYear(year + 1);
+  return { on, turns: Number(on.slice(0, 4)) - born };
 }
 
 /**
