@@ -25,9 +25,20 @@ export function ageAt(birthday, date) {
   return oldest == null || youngest === oldest ? oldest : `${youngest}–${oldest}`;
 }
 
-export function withAge(name, date) {
-  const age = ageAt(personOf(name)?.birthday, date);
-  return age == null ? name : `${name} (${age})`;
+/**
+ * The video's people, most on screen first, then those tagged but never
+ * seen, as tagged. cast: [{ name, spans: [{ from, to }] }].
+ */
+export function byScreenTime(video, cast = []) {
+  const seen = new Map(cast.map((c) => [c.name.toLowerCase(), c]));
+  const names = [...cast.map((c) => c.name), ...(video.people ?? [])];
+  const unique = names.filter((name, i) => names.findIndex((n) => n.toLowerCase() === name.toLowerCase()) === i);
+  return unique
+    .map((name) => {
+      const spans = seen.get(name.toLowerCase())?.spans ?? [];
+      return { name, spans, seconds: spans.reduce((sum, s) => sum + s.to - s.from, 0) };
+    })
+    .sort((a, b) => b.seconds - a.seconds);
 }
 
 /** "5 videos · 3 filmed": where someone appears, and what they shot. */

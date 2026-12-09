@@ -12,7 +12,7 @@
   import ConversionNotice from '../parts/ConversionNotice.svelte';
   import { api, pollVideo } from '../lib/api.js';
   import { filterUrl, personUrl, query, route, setTitle } from '../lib/router.svelte.js';
-  import { withAge } from '../lib/people.js';
+  import { byScreenTime } from '../lib/people.js';
   import { attachPlayer, detachPlayer, player, seekTo } from '../lib/player.svelte.js';
   import { ago, fullDate, bytes, views, likedBy } from '../lib/format.js';
   import { saved } from '../lib/offline.svelte.js';
@@ -22,12 +22,19 @@
   let error = $state('');
   let slot = $state();
   const listId = $derived(query().get('list'));
+  let castOpen = $state(false);
+
+  function showCast() {
+    castOpen = true;
+    document.getElementById('cast')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   $effect(() => {
     // The last video stays until this one arrives: clearing it would send the
     // player to the mini-player and back.
     const want = id;
     error = '';
+    castOpen = false;
     api.video(want)
       .then((r) => { if (want === id) data = r; })
       .catch((e) => {
@@ -74,17 +81,20 @@
       <div class="slot" bind:this={slot}></div>
       {#if data}
         {@const v = data.video}
+        {@const main = byScreenTime(v, data.cast).map((p) => p.name)}
+        {@const named = main.length > 3 ? main.slice(0, 2) : main}
         <div class="details">
           {#if v.transcode}<ConversionNotice status={v.transcode} />{/if}
           <h1>{v.title}</h1>
           <div class="row">
             <div class="who">
               <div class="avatars">
-                {#each (v.people?.length ? v.people : ['']).slice(0, 3) as p}<Avatar name={p} size={40} />{/each}
+                {#each (main.length ? main : ['']).slice(0, 3) as p}<Avatar name={p} size={40} />{/each}
               </div>
               <div>
                 <div class="names">
-                  {#each v.people ?? [] as p, i}{i ? ', ' : ''}<a href={personUrl(p)}>{withAge(p, v.date)}</a>{:else}Family{/each}
+                  {#each named as p, i}{i ? ', ' : ''}<a href={personUrl(p)}>{p}</a>{:else}Family{/each}
+                  {#if main.length > named.length}<button type="button" class="more" onclick={showCast}>and {main.length - named.length} more</button>{/if}
                 </div>
                 <div class="sub">
                   {fullDate(v.date)}
@@ -106,7 +116,7 @@
             {v.width && v.height ? `${v.width}×${v.height} · ` : ''}{bytes(v.size)} · <code>{v.source ? v.path : `${v.path}/${v.video}`}</code>
           </p>
           <Chapters video={v} />
-          <Cast video={v} cast={data.cast} />
+          <Cast video={v} cast={data.cast} bind:open={castOpen} />
           {#if data.social.likes.length}<p class="liked-by">{likedBy(data.social.likes)}</p>{/if}
           <Comments videoId={v.id} />
         </div>
@@ -149,6 +159,8 @@
   .avatars :global(.avatar + .avatar) { margin-left: -12px; box-shadow: 0 0 0 2px var(--bg); }
   .names { font-size: var(--fs-md); font-weight: var(--fw-bold); }
   .names a:hover { text-decoration: underline; }
+  .more { padding: 0; border: 0; background: none; color: var(--text-2); font: inherit; cursor: pointer; }
+  .more:hover { color: var(--text); text-decoration: underline; }
   .sub { color: var(--text-2); font-size: var(--fs-xs); }
   .sub a:hover { text-decoration: underline; }
 
