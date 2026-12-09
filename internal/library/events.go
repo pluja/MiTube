@@ -50,7 +50,11 @@ func (l *Library) Events(birthdays map[string]string) []Event {
 	defer l.mu.RUnlock()
 	groups := merge(l.birthdays(birthdays), l.occasions(), l.trips())
 	out := make([]Event, len(groups))
+	taken := map[string]int{}
 	for i, g := range groups {
+		if taken[g.id]++; taken[g.id] > 1 { // two trips on the same days, in two countries
+			g.id += "-" + strconv.Itoa(taken[g.id])
+		}
 		out[i] = event(g)
 	}
 	slices.SortStableFunc(out, func(a, b Event) int {

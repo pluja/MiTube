@@ -90,6 +90,32 @@ func TestTripsSkipImpossibleDays(t *testing.T) {
 	}
 }
 
+// Two trips on the same days, one on each side of a border, are two events
+// with two IDs.
+func TestTripsOnTheSameDays(t *testing.T) {
+	root := writeMetas(t, map[string]string{
+		"a1": "2024-07-14", "a2": "2024-07-14", "a3": "2024-07-14",
+		"b1": "2024-07-14", "b2": "2024-07-14", "b3": "2024-07-14",
+	})
+	for id, place := range map[string]string{"a1": "Hendaye, France", "a2": "Hendaye, France", "a3": "Hendaye, France",
+		"b1": "Irun, Spain", "b2": "Irun, Spain", "b3": "Irun, Spain"} {
+		meta := filepath.Join(root, id, MetaFile)
+		b, _ := os.ReadFile(meta)
+		os.WriteFile(meta, []byte(strings.Replace(string(b), "{", `{"place":"`+place+`",`, 1)), 0o644)
+	}
+	lib := openLib(t, root, Options{})
+	lib.Scan()
+	events := lib.Events(nil)
+	if len(events) != 2 || events[0].ID == events[1].ID {
+		t.Fatalf("events: %+v", events)
+	}
+	for _, e := range events {
+		if got, _ := lib.Event(e.ID, nil); got.Title != e.Title {
+			t.Errorf("event %s is %q, want %q", e.ID, got.Title, e.Title)
+		}
+	}
+}
+
 func TestYearByYear(t *testing.T) {
 	root := writeMetas(t, map[string]string{"a": "1990-06-01", "b": "1990-07-01", "c": "1992", "d": "1995-01-01"})
 	for id, people := range map[string]string{"a": `"Ana","Biel","Carla"`, "b": `"Ana"`, "c": `"Ana","Biel"`, "d": `"Biel"`} {
