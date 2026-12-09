@@ -275,3 +275,21 @@ func TestGuessedDatesAreReadAgainFromNames(t *testing.T) {
 		}
 	}
 }
+
+func TestAge(t *testing.T) {
+	for _, c := range []struct{ birthday, date, want string }{
+		{"1990-06-15", "1996-06-15", "6"},
+		{"1990-06-15", "1996-06-14", "5"},
+		{"1990-06-15", "1996-12", "6"},
+		{"1990-06-15", "1996", "5–6"},
+		{"1990-06-15", "1994/1996", "3–6"},
+		{"1990-06-15", "1990", "0"}, // born that year
+		{"1990-06-15", "1989", ""},
+		{"", "1996", ""},
+		{"1990-06-15", "", ""},
+	} {
+		if got := Age(c.birthday, c.date); got != c.want {
+			t.Errorf("Age(%s, %s) = %q, want %q", c.birthday, c.date, got, c.want)
+		}
+	}
+}

@@ -124,9 +124,10 @@ func serve() {
 		log.Fatal("MITUBE_LLM_MODEL is needed with MITUBE_LLM_ENDPOINT (a model that understands images)")
 	}
 	faceAPI := ai.Endpoint{URL: os.Getenv("MITUBE_FACES_ENDPOINT"), Model: env("MITUBE_FACES_MODEL", "buffalo_l")}
+	faceService := faces.New(lib, faceAPI, ppl.Birthdays)
 	deps := server.Deps{Library: lib, Auth: st, Social: social.NewStore(), Progress: prog, Playlists: pls, People: ppl,
-		Subtitles: subtitles.New(lib, speech, languages), Suggest: suggest.New(lib, vision, lib.Language()),
-		Faces: faces.New(lib, faceAPI, ppl.Birthdays), Web: web.Dist()}
+		Subtitles: subtitles.New(lib, speech, languages), Faces: faceService, Web: web.Dist(),
+		Suggest: suggest.New(lib, vision, lib.Language(), faceService.Likenesses, ppl.Birthdays)}
 	h := server.New(deps, server.Options{TrustProxy: os.Getenv("MITUBE_TRUST_PROXY") == "1"})
 	// Serve right away; a big library on a slow disk can take minutes to scan.
 	go func() {

@@ -2,6 +2,7 @@ package faces
 
 import (
 	"cmp"
+	"log"
 	"slices"
 	"strings"
 )
@@ -83,4 +84,46 @@ func onScreen(spans []Span) float64 {
 		total += span.To - span.From
 	}
 	return total
+}
+
+// Likeness is a confirmed person's clearest face in one video.
+type Likeness struct {
+	Name    string
+	Picture []byte  // JPEG; nil if it couldn't be cut out
+	Seconds float64 // on screen
+}
+
+// Likenesses lists the people confirmed in a video, those on screen longest
+// first, each with their clearest face in it.
+func (s *Service) Likenesses(id string) []Likeness {
+	cast := s.Appearances(id)
+	s.mu.Lock()
+	var dir string
+	clearest := map[string]*entry{}
+	if iv := s.idx.videos[id]; iv != nil {
+		dir = iv.v.Dir()
+		for _, e := range iv.entries {
+			k := fold(e.face.Person)
+			if best := clearest[k]; e.face.Person != "" && (best == nil || clearer(e, best)) {
+				clearest[k] = e
+			}
+		}
+	}
+	n := make(map[string]int, len(clearest))
+	for k, e := range clearest {
+		n[k] = e.n
+	}
+	s.mu.Unlock()
+
+	out := make([]Likeness, len(cast))
+	for i, a := range cast {
+		out[i] = Likeness{Name: a.Name, Seconds: onScreen(a.Spans)}
+		pic, err := Thumb(dir, n[fold(a.Name)])
+		if err != nil {
+			log.Printf("faces: %s: %s's face: %v", id, a.Name, err)
+			continue
+		}
+		out[i].Picture = pic
+	}
+	return out
 }

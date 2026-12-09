@@ -84,7 +84,7 @@ func New(d Deps, opt Options) *Server {
 		s.subtitles = subtitles.New(d.Library, ai.Endpoint{}, nil)
 	}
 	if s.suggest == nil {
-		s.suggest = suggest.New(d.Library, ai.Endpoint{}, "en")
+		s.suggest = suggest.New(d.Library, ai.Endpoint{}, "en", nil, nil)
 	}
 	if s.faces == nil {
 		s.faces = faces.New(d.Library, ai.Endpoint{}, nil)
@@ -157,6 +157,7 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("POST /api/admin/videos/{id}/suggest", s.admin(s.requestSuggestion))
 	m.HandleFunc("GET /api/admin/suggest", s.admin(s.suggestOverview))
 	m.HandleFunc("POST /api/admin/suggest", s.admin(s.requestAllSuggestions))
+	m.HandleFunc("POST /api/admin/suggest/redo", s.admin(s.redoAllSuggestions))
 	m.HandleFunc("GET /api/admin/faces", s.admin(s.facesOverview))
 	m.HandleFunc("POST /api/admin/faces", s.admin(s.requestAllFaces))
 	m.HandleFunc("GET /api/admin/faces/review", s.admin(s.facesReview))

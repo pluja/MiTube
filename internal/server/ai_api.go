@@ -86,8 +86,9 @@ func (s *Server) requestSuggestion(w http.ResponseWriter, r *http.Request, _ *au
 
 func (s *Server) suggestOverview(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	writeJSON(w, map[string]any{
-		"enabled": s.suggest.Enabled(), "untitled": len(s.suggest.Untitled()), "pending": s.suggest.Pending(),
-		"batch": s.batchReport(s.suggest.Batch()),
+		"enabled": s.suggest.Enabled(), "untitled": len(s.suggest.Untitled()), "aiTitled": len(s.suggest.AITitled()),
+		"pending": s.suggest.Pending(),
+		"batch":   s.batchReport(s.suggest.Batch()),
 	})
 }
 
@@ -97,6 +98,14 @@ func (s *Server) requestAllSuggestions(w http.ResponseWriter, r *http.Request, _
 		return
 	}
 	writeJSON(w, map[string]int{"queued": s.suggest.RequestAll()})
+}
+
+func (s *Server) redoAllSuggestions(w http.ResponseWriter, r *http.Request, _ *auth.User) {
+	if !s.suggest.Enabled() {
+		writeErr(w, http.StatusBadRequest, "No AI model is set up.")
+		return
+	}
+	writeJSON(w, map[string]int{"queued": s.suggest.RedoAll()})
 }
 
 type videoRef struct {

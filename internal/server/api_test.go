@@ -935,7 +935,7 @@ func TestAITitles(t *testing.T) {
 				t.Fatalf("ffmpeg: %v %s", err, out)
 			}
 		}
-		d.Suggest = suggest.New(d.Library, ai.Endpoint{URL: fake.URL + "/v1", Model: "qwen2.5vl:7b"}, "en")
+		d.Suggest = suggest.New(d.Library, ai.Endpoint{URL: fake.URL + "/v1", Model: "qwen2.5vl:7b"}, "en", nil, nil)
 	})
 	admin, fam := adminAndFamilyOn(t, srv, st)
 
@@ -954,8 +954,9 @@ func TestAITitles(t *testing.T) {
 	if status["state"] != "done" || status["result"].(map[string]any)["title"] != "Maya blows out the candles" {
 		t.Fatalf("suggestion: %v", status)
 	}
-	if asked.model != "qwen2.5vl:7b" || asked.images != 4 || !strings.Contains(asked.facts, "Filmed on 5 May 2025") ||
-		!strings.Contains(asked.facts, "Its current title: Maya turns five") {
+	if asked.model != "qwen2.5vl:7b" || asked.images != 8 || !strings.Contains(asked.facts, "Filmed on 5 May 2025") ||
+		!strings.Contains(asked.facts, "Its title, written by someone in the family: Maya turns five") ||
+		!strings.Contains(asked.facts, "Its file: 2025/2025-05-05_maya-turns-five/video.mp4") {
 		t.Errorf("what the model was sent: %+v", asked)
 	}
 	if _, v := fam.do("GET", "/api/videos/2025-05-05_maya-turns-five", nil); v["video"].(map[string]any)["title"] != "Maya turns five" {
@@ -975,5 +976,26 @@ func TestAITitles(t *testing.T) {
 	}
 	if v["title"] != "Maya blows out the candles" || v["description"] != "A cake, a song, and a lot of smoke." || v["titleModel"] != "qwen2.5vl:7b" {
 		t.Errorf("AI-titled video: %v", v)
+	}
+
+	// Titles an AI wrote can be written again; the one someone wrote is left.
+	if _, o := admin.do("GET", "/api/admin/suggest", nil); o["aiTitled"] != 1.0 || o["untitled"] != 0.0 {
+		t.Errorf("overview after titling: %v", o)
+	}
+	if code, r := admin.do("POST", "/api/admin/suggest/redo", nil); code != 200 || r["queued"] != 1.0 {
+		t.Errorf("redo AI titles: %d %v", code, r)
+	}
+	if code, _ := fam.do("POST", "/api/admin/suggest/redo", nil); code != 403 {
+		t.Errorf("family redoes AI titles: %d", code)
+	}
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		if _, o := admin.do("GET", "/api/admin/suggest", nil); o["pending"] == 0.0 {
+			if b := o["batch"].(map[string]any); b["done"] != 1.0 {
+				t.Errorf("redo: %v", b)
+			}
+			break
+		} else if time.Now().After(deadline) {
+			t.Fatalf("redo still going: %v", o)
+		}
 	}
 }

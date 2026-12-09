@@ -74,7 +74,7 @@
   const loadSubs = () => api.subtitles().then((r) => (subs = r)).catch(() => {});
   $effect(() => { store.version; if (isAdmin() && session.features.subtitles) loadSubs(); });
   $effect(() => every(subs?.pending, loadSubs, 5000));
-  let titles = $state(null); // { untitled, pending }; untitled: titles MiTube made up from the date
+  let titles = $state(null); // { untitled, aiTitled, pending, batch }; untitled: titles MiTube made up
   const loadTitles = () => api.suggestions().then((r) => (titles = r)).catch(() => {});
   $effect(() => { store.version; if (isAdmin() && session.features.aiTitles) loadTitles(); });
   let faces = $state(null); // { videos, scanned, pending, faces, named }
@@ -83,6 +83,7 @@
   $effect(() => every(faces?.pending, loadFaces, 8000));
   $effect(() => every(titles?.pending, loadTitles, 5000));
   const titleAll = () => run(() => api.requestAllSuggestions().then(loadTitles), () => 'Titling in the background');
+  const retitleAll = () => run(() => api.redoAllSuggestions().then(loadTitles), () => 'Titling again in the background');
 
   const transcribeAll = () => run(() => api.requestAllSubtitles().then(loadSubs), () => 'Transcribing in the background');
 
@@ -172,16 +173,23 @@
       </section>
     {/if}
 
-    {#if titles && (titles.untitled || titles.pending)}
+    {#if titles && (titles.untitled || titles.aiTitled || titles.pending)}
       <section>
         <header>
           <div>
             <h2>Titles</h2>
-            <p>{titles.pending ? 'Titling in the background.' : `${videos(titles.untitled)} ${titles.untitled === 1 ? 'has a title' : 'have titles'} MiTube made up from the date and place.`}
-              An AI model can look at each one and do better; titles someone wrote are never touched. A few frames
-              of each go to <b>{session.features.aiTitlesHost}</b>.</p>
+            <p>{#if titles.pending}Titling in the background.{:else}
+                {#if titles.untitled}{videos(titles.untitled)} {titles.untitled === 1 ? 'has a title' : 'have titles'} MiTube made up from a file name or the date.{/if}
+                {#if titles.aiTitled}{videos(titles.aiTitled)} {titles.aiTitled === 1 ? 'has a title' : 'have titles'} an AI wrote, which it can write again.{/if}{/if}
+              An AI model looks at each one: frames, the faces it knows, and what's said. Titles someone wrote or changed are
+              never touched. Pictures and what's said go to <b>{session.features.aiTitlesHost}</b>.</p>
           </div>
-          {#if !titles.pending}<Button variant="filled" disabled={busy} onclick={titleAll}>Title {videos(titles.untitled)}</Button>{/if}
+          {#if !titles.pending}
+            <div class="bulk">
+              {#if titles.aiTitled}<Button disabled={busy} onclick={retitleAll}>Redo {titles.aiTitled} AI {titles.aiTitled === 1 ? 'title' : 'titles'}</Button>{/if}
+              {#if titles.untitled}<Button variant="filled" disabled={busy} onclick={titleAll}>Title {videos(titles.untitled)}</Button>{/if}
+            </div>
+          {/if}
         </header>
         <JobProgress batch={titles.batch} running={titles.pending > 0} done="titled" />
       </section>

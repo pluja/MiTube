@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"mitube/internal/atomicfile"
@@ -62,36 +63,68 @@ func vttTime(sec float64) string {
 	return fmt.Sprintf("%02d:%02d:%02d.%03d", ms/3600000, ms/60000%60, ms/1000%60, ms%1000)
 }
 
-// SubtitleText is what's said, without the times.
-func (v *Video) SubtitleText() string {
-	text, _ := v.readSubtitles()
-	return text
+// SubtitleLines is what's said, line by line, with when.
+func (v *Video) SubtitleLines() []Cue {
+	cues, _ := v.readCues()
+	return cues
 }
 
-func (v *Video) readSubtitles() (string, error) {
+// SubtitleText is what's said, without the times.
+func (v *Video) SubtitleText() string { return said(v.SubtitleLines()) }
+
+func said(cues []Cue) string {
+	lines := make([]string, len(cues))
+	for i, c := range cues {
+		lines[i] = c.Text
+	}
+	return strings.Join(lines, " ")
+}
+
+// readCues takes WebVTT as MiTube writes it, and as other tools do: hours
+// left out, settings after the times, a cue on several lines.
+func (v *Video) readCues() ([]Cue, error) {
 	if v.Subtitles == "" {
-		return "", nil
+		return nil, nil
 	}
 	b, err := os.ReadFile(v.SubtitleFile())
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	var lines []string
+	var cues []Cue
 	for _, block := range strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n\n") {
 		rows := strings.Split(strings.TrimSpace(block), "\n")
 		for i, row := range rows {
-			if strings.Contains(row, "-->") {
-				lines = append(lines, rows[i+1:]...)
-				break
+			from, to, ok := strings.Cut(row, "-->")
+			if !ok {
+				continue
 			}
+			if text := strings.Join(rows[i+1:], " "); text != "" {
+				cues = append(cues, Cue{Start: vttSeconds(from), End: vttSeconds(to), Text: text})
+			}
+			break
 		}
 	}
-	return strings.Join(lines, " "), nil
+	return cues, nil
+}
+
+// vttSeconds reads "01:02:03.500" or "02:03.500", and ignores what follows.
+func vttSeconds(stamp string) float64 {
+	fields := strings.Fields(stamp)
+	if len(fields) == 0 {
+		return 0
+	}
+	var seconds float64
+	for _, part := range strings.Split(strings.Replace(fields[0], ",", ".", 1), ":") {
+		n, _ := strconv.ParseFloat(part, 64)
+		seconds = seconds*60 + n
+	}
+	return seconds
 }
 
 // loadTranscript: caller holds l.mu or owns v.
 func (v *Video) loadTranscript() {
-	text, err := v.readSubtitles()
+	cues, err := v.readCues()
+	text := said(cues)
 	if errors.Is(err, os.ErrNotExist) {
 		v.Subtitles = "" // deleted by hand
 	}

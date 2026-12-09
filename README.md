@@ -381,16 +381,23 @@ MITUBE_LLM_KEY=…                             # if the service needs one
 MITUBE_LLM_MODEL=qwen2.5vl:7b                # must understand images: qwen2.5vl, gemma3, llava, gpt-4o-mini…
 ```
 
-- The model gets four small frames from the video and what MiTube knows: the date and occasion, the
-  place, who's tagged, the tags, the description and what's said (from the subtitles). It answers
-  with a title, a description and tags, in `MITUBE_LANGUAGE`.
-- On a video's edit page, *Suggest a title with AI* shows a suggestion; *Use all*, *Use title* or
-  *Use description* fill in the form, and nothing changes until you save.
-- In the Inbox, *Title … videos* does every video whose title MiTube made up from its date. Titles
-  someone wrote are never touched, a description is only added where there was none, and
-  `"titleModel"` in `meta.json` records which model wrote it.
-- Frames and facts go to the configured service; the edit page and Inbox name it. With a cloud
-  service, that means pictures from your videos leave your server.
+- The model gets eight small frames from the video, each with its time, the clearest face of each
+  person the faces found (with their name), what's said with times (from the subtitles), and what
+  MiTube knows: the date and occasion, the file and folder name, the title someone wrote, the place,
+  who's in it (with their age, from their birthday, and how long they're on screen), who filmed it,
+  the tags, the description, and the titles of other videos from that day. It answers with a title,
+  a description and tags, in `MITUBE_LANGUAGE`.
+- Titles follow archivists' advice for home movies: a title names the video in a few words, the
+  main action rather than a list of who's there (that's shown next to it), with a name only when
+  the video is about that person ("Nora's 6th birthday piñata").
+- On a video's edit page, *Suggest title, description and tags* shows a suggestion; *Use all*, *Use
+  title* or *Use description* fill in the form, and nothing changes until you save.
+- In the Inbox, *Title … videos* does every video whose title MiTube made up from its date or file
+  name, and *Redo … AI titles* does those an AI titled again. Titles someone wrote or changed are
+  never touched, a description is only added where there was none, and `"titleModel"` in
+  `meta.json` records which model wrote it.
+- Frames, faces, what's said and facts go to the configured service; the edit page and Inbox name
+  it. With a cloud service, that means pictures from your videos leave your server.
 
 ### Faces
 

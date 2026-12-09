@@ -1,7 +1,11 @@
 package faces
 
 import (
+	"bytes"
 	"image"
+	"image/color"
+	"image/draw"
+	"image/jpeg"
 	"testing"
 )
 
@@ -42,4 +46,41 @@ func TestFaceWithoutScoreGetsAPicture(t *testing.T) {
 		t.Fatalf("got %d tracks, first has picture: %v", len(tracks), len(tracks) > 0 && tracks[0].thumb != nil)
 	}
 	grid([]*image.RGBA{tracks[0].thumb})
+}
+
+func TestLikenessesPickTheClearestFace(t *testing.T) {
+	s, _ := newLibrary(t, map[string][]vector{"2001-01-01_a": {face(0, 0), face(0, 0.1), face(3, 0)}}, nil)
+	s.sync()
+	iv := s.idx.videos["2001-01-01_a"]
+	colors := []color.RGBA{{255, 0, 0, 255}, {0, 255, 0, 255}, {0, 0, 255, 255}}
+	var cells []*image.RGBA
+	for _, c := range colors {
+		cell := image.NewRGBA(image.Rect(0, 0, thumbSide, thumbSide))
+		draw.Draw(cell, cell.Bounds(), &image.Uniform{c}, image.Point{}, draw.Src)
+		cells = append(cells, cell)
+	}
+	if err := save(iv.v.Dir(), iv.file, grid(cells)); err != nil {
+		t.Fatal(err)
+	}
+	for i, span := range []Span{{0, 10}, {20, 40}, {5, 8}} {
+		iv.entries[i].face.From, iv.entries[i].face.To = span.From, span.To
+	}
+	iv.entries[0].quality, iv.entries[1].quality = 1, 5 // the second is Maya's clearest
+	s.Name([]Ref{{"2001-01-01_a", 0}, {"2001-01-01_a", 1}}, "Maya")
+	s.Name([]Ref{{"2001-01-01_a", 2}}, "Leo")
+
+	got := s.Likenesses("2001-01-01_a")
+	if len(got) != 2 || got[0].Name != "Maya" || got[0].Seconds != 30 || got[1].Name != "Leo" || got[1].Seconds != 3 {
+		t.Fatalf("likenesses: %+v", got)
+	}
+	for i, want := range []color.RGBA{colors[1], colors[2]} {
+		img, err := jpeg.Decode(bytes.NewReader(got[i].Picture))
+		if err != nil {
+			t.Fatalf("%s's picture: %v", got[i].Name, err)
+		}
+		r, g, b, _ := img.At(thumbSide/2, thumbSide/2).RGBA()
+		if near := func(x uint32, y uint8) bool { return int(x>>8)-int(y) < 40 && int(y)-int(x>>8) < 40 }; !near(r, want.R) || !near(g, want.G) || !near(b, want.B) {
+			t.Errorf("%s's picture is %d,%d,%d, want %v", got[i].Name, r>>8, g>>8, b>>8, want)
+		}
+	}
 }

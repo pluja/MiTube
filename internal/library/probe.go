@@ -150,20 +150,27 @@ func FrameFilters(v Video, vf string) []string {
 	return []string{vf}
 }
 
-func (l *Library) Frames(id string, n int) ([][]byte, error) {
+// Frame is a picture from a video, At seconds in.
+type Frame struct {
+	At   float64
+	JPEG []byte
+}
+
+// Frames are n pictures spread over the video, from start to end.
+func (l *Library) Frames(id string, n int) ([]Frame, error) {
 	v, ok := l.Get(id)
 	if !ok {
 		return nil, ErrNotFound
 	}
 	src, hdr := frameSource(v)
-	var frames [][]byte
+	var frames []Frame
 	for i := range n {
-		at := v.Duration * (0.1 + 0.8*float64(i)/float64(max(1, n-1)))
+		at := v.Duration * (0.05 + 0.9*float64(i)/float64(max(1, n-1)))
 		b, err := grab(src, at, "scale='min(512,iw)':-2", hdr)
 		if err != nil {
 			return nil, err
 		}
-		frames = append(frames, b)
+		frames = append(frames, Frame{at, b})
 	}
 	return frames, nil
 }

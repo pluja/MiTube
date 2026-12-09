@@ -9,13 +9,23 @@ import (
 	"strings"
 )
 
+// Part is a piece of a question: some text, or a JPEG.
+type Part struct {
+	Text  string
+	Image []byte
+}
+
 // Ask uses POST {endpoint}/chat/completions, which OpenAI, Ollama, LM Studio,
-// vLLM and LocalAI all speak. Pictures are JPEGs.
-func (e Endpoint) Ask(ctx context.Context, instructions, question string, images [][]byte) (string, error) {
-	content := []map[string]any{{"type": "text", "text": question}}
-	for _, img := range images {
+// vLLM and LocalAI all speak.
+func (e Endpoint) Ask(ctx context.Context, instructions string, question []Part) (string, error) {
+	var content []map[string]any
+	for _, p := range question {
+		if p.Image == nil {
+			content = append(content, map[string]any{"type": "text", "text": p.Text})
+			continue
+		}
 		content = append(content, map[string]any{"type": "image_url", "image_url": map[string]string{
-			"url": "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(img),
+			"url": "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(p.Image),
 		}})
 	}
 	body, _ := json.Marshal(map[string]any{

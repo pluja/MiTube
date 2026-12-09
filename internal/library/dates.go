@@ -1,6 +1,7 @@
 package library
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -86,6 +87,30 @@ func LastDay(date string) string {
 }
 
 // IsDay: the date is one known day, not a month, year or span.
+// Age is how old someone born on birthday (YYYY-MM-DD) is on date, which
+// may be vague: "6", or "4–5" when it spans a birthday. Empty when either
+// isn't known, or before they were born.
+func Age(birthday, date string) string {
+	born, err := time.Parse(time.DateOnly, birthday)
+	first, last, ok := dateSpan(date)
+	if err != nil || !ok || last.Before(born) {
+		return ""
+	}
+	youngest, oldest := max(0, yearsBetween(born, first)), yearsBetween(born, last)
+	if youngest == oldest {
+		return strconv.Itoa(oldest)
+	}
+	return fmt.Sprintf("%d–%d", youngest, oldest)
+}
+
+func yearsBetween(from, to time.Time) int {
+	years := to.Year() - from.Year()
+	if to.Month() < from.Month() || to.Month() == from.Month() && to.Day() < from.Day() {
+		years--
+	}
+	return years
+}
+
 func IsDay(date string) bool { return len(date) == 10 && !strings.Contains(date, "/") }
 
 // dateStart is a date's first possible day, YYYY-MM-DD, to sort and file it by.
