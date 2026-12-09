@@ -52,7 +52,7 @@
         <ChipSelect label={f.label} any={f.any} value={params[f.key] ?? ''} {options} onchange={(v) => set({ [f.key]: v })} />
       {/if}
     {/each}
-    <ChipSelect label={q ? 'Best match' : 'Newest first'} any={q ? 'Best match' : 'Newest first'} value={params.order ?? ''}
+    <ChipSelect label={q ? 'Best match' : 'Newest first'} name="Sort order" any={q ? 'Best match' : 'Newest first'} value={params.order ?? ''}
       options={[{ value: 'oldest', label: 'Oldest first' }]} onchange={(v) => set({ order: v })} />
     {#if filtered}<Chip href={clear}>Clear filters</Chip>{/if}
   </ChipBar>
