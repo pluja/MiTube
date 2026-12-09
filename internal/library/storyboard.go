@@ -18,7 +18,7 @@ const (
 	// Longer videos are read keyframe by keyframe: far faster, and with a
 	// frame shown every couple of seconds or more, close enough.
 	storyboardKeyframesFrom = 3 * 60 // seconds
-	storyboardFrames        = ".storyboard-frames.nut"
+	storyboardFrames        = ".storyboard-frames.ppm"
 )
 
 // queueStoryboard: shown videos only, as for copies; one that failed waits
@@ -67,15 +67,16 @@ func storyboardFramesArgs(v Video, toneMapHDR bool, out string) []string {
 	vf += squarePixels
 	vf += fmt.Sprintf("scale=%[1]d:%[1]d:force_original_aspect_ratio=decrease:force_divisible_by=2", storyboardSide)
 	args := append([]string{"-v", "error", "-y", "-nostats", "-progress", "pipe:1"}, input...)
+	// PPM: the image's ffmpeg writes few formats, and this one loses nothing.
 	return append(args, "-i", v.VideoFile(), "-an", "-sn", "-vf", vf, "-frames:v", strconv.Itoa(storyboardTiles),
-		"-pix_fmt", "yuv420p", "-c:v", "rawvideo", "-f", "nut", out)
+		"-c:v", "ppm", "-f", "image2pipe", out)
 }
 
 // tileStoryboard: "-update 1" keeps a "%d" in the folder's name from being
 // read as a frame number.
 func tileStoryboard(frames, dest string) error {
 	tmp := filepath.Join(filepath.Dir(dest), "."+filepath.Base(dest)+".tmp.jpg")
-	cmd, cancel := quickCommand("ffmpeg", "-v", "error", "-y", "-i", frames,
+	cmd, cancel := quickCommand("ffmpeg", "-v", "error", "-y", "-f", "ppm_pipe", "-i", frames,
 		"-vf", fmt.Sprintf("tile=%dx%d", storyboardColumns, storyboardTiles/storyboardColumns),
 		"-frames:v", "1", "-q:v", "5", "-f", "image2", "-update", "1", tmp)
 	defer cancel()
