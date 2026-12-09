@@ -2,7 +2,8 @@
   import { clock } from '../lib/format.js';
 
   // time and buffered are seconds; chapters are { t, title } in order, the first at 0.
-  let { time, length, buffered = 0, chapters = [], onseek } = $props();
+  // storyboard: URL of 100 frames evenly through the video, 10 to a row (as the server makes them).
+  let { time, length, buffered = 0, chapters = [], storyboard, onseek } = $props();
 
   let bar = $state();
   let width = $state(0);
@@ -48,7 +49,20 @@
     onseek(Math.max(0, Math.min(total, target)));
   }
 
-  const tipLeft = $derived(Math.max(0, Math.min(width - 120, (pointerAt / total) * width - 60)));
+  const frames = 100, columns = 10;
+  let sheet = $state({ url: '', width: 0, height: 0 }); // the storyboard once loaded; width and height of one frame
+  $effect(() => {
+    if (!storyboard || sheet.url === storyboard || !(hovering || scrubbing)) return; // loaded on the first hover
+    const url = storyboard;
+    const img = new Image();
+    img.onload = () => (sheet = { url, width: img.naturalWidth / columns, height: img.naturalHeight / (frames / columns) });
+    img.src = url;
+  });
+  const showFrame = $derived(!!storyboard && sheet.url === storyboard);
+  const frameAt = (seconds) => Math.min(frames - 1, Math.round((seconds / total) * frames));
+
+  const tipWidth = $derived(showFrame ? Math.max(120, sheet.width + 16) : 120); // + the tip's padding
+  const tipLeft = $derived(Math.max(0, Math.min(width - tipWidth, (pointerAt / total) * width - tipWidth / 2)));
 </script>
 
 <div
@@ -78,7 +92,12 @@
   {/each}
   <b class="knob" style:left="{(position / total) * 100}%"></b>
   {#if hovering || scrubbing}
-    <div class="tip" style:left="{tipLeft}px">
+    <div class="tip" style:left="{tipLeft}px" style:width="{tipWidth}px">
+      {#if showFrame}
+        {@const k = frameAt(pointerAt)}
+        <i class="frame" style:width="{sheet.width}px" style:height="{sheet.height}px" style:background-image="url({storyboard})"
+          style:background-position="-{(k % columns) * sheet.width}px -{Math.floor(k / columns) * sheet.height}px"></i>
+      {/if}
       {#if chapterAt(pointerAt)}<span>{chapterAt(pointerAt)}</span>{/if}
       {clock(pointerAt)}
     </div>
@@ -103,9 +122,10 @@
   .active .knob, .seek:focus-visible .knob { transform: scale(1); }
 
   .tip {
-    position: absolute; bottom: 24px; width: 120px; text-align: center; pointer-events: none;
+    position: absolute; bottom: 24px; text-align: center; pointer-events: none;
     padding: 4px 8px; border-radius: var(--r-sm); background: rgb(0 0 0 / 0.8); color: #fff;
     font-size: var(--fs-xs); font-weight: var(--fw-medium); line-height: 1.3;
   }
+  .frame { display: block; margin: 0 auto 4px; border-radius: 4px; background-repeat: no-repeat; }
   .tip span { display: block; font-weight: var(--fw-regular, 400); opacity: 0.85; }
 </style>

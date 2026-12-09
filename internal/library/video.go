@@ -47,6 +47,8 @@ type Video struct {
 	Meta
 	Size  int64  `json:"size"`
 	Thumb string `json:"thumb,omitempty"` // URL, empty if no thumbnail yet
+	// Storyboard: URL of the frames the seek bar shows, empty until made.
+	Storyboard string `json:"storyboard,omitempty"`
 	// Transcode is nil unless a web copy is queued, in progress or failed.
 	Transcode  *jobs.Status `json:"transcode,omitempty"`
 	Captions   bool         `json:"captions,omitempty"` // the subtitles have words in them
@@ -64,6 +66,8 @@ func (v *Video) VideoFile() string {
 	return filepath.Join(v.dir, v.Video)
 }
 func (v *Video) ThumbFile() string { return filepath.Join(v.dir, ThumbFile) }
+
+func (v *Video) StoryboardFile() string { return filepath.Join(v.dir, StoryboardFile) }
 
 func (v *Video) LiteFile() string { return filepath.Join(v.dir, v.Lite) }
 

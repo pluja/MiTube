@@ -196,7 +196,7 @@ func (l *Library) UpdateMetas(ids []string, fn func(id string, m *Meta) error) (
 	}
 	l.mu.Unlock()
 	for _, c := range shown {
-		l.makeCopies(c.id, c.m)
+		l.queueFiles(c.id, c.m)
 	}
 	for _, c := range append(changes[:written], same...) {
 		if _, gone := failed[c.id]; gone {
@@ -310,7 +310,7 @@ func (l *Library) ThumbFromImage(id string, r io.Reader) (Video, error) {
 func (l *Library) refreshed(id string) (Video, error) {
 	l.mu.Lock()
 	if v := l.lookup(id); v != nil {
-		v.refreshThumb()
+		v.refreshPictures()
 	}
 	l.mu.Unlock()
 	v, _ := l.Find(id)

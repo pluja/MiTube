@@ -330,6 +330,7 @@ func (l *Library) Import(id string) (Video, error) {
 		}
 		move(FacesFile)
 		move(FacesImage)
+		move(StoryboardFile)
 	})
 	if err != nil {
 		os.Remove(tmp)

@@ -32,10 +32,11 @@ import (
 )
 
 const (
-	MetaFile  = "meta.json"
-	ThumbFile = "thumb.jpg"
-	WebFile   = "web.mp4"
-	LiteFile  = "lite.mp4"
+	MetaFile       = "meta.json"
+	ThumbFile      = "thumb.jpg"
+	StoryboardFile = "storyboard.jpg"
+	WebFile        = "web.mp4"
+	LiteFile       = "lite.mp4"
 	// The faces found in the video, and their pictures side by side.
 	FacesFile  = "faces.json"
 	FacesImage = "faces.jpg"
@@ -72,9 +73,10 @@ type Library struct {
 	touched  map[string]bool           // changed since the running scan began; nil between scans
 	scanned  atomic.Bool               // the first scan has finished
 
-	probes    *jobs.Queue // reading each file, and making thumbnails
-	webCopies *jobs.Queue
-	lites     *jobs.Queue
+	probes      *jobs.Queue // reading each file, and making thumbnails
+	webCopies   *jobs.Queue
+	lites       *jobs.Queue
+	storyboards *jobs.Queue
 
 	uploading sync.Map // upload IDs with a chunk in flight
 }
@@ -94,6 +96,7 @@ func Open(root string, opt Options) (*Library, error) {
 	l.probes = jobs.New("probe", l.probeJob)
 	l.webCopies = jobs.New("web copy", l.makeWebCopyJob)
 	l.lites = jobs.New("small copy", l.makeLiteJob)
+	l.storyboards = jobs.New("storyboard", l.makeStoryboardJob)
 	return l, nil
 }
 
@@ -352,15 +355,23 @@ func (v *Video) finishLoad() {
 			*copy = ""
 		}
 	}
-	v.refreshThumb()
+	v.refreshPictures()
 	v.loadTranscript()
 }
 
-func (v *Video) refreshThumb() {
-	if fi, err := os.Stat(v.ThumbFile()); err == nil {
-		// The version in the URL changes with the file, so browsers can cache it forever.
-		v.Thumb = fmt.Sprintf("/media/%s/thumb?v=%d", url.PathEscape(v.ID), fi.ModTime().UnixMilli())
+func (v *Video) refreshPictures() {
+	v.Thumb = v.pictureURL(ThumbFile, "thumb")
+	v.Storyboard = v.pictureURL(StoryboardFile, "storyboard")
+}
+
+// pictureURL is empty while there's no such file. Its version changes with
+// the file, so browsers can cache it forever.
+func (v *Video) pictureURL(file, route string) string {
+	fi, err := os.Stat(filepath.Join(v.dir, file))
+	if err != nil {
+		return ""
 	}
+	return fmt.Sprintf("/media/%s/%s?v=%d", url.PathEscape(v.ID), route, fi.ModTime().UnixMilli())
 }
 
 func writeMeta(dir string, m *Meta) error {
@@ -370,7 +381,7 @@ func writeMeta(dir string, m *Meta) error {
 // enqueue marks a video needing a web copy "queued" right away, so the UI
 // never offers an unplayable original in the meantime.
 func (l *Library) enqueue(v *Video) {
-	l.makeCopies(v.ID, v.Meta)
+	l.queueFiles(v.ID, v.Meta)
 	if v.Decision == Hidden || v.Decision == Imported {
 		return
 	}
@@ -408,4 +419,5 @@ func (l *Library) Wait() {
 	l.probes.Wait() // which queue the copies
 	l.webCopies.Wait()
 	l.lites.Wait()
+	l.storyboards.Wait()
 }

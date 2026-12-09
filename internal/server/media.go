@@ -86,6 +86,16 @@ func (s *Server) thumbFile(w http.ResponseWriter, r *http.Request) {
 	serveFile(w, r, v.ThumbFile(), "private, max-age=31536000, immutable")
 }
 
+func (s *Server) storyboardFile(w http.ResponseWriter, r *http.Request) {
+	v, ok := s.mediaAccess(r, false)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	// The URL carries ?v=<mtime>, so the browser can keep it.
+	serveFile(w, r, v.StoryboardFile(), "private, max-age=31536000, immutable")
+}
+
 func serveFile(w http.ResponseWriter, r *http.Request, name, cache string) {
 	f, err := os.Open(name)
 	if err != nil {

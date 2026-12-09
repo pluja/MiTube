@@ -127,6 +127,7 @@ library/
       video.mp4      the original, never modified
       meta.json      title, description, date, tags, people, authors (created for you if missing)
       thumb.jpg      poster image (generated if missing; replace it with your own anytime)
+      storyboard.jpg 100 small frames through the video, 10 to a row, for the seek bar (generated)
       comments.json  comments, likes, view count
       web.mp4        only if the original doesn't play in every browser (see below)
       faces.json     the faces found in it, and who they are (with face recognition on)
@@ -204,9 +205,9 @@ it's not used for titles, and a date from the camera or from you replaces it.
 there are at least two and the first is `0:00`. Any timestamp in a description or comment is a link
 that jumps the video there.
 
-**The player** works like YouTube's: the seek bar is split at the chapters and names the chapter
-under the pointer, the gear opens playback speed (0.25× to 2×), quality (when the video has a 720p
-copy) and subtitles, and there are buttons for volume, subtitles, picture in picture and full
+**The player** works like YouTube's: the seek bar is split at the chapters and shows the frame and
+chapter under the pointer, the gear opens playback speed (0.25× to 2×), quality (when the video has
+a 720p copy) and subtitles, and there are buttons for volume, subtitles, picture in picture and full
 screen. Keys: `k` or space play, `j` `l` jump 10 s, arrows 5 s and volume, `0`–`9` jump to that
 tenth, `m` mute, `c` subtitles, `<` `>` speed, `f` full screen. On a phone a tap shows the controls
 and a double tap on either side skips 10 s. Quality, volume and subtitles are remembered on each device.

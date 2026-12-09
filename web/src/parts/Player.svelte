@@ -264,7 +264,7 @@
         {/if}
 
         <div class="controls" class:shown={showControls}>
-          <SeekBar time={player.time} length={total} {buffered} {chapters} onseek={seekTo} />
+          <SeekBar time={player.time} length={total} {buffered} {chapters} storyboard={v?.storyboard} onseek={seekTo} />
           <div class="row">
             <button class="ctl" type="button" title="{paused ? 'Play' : 'Pause'} (k)" aria-label={paused ? 'Play' : 'Pause'} onclick={toggle}>
               <Icon name={paused ? 'play' : 'pause'} />

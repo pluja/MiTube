@@ -95,7 +95,11 @@ func setupServerWith(t *testing.T, opt library.Options, configure ...func(*Deps)
 }
 
 func TestGuestLinkSecurity(t *testing.T) {
-	srv, st := setupServer(t)
+	srv, st := setupServerWith(t, library.Options{}, func(d *Deps) {
+		for _, id := range []string{"2026-01-01_shared", "2026-01-02_private"} {
+			os.WriteFile(filepath.Join(d.Library.Root, id, library.StoryboardFile), []byte("frames"), 0o644)
+		}
+	})
 	admin := newClient(t, srv.URL)
 
 	if code, _ := admin.do("GET", "/api/videos", nil); code != 401 {
@@ -142,6 +146,12 @@ func TestGuestLinkSecurity(t *testing.T) {
 	}
 	if code, _ := guest.do("GET", "/media/2026-01-02_private/video", nil); code != 404 {
 		t.Fatalf("guest other video: %d", code)
+	}
+	if code, _ := guest.do("GET", "/media/2026-01-01_shared/storyboard", nil); code != 200 {
+		t.Fatalf("guest seek previews: %d", code)
+	}
+	if code, _ := guest.do("GET", "/media/2026-01-02_private/storyboard", nil); code != 404 {
+		t.Fatalf("guest other video's seek previews: %d", code)
 	}
 	for _, p := range []string{"/api/videos", "/api/videos/2026-01-01_shared", "/api/videos/2026-01-01_shared/comments", "/api/facets"} {
 		if code, _ := guest.do("GET", p, nil); code != 401 {

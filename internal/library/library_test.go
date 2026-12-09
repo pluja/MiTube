@@ -427,6 +427,10 @@ func TestSources(t *testing.T) {
 	if err := lib.Decide(Published, img.ID); err != nil {
 		t.Fatal(err)
 	}
+	lib.Wait()
+	if v, _ := lib.Get(img.ID); v.Storyboard == "" {
+		t.Error("published without a rescan, it still gets seek previews")
+	}
 	lib.Decide(Hidden, trip.ID)
 	scan()
 	if items, _ := lib.List(Query{Source: "Old NAS"}); len(items) != 1 || items[0].ID != img.ID {
@@ -463,6 +467,7 @@ func TestSources(t *testing.T) {
 	}
 
 	os.WriteFile(trip.ThumbFile(), []byte("picked"), 0o644) // what an admin chose
+	os.WriteFile(trip.StoryboardFile(), []byte("frames"), 0o644)
 	got, err := lib.Import(trip.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -470,6 +475,12 @@ func TestSources(t *testing.T) {
 	lib.Wait()
 	if b, _ := os.ReadFile(got.ThumbFile()); string(b) != "picked" {
 		t.Errorf("the imported video's thumbnail was made again: %q", b)
+	}
+	if b, _ := os.ReadFile(got.StoryboardFile()); string(b) != "frames" {
+		t.Error("the imported video's storyboard was made again")
+	}
+	if _, err := os.Stat(trip.StoryboardFile()); err == nil {
+		t.Error("the storyboard was left behind in the source's folder")
 	}
 	if got.Source != "" || got.Path != "2021/2021-05-05_trip" || got.Thumb == "" {
 		t.Errorf("imported: %+v", got)

@@ -172,6 +172,7 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("GET /media/{id}/video", s.videoFile)
 	m.HandleFunc("GET /media/{id}/original", s.originalFile)
 	m.HandleFunc("GET /media/{id}/thumb", s.thumbFile)
+	m.HandleFunc("GET /media/{id}/storyboard", s.storyboardFile)
 	m.HandleFunc("GET /media/{id}/subtitles", s.subtitleFile)
 	m.HandleFunc("GET /media/person/{name}/photo", s.personPhoto)
 	m.HandleFunc("GET /media/faces/{id}/{n}", s.faceThumb)

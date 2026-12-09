@@ -47,6 +47,13 @@ const liteSide = 720
 
 func wantsLite(m Meta) bool { return m.Lite == "" && min(m.Width, m.Height) > liteSide }
 
+// queueFiles queues what a shown video needs made from it: the copies
+// browsers need, and its storyboard once its length is known.
+func (l *Library) queueFiles(id string, m Meta) {
+	l.makeCopies(id, m)
+	l.queueStoryboard(id)
+}
+
 // makeCopies queues the copies a video needs. It skips videos that aren't
 // shown: one waiting in the Inbox may never be published. A failed copy
 // waits for RetryTranscode, or each rescan would try again.
@@ -118,14 +125,15 @@ func (l *Library) makeLiteJob(id string) (any, error) {
 	return nil, err
 }
 
-// makeCopy has ffmpeg write the copy under a temporary name, then moves it
-// into place, so a half-made copy is never played.
+// makeCopy has ffmpeg write a file made from the video (a copy, a
+// storyboard) under a temporary name, then moves it into place, so a
+// half-made one is never used.
 func (l *Library) makeCopy(queue *jobs.Queue, v Video, file string, args func(p probeResult, toneMapHDR bool, out string) []string) error {
 	p, err := probe(v.VideoFile())
 	if err != nil {
 		return err
 	}
-	tmp := filepath.Join(v.dir, "."+file+".tmp.mp4")
+	tmp := filepath.Join(v.dir, "."+file+".tmp"+filepath.Ext(file))
 	hdr := isHDR(p.Transfer)
 	err = runFFmpeg(queue, v.ID, p.Duration, args(p, hdr, tmp))
 	if err != nil && hdr {

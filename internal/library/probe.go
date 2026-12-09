@@ -229,7 +229,7 @@ func (l *Library) probeJob(id string) (any, error) {
 		}
 		l.refreshed(id)
 	}
-	l.makeCopies(id, v.Meta)
+	l.queueFiles(id, v.Meta)
 	return nil, nil
 }
 
