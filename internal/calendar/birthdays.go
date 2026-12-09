@@ -37,11 +37,12 @@ func Birthday(name string, age int, lang string) string {
 // Parts of words count ("Kindergeburtstag"), but not in Spanish: "cumplen"
 // may be years married, and "aniversario" is an anniversary. It's a
 // birthday in Portuguese, as "aniversari" is in Catalan and "anniversaire"
-// in French, unless it's a wedding's.
+// in French, unless it's a wedding's. Folding drops the apostrophe of "l'"
+// and "d'": "lanniversaire".
 var (
-	birthdayWords        = regexp.MustCompile(`birthday|compleann|geburtstag|\bcumple(s|anos)?\b|\baniversaris?\b|\banniversaires?\b`)
-	portugueseBirthday   = regexp.MustCompile(`\baniversarios?\b`)
-	weddingAnniversaries = regexp.MustCompile(`\b(aniversari|aniversario|anniversaire)s? de (casament|casamento|noces|mariage)\b`)
+	birthdayWords        = regexp.MustCompile(`birthday|compleann|geburtstag|\bcumple(s|an[a-z]*)?\b|\b[ld]?aniversaris?\b|\b[ld]?anniversaires?\b`)
+	portugueseBirthday   = regexp.MustCompile(`\baniversari(o|os|ante|antes)\b`)
+	weddingAnniversaries = regexp.MustCompile(`\b[ld]?(aniversari|aniversario|anniversaire)s? de (casament|casamento|noces|mariage)\b`)
 )
 
 // SaysBirthday: a folded text (words.Fold) in a library of lang mentions a

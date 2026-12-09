@@ -138,8 +138,13 @@ func TestBirthday(t *testing.T) {
 		{"50 aniversario de pepe y carmen", "es", false}, {"pepe y carmen cumplen 50 anos de casados", "es", false},
 		{"aniversari de casament dels avis", "ca", false}, {"anniversaire de mariage", "fr", false},
 		{"aniversario de casamento", "pt", false},
+		// As titles are typed: "l'" and "d'" lose their apostrophe in folding.
+		{"L'anniversaire de Léa", "fr", true}, {"Fête d'anniversaire de Paul", "fr", true},
+		{"L'aniversari de la Mia", "ca", true}, {"Festa d'aniversari de l'Àlex", "ca", true},
+		{"La cumpleañera", "es", true}, {"A aniversariante", "pt", true},
+		{"L'aniversari de casament", "ca", false}, {"L'anniversaire de mariage", "fr", false},
 	} {
-		if got := SaysBirthday(c.text, c.lang); got != c.want {
+		if got := SaysBirthday(words.Fold(c.text), c.lang); got != c.want {
 			t.Errorf("SaysBirthday(%q, %s) = %v", c.text, c.lang, got)
 		}
 	}
