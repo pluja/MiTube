@@ -111,7 +111,12 @@ func yearsBetween(from, to time.Time) int {
 	return years
 }
 
-func IsDay(date string) bool { return len(date) == 10 && !strings.Contains(date, "/") }
+// IsDay: date is one day that exists; a meta.json edited by hand may hold
+// "2001-02-29".
+func IsDay(date string) bool {
+	_, err := time.Parse(time.DateOnly, date)
+	return err == nil
+}
 
 // yearOf is the year a date is filed under.
 func yearOf(date string) string { return date[:min(4, len(date))] }

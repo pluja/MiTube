@@ -72,6 +72,24 @@ func TestOccasionsAndBirthdays(t *testing.T) {
 	}
 }
 
+// A day that doesn't exist, typed into a meta.json by hand, is no day: it
+// mustn't join or stretch the trip beside it.
+func TestTripsSkipImpossibleDays(t *testing.T) {
+	root := writeMetas(t, map[string]string{
+		"a": "2001-04-28", "b": "2001-04-29", "c": "2001-04-30", "typo": "2001-04-31",
+		"d": "2001-03-25", "e": "2001-03-26", "f": "2001-03-27",
+	})
+	lib := openLib(t, root, Options{})
+	lib.Scan()
+	var got []string
+	for _, e := range lib.Events(nil) {
+		got = append(got, fmt.Sprintf("%s (%d)", e.Title, e.Count))
+	}
+	if want := "28–30 April 2001 (3) | 25–27 March 2001 (3)"; strings.Join(got, " | ") != want {
+		t.Errorf("events:\n got %s\nwant %s", strings.Join(got, " | "), want)
+	}
+}
+
 func TestYearByYear(t *testing.T) {
 	root := writeMetas(t, map[string]string{"a": "1990-06-01", "b": "1990-07-01", "c": "1992", "d": "1995-01-01"})
 	for id, people := range map[string]string{"a": `"Ana","Biel","Carla"`, "b": `"Ana"`, "c": `"Ana","Biel"`, "d": `"Biel"`} {
