@@ -2,6 +2,8 @@ package suggest
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -61,6 +63,31 @@ func TestGuessedDateGivesNoAges(t *testing.T) {
 	}
 	if got := s.sameDay(v); got != nil {
 		t.Errorf("same day as a guessed date: %v", got)
+	}
+}
+
+// Tapes copied on a phone clip's day share its date only by their files.
+func TestSameDayLeavesOutGuessedDates(t *testing.T) {
+	root := t.TempDir()
+	for id, meta := range map[string]string{
+		"clip":  `"title":"Beach","date":"2020-05-03"`,
+		"other": `"title":"Lunch","date":"2020-05-03"`,
+		"tape":  `"title":"Tape wedding","date":"2020-05-03","dateGuessed":true`,
+	} {
+		os.MkdirAll(filepath.Join(root, id), 0o755)
+		os.WriteFile(filepath.Join(root, id, "video.mp4"), []byte("x"), 0o644)
+		os.WriteFile(filepath.Join(root, id, library.MetaFile),
+			[]byte(`{`+meta+`,"video":"video.mp4","duration":1,"videoCodec":"h264","probed":99}`), 0o644)
+	}
+	lib, err := library.Open(root, library.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(lib.Wait)
+	lib.Scan()
+	clip, _ := lib.Get("clip")
+	if got := (&Service{lib: lib}).sameDay(clip); fmt.Sprint(got) != "[Lunch]" {
+		t.Errorf("same day: %v", got)
 	}
 }
 

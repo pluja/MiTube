@@ -296,7 +296,7 @@ func (s *Service) sameDay(v library.Video) []string {
 	all, _ := s.lib.List(library.Query{From: v.Date, To: v.Date, Oldest: true})
 	var titles []string
 	for _, other := range all {
-		if other.ID != v.ID && len(titles) < 10 {
+		if other.ID != v.ID && !other.DateGuessed && len(titles) < 10 {
 			titles = append(titles, other.Title)
 		}
 	}
