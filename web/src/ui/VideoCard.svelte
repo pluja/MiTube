@@ -24,7 +24,7 @@
           <p class="meta who"><Avatar name={video.people?.[0] ?? ''} size={24} /> {people(video)}</p>
           {#if video.description}<p class="meta desc">{video.description}</p>{/if}
         {:else}
-          <p class="meta">{people(video)}</p>
+          <p class="meta names" title={video.people?.join(', ')}>{people(video)}</p>
           <p class="meta">{when}</p>
         {/if}
       </div>
@@ -49,6 +49,7 @@
     display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   }
   .meta { color: var(--text-2); font-size: var(--fs-sm); }
+  .names { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .card:hover .title { color: var(--text); }
 
   .compact { flex-direction: row; gap: var(--sp-2); }

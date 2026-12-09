@@ -65,7 +65,12 @@ export function bytes(n) {
   return `${n.toFixed(i ? 1 : 0)} ${u[i]}`;
 }
 
-export const people = (v) => (v.people?.length ? v.people.join(', ') : 'Family');
+export function people(v) {
+  const names = v.people ?? [];
+  if (!names.length) return 'Family';
+  if (names.length <= 3) return names.join(', ');
+  return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+}
 
 export function hue(str = '') {
   let h = 0;
