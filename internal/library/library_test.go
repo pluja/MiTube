@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"image/jpeg"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -188,6 +189,41 @@ func TestWebCopyForHEVC(t *testing.T) {
 	}
 	if _, err := os.Stat(v.ThumbFile()); err != nil {
 		t.Error("no thumbnail generated for HDR video")
+	}
+}
+
+// A widescreen PAL tape is 720×576 pixels shown as 16:9; its thumbnails
+// mustn't come out squashed to 5:4.
+func TestThumbnailOfWidePixels(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "2001-01-01_tape")
+	os.MkdirAll(dir, 0o755)
+	makeClip(t, filepath.Join(dir, "video.mp4"), "-vf", "scale=720:576,setsar=64/45", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac")
+	lib := openLib(t, root, Options{})
+	if err := lib.Scan(); err != nil {
+		t.Fatal(err)
+	}
+	lib.Wait()
+	size := func() string {
+		f, err := os.Open(filepath.Join(dir, ThumbFile))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		cfg, err := jpeg.DecodeConfig(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprintf("%dx%d", cfg.Width, cfg.Height)
+	}
+	if got := size(); got != "1024x576" {
+		t.Errorf("thumbnail %s, want 1024x576", got)
+	}
+	if _, err := lib.ThumbFromFrame("2001-01-01_tape", 1); err != nil {
+		t.Fatal(err)
+	}
+	if got := size(); got != "1024x576" {
+		t.Errorf("thumbnail from a frame %s, want 1024x576", got)
 	}
 }
 

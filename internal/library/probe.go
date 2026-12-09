@@ -102,8 +102,12 @@ func isHDR(transfer string) bool { return transfer == "arib-std-b67" || transfer
 const toneMap = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709," +
 	"tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,"
 
+// squarePixels: tapes often have wide pixels (720×576 shown as 16:9); a
+// picture's are square.
+const squarePixels = "scale=trunc(iw*sar/2)*2:ih,setsar=1,"
+
 func frameAt(video, thumb string, at float64, hdr bool) error {
-	b, err := grab(video, at, Wide, hdr)
+	b, err := grab(video, at, squarePixels+Wide, hdr)
 	if err != nil {
 		return err
 	}

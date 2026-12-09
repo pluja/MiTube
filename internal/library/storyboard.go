@@ -49,8 +49,7 @@ func storyboardArgs(v Video, toneMapHDR bool, out string) []string {
 	if toneMapHDR {
 		vf += toneMap
 	}
-	// Tapes often have wide pixels (720×576 shown as 16:9); a picture's are square.
-	vf += "scale=trunc(iw*sar/2)*2:ih,setsar=1,"
+	vf += squarePixels
 	vf += fmt.Sprintf("scale=%[1]d:%[1]d:force_original_aspect_ratio=decrease:force_divisible_by=2,tile=%dx%d",
 		storyboardSide, storyboardColumns, storyboardTiles/storyboardColumns)
 	args := append([]string{"-v", "error", "-y", "-nostats", "-progress", "pipe:1"}, input...)
