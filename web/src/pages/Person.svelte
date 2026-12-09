@@ -64,7 +64,7 @@
     {:else}
       <h2>Videos with {name}</h2>
     {/if}
-    <ChipSelect label="Newest first" any="Newest first" value={order}
+    <ChipSelect label="Newest first" name="Sort order" any="Newest first" value={order}
       options={[{ value: 'oldest', label: 'Oldest first' }]} onchange={setOrder} />
   </div>
   {#if person}{#key shown}<VideoGrid filters={{ [shown]: name, ...(order && { order }) }} />{/key}{/if}
