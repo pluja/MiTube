@@ -35,6 +35,10 @@ func TestOccasionsAndBirthdays(t *testing.T) {
 		{"biel-1", Meta{Title: "t", Date: "2003-03-09", People: []string{"biel"}}},
 		{"biel-2", Meta{Title: "t", Date: "2003-03-10", People: []string{"Biel"}}},
 		{"biel-3", Meta{Title: "t", Date: "2003-03-11", People: []string{"Biel"}}},
+		// A birthday on Halloween is the birthday, not Halloween too.
+		{"dani-1", Meta{Title: "t", Date: "2009-10-31", People: []string{"Dani"}}},
+		{"dani-2", Meta{Title: "t", Date: "2009-10-31", People: []string{"Dani"}}},
+		{"dani-3", Meta{Title: "t", Date: "2009-10-31", People: []string{"Dani"}}},
 	} {
 		dir := filepath.Join(root, m.id)
 		os.MkdirAll(dir, 0o755)
@@ -45,13 +49,13 @@ func TestOccasionsAndBirthdays(t *testing.T) {
 	}
 	lib := openLib(t, root, Options{})
 	lib.Scan()
-	birthdays := map[string]string{"Ana": "1990-06-12", "Biel": "2000-03-10", "Carla": "1950-01-01"}
+	birthdays := map[string]string{"Ana": "1990-06-12", "Biel": "2000-03-10", "Carla": "1950-01-01", "Dani": "2003-10-31"}
 
 	var got []string
 	for _, e := range lib.Events(birthdays) {
 		got = append(got, fmt.Sprintf("%s (%d)", e.Title, e.Count))
 	}
-	want := "Biel turns 3 (3) | 17–21 December 2001 (5) | Christmas 1996 (3) | Ana turns 6 (2) | Ana is born (1)"
+	want := "Dani turns 6 (3) | Biel turns 3 (3) | 17–21 December 2001 (5) | Christmas 1996 (3) | Ana turns 6 (2) | Ana is born (1)"
 	if strings.Join(got, " | ") != want {
 		t.Errorf("events:\n got %s\nwant %s", strings.Join(got, " | "), want)
 	}

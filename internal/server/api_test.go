@@ -599,7 +599,7 @@ func TestHome(t *testing.T) {
 	if b == nil || b["name"] != "Maya" || b["on"] != "2026-12-30" || b["turns"] != float64(6) || count(b) != 3 {
 		t.Errorf("upcoming birthday: %v", b)
 	}
-	if n := len(home["events"].([]any)); n != 3 { // Christmas 2025, Maya turns 3, Maya turns 5
+	if n := len(home["events"].([]any)); n != 2 { // Maya turns 3, and turns 5 (which is all of Christmas 2025)
 		t.Errorf("events: %d", n)
 	}
 	if n := len(home["added"].([]any)); n != 2 {

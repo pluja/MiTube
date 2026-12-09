@@ -337,8 +337,8 @@ Set `MITUBE_TRANSCODE=off` to never make copies of either kind.
     most, in the same country.
 
   The same videos don't show twice: a trip named after an occasion joins it, an occasion inside a
-  trip is left to the trip, and a trip that is exactly a birthday is left to the birthday. Events
-  aren't stored: they follow dates, titles and birthdays, so edits regroup them.
+  trip is left to the trip, and a trip or occasion that is exactly a birthday is left to the
+  birthday. Events aren't stored: they follow dates, titles and birthdays, so edits regroup them.
 - **Filters** narrow any search, or the whole library: year, people, filmed by, place, camera, tag
   and source, newest or oldest first. Each list only offers what would still find something, with
   counts. The sidebar's decades open the library at that time.

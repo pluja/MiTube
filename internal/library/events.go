@@ -70,20 +70,21 @@ func (l *Library) Event(id string, birthdays map[string]string) (Event, bool) {
 
 // merge keeps the same videos from showing twice: a trip named after an
 // occasion joins it, an occasion within one trip is left to the trip, and
-// a trip that is exactly a birthday is left to the birthday.
+// a trip or occasion that is exactly a birthday is left to the birthday.
 func merge(birthdays, occasions, trips []group) []group {
+	isBirthday := func(g group) bool {
+		return slices.ContainsFunc(birthdays, func(b group) bool { return len(b.videos) == len(g.videos) && allIn(b.videos, g.videos) })
+	}
 	var kept []group
 	for _, t := range trips {
 		if i := slices.IndexFunc(occasions, func(o group) bool { return o.title == t.title }); i >= 0 {
 			occasions[i].videos = union(occasions[i].videos, t.videos)
-			continue
-		}
-		if !slices.ContainsFunc(birthdays, func(b group) bool { return len(b.videos) == len(t.videos) && allIn(b.videos, t.videos) }) {
+		} else if !isBirthday(t) {
 			kept = append(kept, t)
 		}
 	}
 	occasions = slices.DeleteFunc(occasions, func(o group) bool {
-		return slices.ContainsFunc(kept, func(t group) bool { return allIn(o.videos, t.videos) })
+		return isBirthday(o) || slices.ContainsFunc(kept, func(t group) bool { return allIn(o.videos, t.videos) })
 	})
 	return slices.Concat(birthdays, occasions, kept)
 }
