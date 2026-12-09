@@ -16,7 +16,7 @@
 </a>
 
 <style>
-  .card { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .card { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 6px 6px 0 0; } /* room for the stack */
   .cover {
     position: relative; aspect-ratio: 16 / 9; border-radius: var(--r-md); overflow: hidden; margin-bottom: var(--sp-2);
     background: hsl(var(--h) 40% 50%);
