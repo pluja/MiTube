@@ -192,7 +192,7 @@
             {:else}
               {#if ai?.state === 'failed'}<p class="hint err">{ai.error}</p>{/if}
               <div class="row">
-                <Button icon="edit" onclick={suggest}>Suggest a title with AI</Button>
+                <Button icon="edit" onclick={suggest}>Suggest title, description and tags</Button>
                 <span class="hint">A few frames and what MiTube knows go to <b>{session.features.aiTitlesHost}</b>.
                   {#if video.titleModel}The current title is by {video.titleModel}.{/if}</span>
               </div>
