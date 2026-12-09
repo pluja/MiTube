@@ -227,6 +227,31 @@ func TestThumbnailOfWidePixels(t *testing.T) {
 	}
 }
 
+// A clip's sound often runs on a little after its picture; frames for the
+// AI must all come from the picture.
+func TestFramesWhenThePictureEndsFirst(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "2001-01-01_clip")
+	os.MkdirAll(dir, 0o755)
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	if out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=25:duration=2.8",
+		"-f", "lavfi", "-i", "sine=duration=3", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+		filepath.Join(dir, "video.mp4")).CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg: %v %s", err, out)
+	}
+	lib := openLib(t, root, Options{})
+	if err := lib.Scan(); err != nil {
+		t.Fatal(err)
+	}
+	lib.Wait()
+	frames, err := lib.Frames("2001-01-01_clip", 6)
+	if err != nil || len(frames) != 6 {
+		t.Fatalf("%d frames: %v", len(frames), err)
+	}
+}
+
 // Videos bigger than 720p get a small copy for slow connections; the
 // original and a video that is small enough are left alone.
 func TestSmallCopyForBigVideos(t *testing.T) {
