@@ -92,7 +92,7 @@
 {/if}
 
 <style>
-  .cast { --label: 210px; margin-top: var(--sp-4); }
+  .cast { --label: 210px; margin-top: var(--sp-4); scroll-margin-top: calc(var(--topbar-h) + var(--sp-4)); }
   h2 { display: flex; align-items: baseline; gap: var(--sp-2); font-size: var(--fs-md); margin-bottom: var(--sp-2); }
   h2 small { color: var(--text-2); font-size: var(--fs-xs); font-weight: 400; }
 
