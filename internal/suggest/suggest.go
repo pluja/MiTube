@@ -253,7 +253,10 @@ func (s *Service) people(v library.Video, seen []faces.Likeness) []person {
 			return
 		}
 		listed[words.Fold(name)] = true
-		p := person{name: name, age: library.Age(born[words.Fold(name)], v.Date)}
+		p := person{name: name}
+		if !v.DateGuessed {
+			p.age = library.Age(born[words.Fold(name)], v.Date)
+		}
 		if v.Duration > 0 {
 			p.share = seconds / v.Duration
 		}
@@ -287,7 +290,7 @@ func (p person) String() string {
 // sameDay: the titles of the other videos filmed that day, which often
 // tell the occasion.
 func (s *Service) sameDay(v library.Video) []string {
-	if !library.IsDay(v.Date) {
+	if !library.IsDay(v.Date) || v.DateGuessed {
 		return nil
 	}
 	all, _ := s.lib.List(library.Query{From: v.Date, To: v.Date, Oldest: true})

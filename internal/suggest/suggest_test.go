@@ -51,6 +51,19 @@ func TestFactsSayWhoIsInItAndHowMuch(t *testing.T) {
 	}
 }
 
+// A date that is only the file's age (copied in 2020) says nothing of how
+// old anyone was, nor what else was filmed with it.
+func TestGuessedDateGivesNoAges(t *testing.T) {
+	v := library.Video{Meta: library.Meta{Date: "2020-05-03", DateGuessed: true, People: []string{"Ana"}}}
+	s := &Service{birthdays: func() map[string]string { return map[string]string{"Ana": "1990-06-01"} }}
+	if p := s.people(v, nil); p[0].age != "" {
+		t.Errorf("Ana is %s years old by a guessed date", p[0].age)
+	}
+	if got := s.sameDay(v); got != nil {
+		t.Errorf("same day as a guessed date: %v", got)
+	}
+}
+
 // A long video's talk is cut down evenly, so its end still counts.
 func TestTranscriptSpreadsOverTheVideo(t *testing.T) {
 	var cues []library.Cue
