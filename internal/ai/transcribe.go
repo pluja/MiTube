@@ -27,6 +27,8 @@ type Transcript struct {
 // Whisper invents words over music and noise, and services such as NanoGPT
 // don't report its no-speech probability. Its confidence tells: on real
 // family videos, speech scored −0.1 to −0.6 and invented lines −0.8 to −1.8.
+// Below it, a whole video is dropped, and so is each line: where people talk
+// over each other, fewer lines beat made-up ones.
 const minConfidence = -0.7
 
 // Transcribe uses POST {endpoint}/audio/transcriptions, as OpenAI,
@@ -83,7 +85,7 @@ func (e Endpoint) Transcribe(ctx context.Context, audio, lang string) (Transcrip
 	}
 	for _, s := range r.Segments {
 		text := strings.TrimSpace(soundNote.ReplaceAllString(s.Text, ""))
-		if text == "" || s.NoSpeechProb > 0.6 || invented(text) ||
+		if text == "" || s.NoSpeechProb > 0.6 || s.AvgLogprob < minConfidence || invented(text) ||
 			len(t.Segments) > 0 && t.Segments[len(t.Segments)-1].Text == text { // stuck repeating itself
 			continue
 		}

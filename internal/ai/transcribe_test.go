@@ -23,6 +23,13 @@ func TestTranscribeDropsInventedText(t *testing.T) {
 			{"start":3,"end":5,"text":"*music* [Applause]","avg_logprob":-0.3},
 			{"start":5,"end":8,"text":"© BF-WATCH TV 2021","avg_logprob":-0.3},
 			{"start":8,"end":12,"text":"Happy birthday to you.","avg_logprob":-0.3}]}`, 1},
+		{"a noisy party: clear lines, and mumbling over each other", `{"language":"es","segments":[
+			{"start":0,"end":3,"text":"¡Feliz cumpleaños!","avg_logprob":-0.2},
+			{"start":3,"end":6,"text":"y luego la que se fue a por el","avg_logprob":-1.1},
+			{"start":6,"end":9,"text":"¡Sopla las velas!","avg_logprob":-0.4},
+			{"start":9,"end":11,"text":"pero no no que el otro","avg_logprob":-0.9}]}`, 2},
+		{"a service that reports no confidence", `{"language":"es","segments":[
+			{"start":0,"end":3,"text":"¡Feliz cumpleaños!"}]}`, 1},
 	} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(c.answer)) }))
 		audio := filepath.Join(t.TempDir(), "a.ogg")
