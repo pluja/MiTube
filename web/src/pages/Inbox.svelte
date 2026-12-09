@@ -5,6 +5,7 @@
   import Dialog from '../ui/Dialog.svelte';
   import ListRow from '../ui/ListRow.svelte';
   import EmptyState from '../ui/EmptyState.svelte';
+  import JobProgress from '../parts/JobProgress.svelte';
   import InboxCard from '../parts/InboxCard.svelte';
   import SourceDialog from '../parts/SourceDialog.svelte';
   import { api, inboxVideoSrc } from '../lib/api.js';
@@ -162,11 +163,12 @@
         <header>
           <div>
             <h2>Subtitles</h2>
-            <p>{subs.pending ? `Transcribing ${videos(subs.pending)}…` : `${videos(subs.missing)} with sound ${subs.missing === 1 ? 'has' : 'have'} no subtitles yet.`}
+            <p>{subs.pending ? 'Transcribing in the background.' : `${videos(subs.missing)} with sound ${subs.missing === 1 ? 'has' : 'have'} no subtitles yet.`}
               Subtitles make what's said searchable. The sound is sent to <b>{session.features.subtitlesHost}</b>.</p>
           </div>
           {#if !subs.pending}<Button variant="filled" disabled={busy} onclick={transcribeAll}>Transcribe {videos(subs.missing)}</Button>{/if}
         </header>
+        <JobProgress batch={subs.batch} running={subs.pending > 0} done="transcribed" />
       </section>
     {/if}
 
@@ -175,12 +177,13 @@
         <header>
           <div>
             <h2>Titles</h2>
-            <p>{titles.pending ? `Titling ${videos(titles.pending)}…` : `${videos(titles.untitled)} ${titles.untitled === 1 ? 'has a title' : 'have titles'} MiTube made up from the date and place.`}
+            <p>{titles.pending ? 'Titling in the background.' : `${videos(titles.untitled)} ${titles.untitled === 1 ? 'has a title' : 'have titles'} MiTube made up from the date and place.`}
               An AI model can look at each one and do better; titles someone wrote are never touched. A few frames
               of each go to <b>{session.features.aiTitlesHost}</b>.</p>
           </div>
           {#if !titles.pending}<Button variant="filled" disabled={busy} onclick={titleAll}>Title {videos(titles.untitled)}</Button>{/if}
         </header>
+        <JobProgress batch={titles.batch} running={titles.pending > 0} done="titled" />
       </section>
     {/if}
 

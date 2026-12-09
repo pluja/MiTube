@@ -9,6 +9,14 @@ export function clock(sec) {
 /** Like clock, but empty for an unknown length. */
 export const duration = (sec) => (sec ? clock(sec) : '');
 
+/** "2 minutes", "1.5 hours": how long something will take, roughly. */
+export function roughly(sec) {
+  if (sec < 90) return 'a minute';
+  if (sec < 3600) return `${Math.round(sec / 60)} minutes`;
+  const hours = Math.round(sec / 1800) / 2;
+  return hours === 1 ? 'an hour' : `${hours} hours`;
+}
+
 const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
 const units = [['year', 365], ['month', 30], ['week', 7], ['day', 1]];
 

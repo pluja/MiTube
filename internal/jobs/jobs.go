@@ -4,6 +4,7 @@ package jobs
 
 import (
 	"log"
+	"slices"
 	"sync"
 	"time"
 )
@@ -15,6 +16,20 @@ type Status struct {
 	Result   any     `json:"result,omitempty"`
 }
 
+// Batch is how the work added since the queue was last idle is going.
+type Batch struct {
+	Total   int       `json:"total"`
+	Done    int       `json:"done"`
+	Failed  []Failure `json:"failed,omitempty"`
+	Working string    `json:"working,omitempty"` // the item being worked on
+	Left    int       `json:"left,omitempty"`    // seconds, guessed from the items finished so far
+}
+
+type Failure struct {
+	ID    string `json:"id"`
+	Error string `json:"error"`
+}
+
 type Queue struct {
 	name string
 	run  func(id string) (any, error)
@@ -24,6 +39,8 @@ type Queue struct {
 	mu      sync.Mutex
 	waiting []string
 	status  map[string]*Status
+	batch   Batch
+	started time.Time // the batch's
 }
 
 func New(name string, run func(id string) (any, error)) *Queue {
@@ -44,6 +61,14 @@ func (q *Queue) Add(id string) bool {
 	defer q.mu.Unlock()
 	if q.active(id) {
 		return false
+	}
+	switch i := slices.IndexFunc(q.batch.Failed, func(f Failure) bool { return f.ID == id }); {
+	case len(q.waiting) == 0 && q.batch.Working == "":
+		q.batch, q.started = Batch{Total: 1}, time.Now()
+	case i >= 0: // tried again: still the one item
+		q.batch.Failed = slices.Delete(q.batch.Failed, i, i+1)
+	default:
+		q.batch.Total++
 	}
 	q.status[id] = &Status{State: "queued"}
 	q.waiting = append(q.waiting, id)
@@ -98,10 +123,27 @@ func (q *Queue) Pending() int {
 	return n
 }
 
-func (q *Queue) set(id string, st Status) {
+func (q *Queue) Batch() Batch {
 	q.mu.Lock()
+	defer q.mu.Unlock()
+	b := q.batch
+	b.Failed = slices.Clone(b.Failed)
+	if finished := b.Done + len(b.Failed); finished > 0 && finished < b.Total {
+		b.Left = int(time.Since(q.started).Seconds() / float64(finished) * float64(b.Total-finished))
+	}
+	return b
+}
+
+func (q *Queue) finish(id string, st Status) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
 	q.status[id] = &st
-	q.mu.Unlock()
+	q.batch.Working = ""
+	if st.State == "failed" {
+		q.batch.Failed = append(q.batch.Failed, Failure{id, st.Error})
+	} else {
+		q.batch.Done++
+	}
 }
 
 func (q *Queue) next() (string, bool) {
@@ -113,6 +155,7 @@ func (q *Queue) next() (string, bool) {
 	id := q.waiting[0]
 	q.waiting = q.waiting[1:]
 	q.status[id] = &Status{State: "working"}
+	q.batch.Working = id
 	return id, true
 }
 
@@ -127,12 +170,12 @@ func (q *Queue) worker() {
 		result, err := q.run(id)
 		if err != nil {
 			log.Printf("%s: %s: %v", q.name, id, err)
-			q.set(id, Status{State: "failed", Error: err.Error()})
+			q.finish(id, Status{State: "failed", Error: err.Error()})
 		} else {
 			if took := time.Since(start); took >= time.Second {
 				log.Printf("%s: %s done in %s", q.name, id, took.Round(time.Second))
 			}
-			q.set(id, Status{State: "done", Result: result})
+			q.finish(id, Status{State: "done", Result: result})
 		}
 		q.idle.Done()
 	}

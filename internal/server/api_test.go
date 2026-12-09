@@ -749,6 +749,15 @@ func TestSubtitles(t *testing.T) {
 	if v["subtitles"] != "video.es.vtt" || v["captions"] != true {
 		t.Fatalf("video after transcribing: %v", v)
 	}
+	var overview map[string]any
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, overview = admin.do("GET", "/api/admin/subtitles", nil); overview["pending"] == 0.0 || time.Now().After(deadline) {
+			break
+		}
+	}
+	if fmt.Sprint(overview["batch"]) != "map[done:1 failed:[] left:0 total:1]" {
+		t.Errorf("how transcribing everything went: %v", overview["batch"])
+	}
 	if got.model != "large-v3-turbo" || got.auth != "Bearer sk-test" || !strings.HasSuffix(got.file, ".ogg") ||
 		strings.Join(got.languages, ",") != ",ca,es" {
 		t.Errorf("requests to the service: %+v", got)

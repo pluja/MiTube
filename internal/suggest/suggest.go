@@ -92,6 +92,9 @@ func (s *Service) RequestAll() int {
 
 func (s *Service) Pending() int { return s.batch.Pending() }
 
+// Batch is how titling everything is going.
+func (s *Service) Batch() jobs.Batch { return s.batch.Batch() }
+
 // Only made-up titles are replaced; a description is only added where
 // there's none.
 func (s *Service) apply(id string) error {

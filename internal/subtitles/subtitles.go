@@ -120,6 +120,8 @@ func (s *Service) Status(id string) *jobs.Status {
 
 func (s *Service) Pending() int { return s.jobs.Pending() }
 
+func (s *Service) Batch() jobs.Batch { return s.jobs.Batch() }
+
 func (s *Service) transcribe(id string) error {
 	v, ok := s.lib.Get(id)
 	if !ok {
