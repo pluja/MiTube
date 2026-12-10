@@ -259,6 +259,7 @@ upload was given are, without `old`. The 200 newest changes are kept.
 data/
   auth.json            accounts, sessions, invites, guest links (mode 0600, secrets hashed)
   progress/<user>.json where each person stopped watching
+  search/<model>.bin   fingerprints of the videos' frames, for search by what's in the picture
   sources.json         settings for each source (see below)
   sources/<video>/     MiTube's files for a source video: meta.json, thumb.jpg, comments.json, web.mp4
   tasks.json           Tasks page: settings, task runs (unfinished, and the last 100), how long jobs take
@@ -444,7 +445,8 @@ by themselves while work goes on.
 
 MiTube bundles no AI models. Features below switch on when you point MiTube at a service: one with
 an OpenAI-compatible API (on your own hardware or in the cloud) for subtitles and titles, and
-Immich's machine-learning service for faces. Without them, everything else works.
+Immich's machine-learning service for faces and for searching what's in the pictures. Without them,
+everything else works.
 
 ### Subtitles
 
@@ -564,6 +566,41 @@ MITUBE_FACES_MODEL=buffalo_l                                # the default, as in
 - A video's edit page shows its faces too: click one to name it.
 - Only frames go to the service, and only that service: nothing leaves your network unless it does.
 
+### Search by what's in the picture
+
+```sh
+MITUBE_FACES_ENDPOINT=http://immich-machine-learning:3003   # the same service as for faces
+MITUBE_SEARCH_MODEL=XLM-Roberta-Large-ViT-H-14__frozen_laion5b_s13b_b90k
+```
+
+- Search then also finds videos by what they show: *the sea*, *a red bus*, *nieve*, *birthday cake*,
+  in any language the model knows. Immich's machine-learning container does the looking, with a CLIP
+  model, as Immich's own smart search does: MiTube sends it frames and the words searched for, and
+  gets back fingerprints, which are alike when the words describe the picture. The service's address
+  also turns on faces; setting the model without it stops MiTube at startup.
+- Models: `XLM-Roberta-Large-ViT-H-14__frozen_laion5b_s13b_b90k` understands many languages and
+  finds the most; on a small machine, `XLM-Roberta-Base-ViT-B-32__laion5b_s13b_b90k` is much lighter
+  and still multilingual. English-only models such as `ViT-B-32__openai` work for English searches.
+  The container downloads the model the first time it's asked for it.
+- Indexing runs by itself in the background, one video at a time, and new videos are picked up every
+  15 minutes. It looks at a frame every 5 seconds (every few more on tapes over an hour), but skips
+  one that looks like the last one kept, so a still shot costs one fingerprint. *Index pictures* on
+  the Tasks page does it now, for a year, a person or a source, or does it again.
+- The fingerprints live in `data/search/<model>.bin` and in memory: about 20 MB per 1,000 videos of
+  three minutes with the base model, 40 MB with the large one. A search compares the words with every
+  frame. Changing `MITUBE_SEARCH_MODEL` starts a new file and indexes everything again; delete the
+  old file once you're happy.
+- Results: videos whose pictures show it come after those whose words match, with *Seen at 1:23*,
+  which opens that moment. Filters apply to them too, and a time in the search counts: *the sea
+  2015* looks for the sea in videos from 2015.
+- How alike a frame must be to count was tuned on home movies with the base XLM-Roberta model: a
+  match scores clearly above what the same words score on an average frame, and not far below the
+  best match. Other models may find a little more or less.
+- If the service doesn't answer, search still finds videos by their words, and says the pictures
+  weren't searched. Immich unloads a model after 5 idle minutes, so the first search after a while
+  waits for it to load again; `MACHINE_LEARNING_MODEL_TTL=0` on the container keeps it loaded.
+- Only frames and the words searched for go to the service.
+
 ## Family & guests
 
 - **Family accounts:** an admin creates an invite link (*Family & sharing → Invite*). It works once
@@ -680,7 +717,7 @@ accepts a guest session, but only for that guest's one video.
 |---|---|---|
 | GET | `/api/auth/me` · POST `/api/auth/login` · `/logout` · `/setup` · `/join` | accounts |
 | POST | `/api/guest/open` | open a guest link (with PIN) |
-| GET | `/api/videos?q=&tag=&year=&person=&source=&place=&camera=&from=&to=&event=&order=&offset=&limit=` | list / search: best match first (newest first without `q`), or `order=newest` / `oldest` |
+| GET | `/api/videos?q=&tag=&year=&person=&source=&place=&camera=&from=&to=&event=&order=&offset=&limit=` | list / search: best match first (newest first without `q`), or `order=newest` / `oldest`; videos found by what's in their pictures follow, with `seenAt` (seconds); `picturesFailed` if the pictures couldn't be searched |
 | GET | `/api/videos/{id}` | one video + likes/views + related |
 | GET/POST/PATCH/DELETE | `/api/videos/{id}/comments[/{cid}]` | comments |
 | PUT | `/api/videos/{id}/like` · POST `/api/videos/{id}/view` | likes, views |
