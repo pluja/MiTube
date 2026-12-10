@@ -453,8 +453,9 @@ for many videos at once.
   quiet hours (tasks started here only run then, say overnight; new videos are still handled right
   away), and how often to look for new files.
 
-Runs are kept in `data/tasks.json`, so an unfinished one goes on after a restart. Open pages update
-by themselves while work goes on.
+Runs are kept in `data/tasks.json`, so an unfinished one goes on after a restart, once the library
+has been read; one whose task is no longer set up stops, saying why. Open pages update by
+themselves while work goes on.
 
 ## Optional AI
 
