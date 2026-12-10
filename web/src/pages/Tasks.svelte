@@ -25,6 +25,7 @@
   const groups = $derived(overview ? groupCatalog(overview.catalog) : []);
   const quiet = $derived(overview?.settings.quietHours);
   const groupIcons = { Library: 'library', Faces: 'person', Subtitles: 'captions', Titles: 'edit', Search: 'search' };
+  const kindOf = (run) => overview.catalog.find((k) => k.id === run.kind);
 
   async function load() {
     try {
@@ -185,7 +186,7 @@
       </header>
       {#if overview.history.length}
         <ul class="rows">
-          {#each overview.history as run (run.id)}<HistoryRow {run} onretry={(r) => controlRun(r, 'retry')} />{/each}
+          {#each overview.history as run (run.id)}<HistoryRow {run} kind={kindOf(run)} onretry={(r) => controlRun(r, 'retry')} />{/each}
         </ul>
       {:else}
         <p class="muted">No task has finished yet.</p>

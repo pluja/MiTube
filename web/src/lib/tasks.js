@@ -78,3 +78,25 @@ export function queueText(queue) {
   if (queue.left) parts.push(`about ${roughly(queue.left)} left`);
   return parts.join(' · ') || 'Nothing to do';
 }
+
+/** Runs of AI titles change videos' details, which an undo puts back. kind: the run's, from the catalog. */
+export const undoable = (run, kind) => kind?.group === 'Titles' && run.done > 0;
+
+/** What an undo did, from its answer { restored, skipped }. */
+export function undoText({ restored, skipped }) {
+  const back = restored ? `Put back ${plural(restored, 'video')}.` : 'Nothing left to put back.';
+  if (!skipped.length) return back;
+  const one = skipped.length === 1;
+  return `${back} ${plural(skipped.length, 'change')} ${one ? 'was' : 'were'} left as ${one ? 'it is' : 'they are'}.`;
+}
+
+/** An undo's skipped changes as videos, each once: [{ id, title, text }], text being its reasons. */
+export function skippedByVideo(skipped) {
+  const byId = new Map();
+  for (const s of skipped) {
+    const video = byId.get(s.id);
+    if (video) video.text += ` ${s.reason}`;
+    else byId.set(s.id, { id: s.id, title: s.title, text: s.reason });
+  }
+  return [...byId.values()];
+}

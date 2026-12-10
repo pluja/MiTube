@@ -1,8 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  busyQueues, estimateText, groupCatalog, onlyMissingChoice, outcome, queueText, runProgress, runShare, skippedText,
-  startsAtOnce, stateText, taskRequest,
+  busyQueues, estimateText, groupCatalog, onlyMissingChoice, outcome, queueText, runProgress, runShare, skippedByVideo,
+  skippedText, startsAtOnce, stateText, taskRequest, undoable, undoText,
 } from '../src/lib/tasks.js';
 
 const kind = (fields) => ({ id: 'library.web', group: 'Library', scopes: ['all', 'year', 'person', 'source'], onlyMissing: 'choice', options: [], ...fields });
@@ -97,6 +97,37 @@ describe('runs', () => {
     assert.deepEqual(outcome(run({ state: 'cancelled', done: 12 })), { tone: 'neutral', text: 'Cancelled after 12 of 40' });
     assert.deepEqual(outcome(run({ total: 0, done: 0 })), { tone: 'good', text: 'Done' });
     assert.deepEqual(outcome(run({ total: 0, done: 0, error: 'The disk is gone.' })), { tone: 'bad', text: 'Failed: The disk is gone.' });
+  });
+});
+
+describe('undo', () => {
+  it('is offered for runs of AI titles that did something', () => {
+    const titles = kind({ id: 'titles.redo', group: 'Titles' });
+    assert.equal(undoable(run({ kind: 'titles.redo' }), titles), true);
+    assert.equal(undoable(run({ kind: 'titles.redo', state: 'cancelled', done: 3 }), titles), true);
+    assert.equal(undoable(run({ kind: 'titles.redo', done: 0, failedCount: 40 }), titles), false);
+    assert.equal(undoable(run({ kind: 'library.web' }), kind()), false);
+    assert.equal(undoable(run({ kind: 'titles.gone' }), undefined), false);
+  });
+
+  it('says what it put back and what it left', () => {
+    assert.equal(undoText({ restored: 12, skipped: [] }), 'Put back 12 videos.');
+    assert.equal(undoText({ restored: 0, skipped: [] }), 'Nothing left to put back.');
+    const skipped = { id: 'v1', title: 'Beach day', reason: 'The title changed since.' };
+    assert.equal(undoText({ restored: 1, skipped: [skipped] }), 'Put back 1 video. 1 change was left as it is.');
+    assert.equal(undoText({ restored: 0, skipped: [skipped, skipped] }), 'Nothing left to put back. 2 changes were left as they are.');
+  });
+
+  it('lists each video it left once, with all its reasons', () => {
+    const skipped = [
+      { id: 'v1', title: 'Beach day', reason: 'The title changed since.' },
+      { id: 'v1', title: 'Beach day', reason: 'The description changed since.' },
+      { id: 'v2', title: '', reason: 'Video not found.' },
+    ];
+    assert.deepEqual(skippedByVideo(skipped), [
+      { id: 'v1', title: 'Beach day', text: 'The title changed since. The description changed since.' },
+      { id: 'v2', title: '', text: 'Video not found.' },
+    ]);
   });
 });
 
