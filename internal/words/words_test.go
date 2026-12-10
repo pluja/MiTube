@@ -71,3 +71,32 @@ func TestTextHasPhrasesAsFolded(t *testing.T) {
 		t.Error("a phrase is found as Fold leaves the text: an apostrophe joins its words")
 	}
 }
+
+// macOS writes an accent apart from its letter in file and folder names.
+func TestFoldDropsCombiningAccents(t *testing.T) {
+	if got := Fold("Nu\u0301ria Pen\u0303a"); got != "nuria pena" {
+		t.Errorf("Fold: %q", got)
+	}
+}
+
+func TestElided(t *testing.T) {
+	for search, want := range map[string]string{
+		"Maya's birthday":       "mayas:maya",
+		"L’anniversaire de Léo": "lanniversaire:anniversaire",
+		"Cap d'Any":             "dany:any",
+		"O'Brien":               "obrien:brien",
+		"aujourd'hui":           "", // two words, neither elided
+		"rock'n'roll":           "",
+		"it's":                  "",
+		"Summer '96":            "",
+		"birthday":              "",
+	} {
+		var got []string
+		for word, part := range Elided(search) {
+			got = append(got, word+":"+part)
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("Elided(%q) = %v, want %q", search, got, want)
+		}
+	}
+}

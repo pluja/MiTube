@@ -409,9 +409,10 @@ Set `MITUBE_TRANSCODE=off` to never make copies of either kind.
   trip is left to the trip, and a trip or occasion that is exactly a birthday is left to the
   birthday. Events aren't stored: they follow dates, titles and birthdays, so edits regroup them.
 - **Search finds words**, or their start, and needs every word you type: *mar* finds *Mar* and
-  *Mariona*, not *tomar*; *aniversari* finds *L'aniversari*. Accents and capitals don't matter. The
-  best matches come first: in the title, then the people, tags and place, then the description, who
-  filmed it and the camera, then what's said; a whole word counts more than its start.
+  *Mariona*, not *tomar*; *aniversari* finds *L'aniversari*, and *Maya's* finds *Maya*. Accents and
+  capitals don't matter. The best matches come first: in the title, then the people, tags and place,
+  then the description, who filmed it and the camera, then what's said; a whole word counts more
+  than its start.
 - **Filters** narrow any search, or the whole library: year, people, filmed by, place, camera, tag
   and source, best match (when searching), newest or oldest first. Each list only offers what would
   still find something, with counts. The sidebar's decades open the library at that time.

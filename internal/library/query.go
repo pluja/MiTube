@@ -71,10 +71,13 @@ func (q Query) misses(v *Video) int {
 // needs every word somewhere. It may name a time ("Christmas 2002",
 // "Semana Santa", "agosto 2015"): then a video must be filmed then, or say
 // so in its text. The score says how well it matches (see tierPoints).
+// A word with an apostrophe is found without the part it elides too
+// ("Maya's" as "Maya", see words.Elided).
 // A video the words miss matches by its pictures, if they show what was
 // asked for.
 func (q Query) matcher() func(v *Video) (match, bool) {
 	terms, phrases, when := parse(q.Q)
+	elided := words.Elided(q.Q)
 	return func(v *Video) (match, bool) {
 		if start := dateStart(v.Date); q.From != "" && start < q.From || q.To != "" && start > q.To {
 			return match{}, false
@@ -85,6 +88,9 @@ func (q Query) matcher() func(v *Video) (match, bool) {
 		score := v.search.titleScore(phrases)
 		for _, t := range terms {
 			points := v.search.score(t)
+			if part, ok := elided[t]; ok {
+				points = max(points, v.search.score(part))
+			}
 			if points == 0 {
 				seen, ok := q.Pictures[v.ID]
 				return match{seen: &seen}, ok

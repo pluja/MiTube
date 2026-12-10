@@ -70,6 +70,34 @@ func TestSearchFindsWordsNotParts(t *testing.T) {
 	}
 }
 
+// A search word with an apostrophe is found without the part it elides,
+// as a text's is: "Maya's" finds "Maya", "l'anniversaire" "Anniversaire".
+// An accent typed apart from its letter folds as one typed with it.
+func TestSearchAcrossApostrophesAndAccents(t *testing.T) {
+	lib := searchLibrary(t, map[string]Meta{
+		"maya":   {Title: "Maya 5th birthday", Date: "2020-07-01"},
+		"leo":    {Title: "Anniversaire de Léo", Date: "2021-03-01"},
+		"brien":  {Title: "Barbecue at the O'Briens", Date: "2022-08-01"},
+		"nuria":  {Title: "Nu\u0301ria al parc", Date: "2019-01-01"},
+		"sunday": {Title: "Sunday at the park", Date: "2018-05-02"},
+	}, nil)
+	for q, want := range map[string]string{
+		"Maya's birthday": "maya",
+		"l'anniversaire":  "leo",
+		"L’anniversaire":  "leo",
+		"o'briens":        "brien",
+		"obriens":         "brien",
+		"nuria":           "nuria",
+		"Núria":           "nuria",
+		"Nu\u0301ria":     "nuria",
+		"it's sunday":     "",
+	} {
+		if got := found(lib, Query{Q: q}); got != want {
+			t.Errorf("search %q: %q, want %q", q, got, want)
+		}
+	}
+}
+
 func TestSearchRanksWhereAndHowItMatches(t *testing.T) {
 	// The newer, the less telling, so the order can't come from the dates.
 	lib := searchLibrary(t, map[string]Meta{

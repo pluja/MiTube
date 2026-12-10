@@ -14,6 +14,8 @@ func Fold(s string) string {
 		switch {
 		case isApostrophe(r), r == '·': // "New Year's", "col·legi"
 			return -1
+		case unicode.Is(unicode.Mn, r): // an accent typed apart from its letter, as macOS writes names
+			return -1
 		case r == '-', r == '_':
 			return ' '
 		}

@@ -30,6 +30,39 @@ func NewText(s string) Text {
 	return Text{folded: folded.String(), joints: joints}
 }
 
+// Elided maps the words of s an apostrophe joins, folded, to their one
+// part longer than two letters: "mayas" of "Maya's" to "maya",
+// "lanniversaire" of "l'anniversaire" to "anniversaire". The short parts
+// are an elided article or a possessive, which a text may leave out. A
+// word of two long parts ("aujourd'hui") is only itself.
+func Elided(s string) map[string]string {
+	t := NewText(s)
+	out := map[string]string{}
+	end := 0
+	for _, word := range Split(t.folded) {
+		start := end + strings.Index(t.folded[end:], word)
+		end = start + len(word)
+		var long []string
+		from := start
+		for _, cut := range append(t.jointsWithin(start, end), end) {
+			if part := t.folded[from:cut]; utf8.RuneCountInString(part) > 2 {
+				long = append(long, part)
+			}
+			from = cut
+		}
+		if len(long) == 1 && long[0] != word {
+			out[word] = long[0]
+		}
+	}
+	return out
+}
+
+func (t Text) jointsWithin(start, end int) []int {
+	from, _ := slices.BinarySearch(t.joints, start+1)
+	to, _ := slices.BinarySearch(t.joints, end)
+	return slices.Clone(t.joints[from:to])
+}
+
 // Match is how a word is found in a text.
 type Match int
 
