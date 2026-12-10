@@ -458,10 +458,14 @@ MITUBE_FACES_MODEL=buffalo_l                                # the default, as in
   and names, and only new videos use the new model. Faces from different models are never compared
   (their signatures mean different things), so someone named in older videos is named again once in
   newer ones.
-- Scanning a video again keeps what was decided: each face found takes over the name, "not them" or
-  hiding of the same face before (alike, and on screen at the same time). A named face it doesn't
-  find again is kept as it was. A video is scanned again with the model it was scanned with. To
-  start a video afresh, without its names, delete its `faces.json`.
+- *Scan faces again* on the Tasks page scans videos already scanned, by default only those scanned
+  before on-screen times were kept (`faces.json` version 2), so their pages say who is on screen
+  when. It keeps what was decided: each face found takes over the name, "not them" or hiding of the
+  same face before (alike, and on screen at the same time). A named face it doesn't find again is
+  kept as it was, and the task's notes list those videos ("Kept Ana's face from the old scan: no
+  new face matched it."): the scan may have found her as another face, worth naming on the video's
+  edit page. A video is scanned again with the model it was scanned with. To start a video afresh,
+  without its names, delete its `faces.json`.
 - A scan numbers the faces anew, so each one gets its own stamp (`"scan"` in `faces.json`). A
   naming or an undo from a page opened before the video was scanned again is refused, rather than
   given to whichever face has that number now: reload the page and do it again.
@@ -627,7 +631,7 @@ accepts a guest session, but only for that guest's one video.
 | POST | `/api/admin/faces/decide` | `{action: name\|not\|ignore, name, faces: [{video, n, scan}]}`, answers `{before}`; `{action: restore, states: before}` undoes it. Refused if a face's `scan` isn't its video's latest (admin) |
 | GET | `/media/faces/{id}/{n}?scan=` | one face's picture, while `scan` is its video's latest (family only) |
 | GET | `/api/live` | server-sent events (family only): `library`, `video` `{id}`; for admins also `tasks` (runs and queues, at most once a second) and `inbox` (its counts) |
-| GET/POST | `/api/admin/tasks` | the Tasks page: kinds of task, runs, queues, history, settings / start a run `{kind, scope: {type, value}, onlyMissing, options}` (admin) |
+| GET/POST | `/api/admin/tasks` | the Tasks page: kinds of task, runs, queues, history, settings / start a run `{kind, scope: {type, value}, onlyMissing, options}` (admin). A run lists its first 50 failures and notes, `[{id, title, note}]`, with `failedCount` and `noteCount` |
 | POST | `/api/admin/tasks/estimate` | how many videos a run would cover and about how long it takes (admin) |
 | POST | `/api/admin/tasks/runs/{id}/pause` · `/resume` · `/cancel` · `/retry` | control one run (admin) |
 | POST | `/api/admin/tasks/queues/{name}/pause` · `/resume` · `/cancel` · `/retry` | control one queue; `/api/admin/tasks/pause` · `/resume` pause or resume them all (admin) |

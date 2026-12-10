@@ -112,13 +112,28 @@ func (s *Service) missing(retry bool) []string {
 // Unscanned are the videos with a picture not scanned yet, those ffmpeg
 // couldn't read included.
 func (s *Service) Unscanned() []string {
+	return s.videosWhere(func(iv *indexed) bool { return !iv.scanned })
+}
+
+func (s *Service) Scanned() []string {
+	return s.videosWhere(func(iv *indexed) bool { return iv.scanned })
+}
+
+// ScannedWithoutSpans are the videos scanned before faces.json said when
+// each face is on screen: a page shows each person there from their first
+// sighting to their last.
+func (s *Service) ScannedWithoutSpans() []string {
+	return s.videosWhere(func(iv *indexed) bool { return iv.scanned && iv.file.Version < spansVersion })
+}
+
+func (s *Service) videosWhere(keep func(*indexed) bool) []string {
 	s.sync()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var ids []string
-	for _, v := range s.idx.videos {
-		if !v.scanned {
-			ids = append(ids, v.v.ID)
+	for _, iv := range s.idx.videos {
+		if keep(iv) {
+			ids = append(ids, iv.v.ID)
 		}
 	}
 	return ids

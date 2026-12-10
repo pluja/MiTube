@@ -1,6 +1,12 @@
 package tasks
 
 import (
+	"bytes"
+	"encoding/json"
+	"image"
+	"image/jpeg"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,6 +15,7 @@ import (
 	"time"
 
 	"mitube/internal/ai"
+	"mitube/internal/atomicfile"
 	"mitube/internal/faces"
 	"mitube/internal/library"
 	"mitube/internal/subtitles"
@@ -43,16 +50,51 @@ func openLibrary(t *testing.T, root string) *library.Library {
 	return lib
 }
 
+// services use the AI services given; an empty endpoint is none.
+func services(lib *library.Library, transcription, recognition ai.Endpoint) Services {
+	return Services{Library: lib, Rescan: lib.Scan, OnChange: func() {},
+		Subtitles: subtitles.New(lib, transcription, nil), Suggest: suggest.New(lib, ai.Endpoint{}, "en", nil, nil),
+		Faces: faces.New(lib, recognition, nil)}
+}
+
 func start(t *testing.T, lib *library.Library, file string) *Manager {
+	t.Helper()
+	return startWith(t, file, services(lib, ai.Endpoint{}, ai.Endpoint{}))
+}
+
+func startWith(t *testing.T, file string, svc Services) *Manager {
 	t.Helper()
 	m, err := Open(file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.Start(Services{Library: lib, Rescan: lib.Scan, OnChange: func() {},
-		Subtitles: subtitles.New(lib, ai.Endpoint{}, nil), Suggest: suggest.New(lib, ai.Endpoint{}, "en", nil, nil),
-		Faces: faces.New(lib, ai.Endpoint{}, nil)})
+	m.Start(svc)
 	return m
+}
+
+// film makes a video folder with a clip made from ffmpeg's arguments, and
+// meta.json as given; the library reads the rest from the clip.
+func film(t *testing.T, root, name string, meta map[string]any, args ...string) string {
+	t.Helper()
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	dir := filepath.Join(root, name)
+	os.MkdirAll(dir, 0o755)
+	args = append(append([]string{"-v", "error"}, args...), "-pix_fmt", "yuv420p", filepath.Join(dir, "video.mp4"))
+	if out, err := exec.Command("ffmpeg", args...).CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg: %v %s", err, out)
+	}
+	meta["video"] = "video.mp4"
+	writeJSON(t, filepath.Join(dir, library.MetaFile), meta)
+	return dir
+}
+
+func writeJSON(t *testing.T, path string, v any) {
+	t.Helper()
+	if err := atomicfile.WriteJSON(path, v, 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func finished(t *testing.T, m *Manager, id string) RunView {
@@ -185,6 +227,132 @@ func TestPausedRunStaysPaused(t *testing.T) {
 	}
 }
 
+// immich fakes Immich's machine-learning service, finding no one.
+func immich(t *testing.T) ai.Endpoint {
+	t.Helper()
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/ping" {
+			w.Write([]byte("pong"))
+			return
+		}
+		w.Write([]byte(`{"facial-recognition":[]}`))
+	}))
+	t.Cleanup(fake.Close)
+	return ai.Endpoint{URL: fake.URL, Model: "test"}
+}
+
+// scannedFaces leaves faces.json as a scan with that layout would, Ana
+// named on its one face, and faces.jpg.
+func scannedFaces(t *testing.T, dir string, layout int) {
+	t.Helper()
+	signature := make([]float32, 64)
+	signature[0] = 1
+	writeJSON(t, filepath.Join(dir, library.FacesFile), faces.File{Version: layout, Model: "test", Added: []string{"Ana"},
+		Faces: []faces.Face{{From: 0, To: 1, Seen: 2, Side: 100, Vector: signature, Person: "Ana"}}})
+	var picture bytes.Buffer
+	if err := jpeg.Encode(&picture, image.NewGray(image.Rect(0, 0, 160, 160)), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, library.FacesImage), picture.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Scanning faces again is for videos scanned before, by default those from
+// before on-screen times. A named face not found again is noted.
+func TestRescanningFaces(t *testing.T) {
+	root, file := t.TempDir(), filepath.Join(t.TempDir(), "tasks.json")
+	party := film(t, root, "2001-01-01_party", map[string]any{"title": "Garden party", "date": "2001-01-01", "people": []string{"Ana"}},
+		"-f", "lavfi", "-i", "testsrc2=size=320x240:duration=2", "-c:v", "libx264")
+	scannedFaces(t, party, 2)
+	for name, layout := range map[string]int{"2001-06-01_newer": 3, "2002-01-01_older": 2} {
+		dir := filepath.Join(root, name)
+		os.MkdirAll(dir, 0o755)
+		os.WriteFile(filepath.Join(dir, "video.mp4"), []byte("not really a video"), 0o644)
+		writeJSON(t, filepath.Join(dir, library.MetaFile), map[string]any{"title": name, "date": name[:10], "video": "video.mp4",
+			"duration": 10, "videoCodec": "h264", "probed": 99, "people": []string{"Ana"}})
+		scannedFaces(t, dir, layout)
+	}
+	fakeVideos(t, root, "2003-01-01_unscanned")
+	lib := openLibrary(t, root)
+	m := startWith(t, file, services(lib, ai.Endpoint{}, immich(t)))
+
+	again := false
+	for _, c := range []struct {
+		req  Request
+		want int
+	}{
+		{Request{Kind: "faces.rescan", Scope: Scope{Type: "all"}}, 2},
+		{Request{Kind: "faces.rescan", Scope: Scope{Type: "all"}, OnlyMissing: &again}, 3},
+		{Request{Kind: "faces.rescan", Scope: Scope{Type: "year", Value: "2002"}}, 1},
+		{Request{Kind: "faces.rescan", Scope: Scope{Type: "person", Value: "Ana"}, OnlyMissing: &again}, 3},
+	} {
+		if e, err := m.Estimate(c.req); err != nil || e.Videos != c.want || e.SendsTo == "" {
+			t.Errorf("%+v: %+v %v, want %d videos", c.req, e, err, c.want)
+		}
+	}
+
+	lib.Jobs().Pause()
+	scans := lib.Jobs().Queue(faces.QueueName)
+	waiting, err := m.Begin(Request{Kind: "faces.rescan", Scope: Scope{Type: "all"}, OnlyMissing: &again}, alex)
+	if err != nil || waiting.Total != 3 || scans.Pending() != 3 {
+		t.Fatalf("run: %+v %v, %d waiting to be scanned", waiting, err, scans.Pending())
+	}
+	if _, err := m.Cancel(waiting.ID); err != nil || scans.Pending() != 0 {
+		t.Errorf("cancelled: %v, %d still waiting", err, scans.Pending())
+	}
+	lib.Jobs().Resume()
+
+	run, err := m.Begin(Request{Kind: "faces.rescan", Scope: Scope{Type: "year", Value: "2001"}}, alex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.Title != "Scan faces again · 2001 · Only older scans, without on-screen times" || run.Total != 1 {
+		t.Errorf("new run: %+v", run)
+	}
+	note := Note{ID: "2001-01-01_party", Title: "Garden party", Note: "Kept Ana's face from the old scan: no new face matched it."}
+	got := finished(t, m, run.ID)
+	if got.State != done || got.Done != 1 || got.By != alex || got.NoteCount != 1 || got.Notes[0] != note {
+		t.Errorf("finished run: %+v", got)
+	}
+	var f faces.File
+	if b, err := os.ReadFile(filepath.Join(party, library.FacesFile)); err != nil || json.Unmarshal(b, &f) != nil ||
+		f.Version != 3 || f.Scan == "" || len(f.Faces) != 1 || f.Faces[0].Person != "Ana" {
+		t.Errorf("faces.json after the scan: %+v %v", f, err)
+	}
+
+	if err := m.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened := start(t, lib, file)
+	defer reopened.Close()
+	if history := reopened.Overview().History; len(history) != 2 || history[0].ID != run.ID || len(history[0].Notes) != 1 || history[0].Notes[0] != note {
+		t.Errorf("history after a restart: %+v", history)
+	}
+}
+
+func TestKeptFacesNote(t *testing.T) {
+	kept := func(names ...string) faces.Rescanned {
+		r := faces.Rescanned{Faces: 2}
+		for _, name := range names {
+			r.Missed = append(r.Missed, faces.NamedFace{Name: name})
+		}
+		return r
+	}
+	for _, c := range []struct {
+		result any
+		want   string
+	}{
+		{kept(), ""},
+		{kept("Ana", "Dan", "ana", "Eve"), "Kept the faces of Ana, Dan and Eve from the old scan: no new face matched them."},
+		{kept("Ana", "Ana"), "Kept the faces of Ana from the old scan: no new face matched them."},
+	} {
+		if got := keptFacesNote(c.result); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.result, got, c.want)
+		}
+	}
+}
+
 func TestNewFoldersAreNoticed(t *testing.T) {
 	root := t.TempDir()
 	fakeVideos(t, root, "2001-01-01_a")
@@ -194,9 +362,7 @@ func TestNewFoldersAreNoticed(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.minute = 20 * time.Millisecond
-	m.Start(Services{Library: lib, Rescan: lib.Scan, OnChange: func() {},
-		Subtitles: subtitles.New(lib, ai.Endpoint{}, nil), Suggest: suggest.New(lib, ai.Endpoint{}, "en", nil, nil),
-		Faces: faces.New(lib, ai.Endpoint{}, nil)})
+	m.Start(services(lib, ai.Endpoint{}, ai.Endpoint{}))
 	defer m.Close()
 	time.Sleep(50 * time.Millisecond)
 
@@ -224,6 +390,7 @@ func TestRequestsAreChecked(t *testing.T) {
 	}{
 		{Request{Kind: "nonsense"}, "Pick a task."},
 		{Request{Kind: "subtitles.make", Scope: Scope{Type: "all"}}, "No transcription service is set up."},
+		{Request{Kind: "faces.rescan", Scope: Scope{Type: "all"}}, "No face recognition service is set up."},
 		{Request{Kind: "library.web", Scope: Scope{Type: "decade"}}, "Pick which videos to run it on."},
 		{Request{Kind: "library.web", Scope: Scope{Type: "year", Value: "96"}}, "Pick a year, like 1996."},
 		{Request{Kind: "library.web", Scope: Scope{Type: "person"}}, "Pick a person."},

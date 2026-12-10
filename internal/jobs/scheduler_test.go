@@ -135,6 +135,22 @@ func TestRaisingAnItem(t *testing.T) {
 	}
 }
 
+func TestWatchersHearWhatTheWorkGave(t *testing.T) {
+	s := NewScheduler()
+	q := s.New("q", Light, func(id string) (any, error) { return "made " + id, nil })
+	heard := make(chan Change, 4)
+	s.Watch(func(c Change) {
+		if c.State == "done" {
+			heard <- c
+		}
+	})
+	q.AddForRun("x", "run1")
+	q.Wait()
+	if c := <-heard; c.Result != "made x" || fmt.Sprint(c.Runs) != "[run1]" {
+		t.Errorf("heard %+v", c)
+	}
+}
+
 func TestPausing(t *testing.T) {
 	s := NewScheduler()
 	gate := make(chan struct{})

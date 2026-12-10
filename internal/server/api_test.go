@@ -988,6 +988,41 @@ func TestFaces(t *testing.T) {
 	if _, maya := fam.do("GET", "/api/people/Maya", nil); maya["photo"] != nil {
 		t.Errorf("undo should take her picture away too: %v", maya["photo"])
 	}
+
+	// Scanning again numbers the faces anew: what was numbered before names no one.
+	code, run := admin.do("POST", "/api/admin/tasks", map[string]any{"kind": "faces.rescan", "scope": map[string]string{"type": "all"}, "onlyMissing": false})
+	if code != 200 || run["total"] != 2.0 {
+		t.Fatalf("scan again: %d %v", code, run)
+	}
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		_, overview := admin.do("GET", "/api/admin/tasks", nil)
+		if history := overview["history"].([]any); len(history) > 0 && history[0].(map[string]any)["id"] == run["id"] {
+			if history[0].(map[string]any)["done"] != 2.0 {
+				t.Fatalf("scanned again: %v", history[0])
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the scan never finished: %v", overview["runs"])
+		}
+	}
+	if res, _ := fam.c.Get(picture); res.StatusCode != 404 {
+		t.Errorf("a picture by its number from before: %d", res.StatusCode)
+	}
+	_, beach = admin.do("GET", "/api/admin/videos/2026-06-06_beach/faces", nil)
+	if rescanned := beach["faces"].([]any)[0].(map[string]any)["scan"]; rescanned == scan {
+		t.Errorf("the scan stamp didn't change: %v", rescanned)
+	} else if res, _ := fam.c.Get(srv.URL + "/media/faces/2026-06-06_beach/0?scan=" + rescanned.(string)); res.StatusCode != 200 {
+		t.Errorf("the picture by its new number: %d", res.StatusCode)
+	}
+	code, refused := admin.do("POST", "/api/admin/faces/decide", map[string]any{"action": "name", "name": "Maya",
+		"faces": groups[0].(map[string]any)["faces"]})
+	if code != 400 || !strings.Contains(fmt.Sprint(refused["error"]), "scanned again") {
+		t.Errorf("naming faces numbered before: %d %v", code, refused)
+	}
+	if _, r := fam.do("GET", "/api/videos/2026-06-06_beach", nil); r["video"].(map[string]any)["people"] != nil {
+		t.Errorf("a refused naming changed the people: %v", r["video"].(map[string]any)["people"])
+	}
 }
 
 func TestAITitles(t *testing.T) {

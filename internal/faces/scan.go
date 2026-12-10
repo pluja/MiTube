@@ -28,8 +28,9 @@ import (
 )
 
 const (
-	version = 3 // of faces.json's layout; 3 added the stretches on screen
-	every   = 2 // seconds between frames looked at
+	version      = 3 // of faces.json's layout
+	spansVersion = 3 // the first layout with the stretches on screen
+	every        = 2 // seconds between frames looked at
 	// Sightings up to this far apart are one stretch on screen: a face
 	// looked away for a moment.
 	sameStretch = 2 * every

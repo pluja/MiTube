@@ -206,7 +206,7 @@ func (q *Queue) work(it *item, runs []string) {
 	runs = slices.Clone(it.runs)
 	q.s.dispatch()
 	q.s.mu.Unlock()
-	q.s.notify(Change{Queue: q.name, ID: it.id, State: st.State, Error: st.Error, Runs: runs, Took: took})
+	q.s.notify(Change{Queue: q.name, ID: it.id, State: st.State, Error: st.Error, Runs: runs, Took: took, Result: st.Result})
 	q.idle.Done()
 }
 

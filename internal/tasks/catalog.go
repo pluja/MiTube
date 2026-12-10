@@ -24,8 +24,10 @@ type Kind struct {
 	Unavailable string   `json:"unavailable,omitempty"` // why not
 	Scopes      []string `json:"scopes"`                // all | year | person | source; none: it isn't about videos
 	OnlyMissing string   `json:"onlyMissing"`           // choice | always | never
-	Options     []Option `json:"options"`
-	SendsTo     string   `json:"sendsTo,omitempty"` // the host the videos' pictures or sound go to
+	// The choice in words, where "only missing" would say it wrong.
+	OnlyMissingTitle string   `json:"onlyMissingTitle,omitempty"`
+	Options          []Option `json:"options"`
+	SendsTo          string   `json:"sendsTo,omitempty"` // the host the videos' pictures or sound go to
 }
 
 type Option struct {
@@ -57,6 +59,15 @@ type kind struct {
 	needs   func(onlyMissing bool) func(library.Video) bool
 	add     func(id, run string, o Options) error
 	options func(Options) (Options, error) // checks them; nil: it takes none
+	note    func(result any) string        // what the admin should know of an item done, from what its work gave
+}
+
+// noteOn is what the admin should know of an item done; empty for nothing.
+func (k *kind) noteOn(result any) string {
+	if k.note == nil {
+		return ""
+	}
+	return k.note(result)
 }
 
 // catalog: services are set.
@@ -96,6 +107,12 @@ func (m *Manager) catalog() []*kind {
 			Scopes:      everyScope, OnlyMissing: missingAlways, SendsTo: recognition.Host()}),
 			queue: faces.QueueName, byLength: true, add: m.addTo(faces.QueueName),
 			needs: among(recognition.Unscanned)},
+		{Kind: noFaces(Kind{ID: "faces.rescan", Group: "Faces", Title: "Scan faces again",
+			Description: "Look for faces again in videos already scanned, to see who is on screen when. Names carry over to the same faces; a named face that isn't found again is kept as it was, and listed here.",
+			Scopes:      everyScope, OnlyMissing: missingChoice, OnlyMissingTitle: "Only older scans, without on-screen times",
+			SendsTo: recognition.Host()}),
+			queue: faces.QueueName, byLength: true, add: m.addTo(faces.QueueName),
+			needs: listed(recognition.Scanned, recognition.ScannedWithoutSpans), note: keptFacesNote},
 		{Kind: noSubtitles(Kind{ID: "subtitles.make", Group: "Subtitles", Title: "Make subtitles",
 			Description: "Write down what's said in videos with sound that have no subtitles yet.",
 			Scopes:      everyScope, OnlyMissing: missingAlways, Options: []Option{languageOption(subs)}, SendsTo: subs.Host()}),
@@ -156,6 +173,17 @@ func among(list func() []string) func(bool) func(library.Video) bool {
 			ids[id] = true
 		}
 		return func(v library.Video) bool { return ids[v.ID] }
+	}
+}
+
+// listed: for the videos all lists or, with onlyMissing, those outdated
+// lists.
+func listed(all, outdated func() []string) func(bool) func(library.Video) bool {
+	return func(onlyMissing bool) func(library.Video) bool {
+		if onlyMissing {
+			return among(outdated)(onlyMissing)
+		}
+		return among(all)(onlyMissing)
 	}
 }
 
@@ -309,8 +337,12 @@ func (sel selection) title() string {
 	if sel.kind.direct == nil {
 		parts = append(parts, sel.scope.label())
 	}
-	if sel.kind.OnlyMissing == missingChoice && !sel.onlyMissing {
+	switch k := sel.kind; {
+	case k.OnlyMissing != missingChoice:
+	case k.OnlyMissingTitle == "" && !sel.onlyMissing:
 		parts = append(parts, "remaking existing ones")
+	case k.OnlyMissingTitle != "" && sel.onlyMissing:
+		parts = append(parts, k.OnlyMissingTitle)
 	}
 	if sel.options.Language != "" {
 		parts = append(parts, languageName(sel.options.Language))

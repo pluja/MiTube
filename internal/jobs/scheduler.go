@@ -46,12 +46,13 @@ func (q QuietHours) allows(t time.Time) bool {
 
 // Change is an item's new state, as watchers hear of it.
 type Change struct {
-	Queue string
-	ID    string
-	State string // queued | working (also as progress is made) | done | failed | cancelled
-	Error string
-	Runs  []string      // the task runs it counts for, once it starts
-	Took  time.Duration // once done or failed
+	Queue  string
+	ID     string
+	State  string // queued | working (also as progress is made) | done | failed | cancelled
+	Error  string
+	Runs   []string      // the task runs it counts for, once it starts
+	Took   time.Duration // once done or failed
+	Result any           // once done: what the work gave
 }
 
 // Scheduler shares its slots among its queues: each slot goes to the most

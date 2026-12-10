@@ -46,6 +46,7 @@ type RunInfo struct {
 type Run struct {
 	RunInfo
 	Failed  []Failure `json:"failed"`
+	Notes   []Note    `json:"notes,omitempty"`
 	LeftIDs []string  `json:"left"` // in line order; tidied from left before saving
 	left    map[string]bool
 }
@@ -56,15 +57,24 @@ type Failure struct {
 	Error string `json:"error"`
 }
 
+// Note is what the admin should know about a video done.
+type Note struct {
+	ID    string `json:"id"`
+	Title string `json:"title,omitempty"` // in answers only
+	Note  string `json:"note"`
+}
+
 // RunView is a run as the API shows it.
 type RunView struct {
 	RunInfo
 	Left        int       `json:"left"`
 	Failed      []Failure `json:"failed"` // the first shownFailures
 	FailedCount int       `json:"failedCount"`
+	Notes       []Note    `json:"notes"` // the first shownNotes
+	NoteCount   int       `json:"noteCount"`
 }
 
-const shownFailures = 50
+const shownFailures, shownNotes = 50, 50
 
 // leftIDs: caller holds mu.
 func (r *Run) leftIDs() []string {
@@ -182,6 +192,9 @@ func (m *Manager) noticed(c jobs.Change) {
 			r.Failed = append(r.Failed, Failure{ID: c.ID, Error: c.Error})
 		} else {
 			r.Done++
+			if note := m.kind(r.Kind).noteOn(c.Result); note != "" {
+				r.Notes = append(r.Notes, Note{ID: c.ID, Note: note})
+			}
 		}
 		if len(r.left) == 0 {
 			m.finish(r, done)
@@ -348,19 +361,24 @@ func (m *Manager) Retry(id string) (RunView, error) {
 // view: caller holds mu.
 func (m *Manager) view(r *Run) RunView {
 	return RunView{RunInfo: r.RunInfo, Left: len(r.left), Failed: slices.Clone(r.Failed[:min(len(r.Failed), shownFailures)]),
-		FailedCount: len(r.Failed)}
+		FailedCount: len(r.Failed), Notes: slices.Clone(r.Notes[:min(len(r.Notes), shownNotes)]), NoteCount: len(r.Notes)}
 }
 
-// titled names the failed videos, as far as the library still knows them.
-// Caller doesn't hold mu.
+// titled names the failed and noted videos, as far as the library still
+// knows them. Caller doesn't hold mu.
 func (m *Manager) titled(v RunView) RunView {
 	for i, f := range v.Failed {
-		if video, ok := m.svc.Library.Find(f.ID); ok {
-			v.Failed[i].Title = video.Title
-		}
+		v.Failed[i].Title = m.videoTitle(f.ID)
 	}
-	if v.Failed == nil {
-		v.Failed = []Failure{}
+	for i, n := range v.Notes {
+		v.Notes[i].Title = m.videoTitle(n.ID)
 	}
+	v.Failed, v.Notes = nonNil(v.Failed), nonNil(v.Notes)
 	return v
+}
+
+// videoTitle: empty for a video the library no longer knows.
+func (m *Manager) videoTitle(id string) string {
+	video, _ := m.svc.Library.Find(id)
+	return video.Title
 }

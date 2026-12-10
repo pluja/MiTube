@@ -467,3 +467,35 @@ func TestBornAfterVagueDates(t *testing.T) {
 		t.Error("a guessed date ruled someone out")
 	}
 }
+
+// Videos scanned before faces.json said when each face is on screen are
+// told apart, to scan them again.
+func TestScansWithoutSpans(t *testing.T) {
+	s, lib := newLibrary(t, map[string][]vector{
+		"2001-01-01_old": {face(0, 0)},
+		"2002-01-01_new": {face(1, 0)},
+		"2003-01-01_not": nil,
+	}, nil)
+	old, _ := lib.Get("2001-01-01_old")
+	older := File{Version: 2, Model: "test", Faces: []Face{{From: 0, To: 8, Seen: 4, Side: 100, Vector: face(0, 0)}}}
+	if err := atomicfile.WriteJSON(filepath.Join(old.Dir(), library.FacesFile), older, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	unscanned, _ := lib.Get("2003-01-01_not")
+	if err := os.Remove(filepath.Join(unscanned.Dir(), library.FacesFile)); err != nil {
+		t.Fatal(err)
+	}
+	s = New(lib, ai.Endpoint{Model: "test"}, nil)
+
+	scanned := s.Scanned()
+	slices.Sort(scanned)
+	if !slices.Equal(scanned, []string{"2001-01-01_old", "2002-01-01_new"}) {
+		t.Errorf("scanned: %v", scanned)
+	}
+	if got := s.ScannedWithoutSpans(); !slices.Equal(got, []string{"2001-01-01_old"}) {
+		t.Errorf("scanned without spans: %v", got)
+	}
+	if got := s.Unscanned(); !slices.Equal(got, []string{"2003-01-01_not"}) {
+		t.Errorf("unscanned: %v", got)
+	}
+}
