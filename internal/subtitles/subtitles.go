@@ -63,10 +63,6 @@ func (s *Service) Languages() []string {
 // lang ("es") is the language someone says the video is in, for when the
 // service got it wrong; empty lets the service tell.
 func (s *Service) Request(id, lang string) error {
-	return s.request(id, lang, jobs.PriorityWaiting)
-}
-
-func (s *Service) request(id, lang string, p jobs.Priority) error {
 	if err := s.check(id, lang); err != nil {
 		return err
 	}
@@ -74,7 +70,7 @@ func (s *Service) request(id, lang string, p jobs.Priority) error {
 		return usererr.Error("Its subtitles are being made right now; ask again once they're done.")
 	}
 	s.choose(id, lang)
-	s.jobs.AddAt(id, p)
+	s.jobs.AddAt(id, jobs.PriorityWaiting)
 	return nil
 }
 
@@ -153,16 +149,6 @@ func MadeBeforeCleaner(v library.Video) bool {
 	return err == nil && info.ModTime().Before(Cleaner)
 }
 
-func (s *Service) RequestAll() int {
-	n := 0
-	for _, id := range s.Missing() {
-		if s.request(id, "", jobs.PriorityUpkeep) == nil {
-			n++
-		}
-	}
-	return n
-}
-
 func (s *Service) Status(id string) *jobs.Status {
 	if st := s.jobs.Status(id); st != nil && st.State != "done" {
 		return st
@@ -171,8 +157,6 @@ func (s *Service) Status(id string) *jobs.Status {
 }
 
 func (s *Service) Pending() int { return s.jobs.Pending() }
-
-func (s *Service) Batch() jobs.Batch { return s.jobs.Batch() }
 
 // Made is how a video's subtitles came out.
 type Made struct {

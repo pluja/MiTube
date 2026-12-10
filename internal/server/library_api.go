@@ -90,14 +90,6 @@ func (s *Server) facets(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	writeJSON(w, s.lib.Facets(libraryQuery(r)))
 }
 
-func (s *Server) rescan(w http.ResponseWriter, r *http.Request, _ *auth.User) {
-	if err := s.Scan(); err != nil {
-		fail(w, http.StatusInternalServerError, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
-
 // Comments are reindexed in the background, after Scan returns.
 func (s *Server) Scan() error {
 	if err := s.lib.Scan(); err != nil {

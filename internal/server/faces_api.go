@@ -13,19 +13,6 @@ func (s *Server) facesOverview(w http.ResponseWriter, r *http.Request, _ *auth.U
 	writeJSON(w, s.faces.Overview())
 }
 
-func (s *Server) requestAllFaces(w http.ResponseWriter, r *http.Request, _ *auth.User) {
-	if !s.faces.Enabled() {
-		writeErr(w, http.StatusBadRequest, "No face recognition service is set up.")
-		return
-	}
-	n, err := s.faces.RequestAll(r.Context(), true)
-	if err != nil {
-		fail(w, http.StatusBadGateway, err)
-		return
-	}
-	writeJSON(w, map[string]int{"queued": n})
-}
-
 func (s *Server) facesReview(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	groups, more := s.faces.Review()
 	writeJSON(w, map[string]any{"groups": nonNil(groups), "more": more})

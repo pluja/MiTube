@@ -629,7 +629,7 @@ func TestPeopleProfiles(t *testing.T) {
 	if c := personComments(); len(c) != 1 || c[0]["videoId"] != "2026-01-01_shared" {
 		t.Errorf("person comments: %v", c)
 	}
-	admin.do("POST", "/api/rescan", nil)
+	runTask(t, admin, map[string]any{"kind": "library.rescan"})
 	for deadline := time.Now().Add(5 * time.Second); len(personComments()) != 1; time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("comments not re-indexed after rescan")
@@ -885,27 +885,17 @@ func TestSubtitles(t *testing.T) {
 	if code, _ := fam.do("POST", "/api/admin/videos/"+id+"/subtitles", nil); code != 403 {
 		t.Errorf("family requests subtitles: %d", code)
 	}
-	if code, res := admin.do("POST", "/api/admin/subtitles", nil); code != 200 || res["queued"] != 1.0 {
-		t.Fatalf("transcribe all: %d %v", code, res) // the fake videos have no sound
+	all := map[string]any{"kind": "subtitles.make", "scope": map[string]string{"type": "all"}}
+	if code, e := admin.do("POST", "/api/admin/tasks/estimate", all); code != 200 || e["videos"] != 1.0 {
+		t.Fatalf("estimate: %d %v", code, e) // the fake videos have no sound
 	}
-	var v map[string]any
-	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
-		_, r := fam.do("GET", "/api/videos/"+id, nil)
-		if v = r["video"].(map[string]any); v["subtitles"] != nil || time.Now().After(deadline) {
-			break
-		}
+	if run := runTask(t, admin, all); run["state"] != "done" || run["done"] != 1.0 || run["failedCount"] != 0.0 {
+		t.Errorf("how transcribing everything went: %v", run)
 	}
+	_, r := fam.do("GET", "/api/videos/"+id, nil)
+	v := r["video"].(map[string]any)
 	if v["subtitles"] != "video.es.vtt" || v["captions"] != true {
 		t.Fatalf("video after transcribing: %v", v)
-	}
-	var overview map[string]any
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		if _, overview = admin.do("GET", "/api/admin/subtitles", nil); overview["pending"] == 0.0 || time.Now().After(deadline) {
-			break
-		}
-	}
-	if fmt.Sprint(overview["batch"]) != "map[done:1 failed:[] left:0 total:1]" {
-		t.Errorf("how transcribing everything went: %v", overview["batch"])
 	}
 	if got.model != "large-v3-turbo" || got.auth != "Bearer sk-test" || !strings.HasSuffix(got.file, ".ogg") ||
 		strings.Join(got.languages, ",") != ",ca,es" {
@@ -977,16 +967,10 @@ func TestFaces(t *testing.T) {
 	if code, _ := fam.do("GET", "/api/admin/faces/review", nil); code != 403 {
 		t.Errorf("family sees the review: %d", code)
 	}
-	if code, res := admin.do("POST", "/api/admin/faces", nil); code != 200 || res["queued"] != 2.0 {
-		t.Fatalf("look for faces: %d %v", code, res)
+	if run := runTask(t, admin, map[string]any{"kind": "faces.scan", "scope": map[string]string{"type": "all"}}); run["done"] != 2.0 {
+		t.Fatalf("look for faces: %v", run)
 	}
-	var status map[string]any
-	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
-		if _, status = admin.do("GET", "/api/admin/faces", nil); status["scanned"] == 2.0 || time.Now().After(deadline) {
-			break
-		}
-	}
-	if status["scanned"] != 2.0 || status["faces"] != 2.0 {
+	if _, status := admin.do("GET", "/api/admin/faces", nil); status["scanned"] != 2.0 || status["faces"] != 2.0 {
 		t.Fatalf("after scanning: %v", status)
 	}
 	_, review := admin.do("GET", "/api/admin/faces/review", nil)
@@ -1159,39 +1143,26 @@ func TestAITitles(t *testing.T) {
 	}
 
 	// All videos: only the made-up title is replaced.
-	if code, r := admin.do("POST", "/api/admin/suggest", nil); code != 200 || r["queued"] != 1.0 {
-		t.Fatalf("title all: %d %v", code, r)
+	untitled := map[string]any{"kind": "titles.untitled", "scope": map[string]string{"type": "all"}}
+	if run := runTask(t, admin, untitled); run["total"] != 1.0 || run["done"] != 1.0 {
+		t.Fatalf("title all: %v", run)
 	}
-	var v map[string]any
-	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
-		if _, r := fam.do("GET", "/api/videos/IMG_0001", nil); r["video"].(map[string]any)["titleModel"] != nil {
-			v = r["video"].(map[string]any)
-			break
-		}
-	}
+	_, r := fam.do("GET", "/api/videos/IMG_0001", nil)
+	v := r["video"].(map[string]any)
 	if v["title"] != "Maya blows out the candles" || v["description"] != "A cake, a song, and a lot of smoke." || v["titleModel"] != "qwen2.5vl:7b" {
 		t.Errorf("AI-titled video: %v", v)
 	}
 
 	// Titles an AI wrote can be written again; the one someone wrote is left.
-	if _, o := admin.do("GET", "/api/admin/suggest", nil); o["aiTitled"] != 1.0 || o["untitled"] != 0.0 {
-		t.Errorf("overview after titling: %v", o)
+	if code, e := admin.do("POST", "/api/admin/tasks/estimate", untitled); code != 200 || e["videos"] != 0.0 {
+		t.Errorf("made-up titles left after titling: %d %v", code, e)
 	}
-	if code, r := admin.do("POST", "/api/admin/suggest/redo", nil); code != 200 || r["queued"] != 1.0 {
-		t.Errorf("redo AI titles: %d %v", code, r)
-	}
-	if code, _ := fam.do("POST", "/api/admin/suggest/redo", nil); code != 403 {
+	redo := map[string]any{"kind": "titles.redo", "scope": map[string]string{"type": "all"}}
+	if code, _ := fam.do("POST", "/api/admin/tasks", redo); code != 403 {
 		t.Errorf("family redoes AI titles: %d", code)
 	}
-	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
-		if _, o := admin.do("GET", "/api/admin/suggest", nil); o["pending"] == 0.0 {
-			if b := o["batch"].(map[string]any); b["done"] != 1.0 {
-				t.Errorf("redo: %v", b)
-			}
-			break
-		} else if time.Now().After(deadline) {
-			t.Fatalf("redo still going: %v", o)
-		}
+	if run := runTask(t, admin, redo); run["total"] != 1.0 || run["done"] != 1.0 {
+		t.Errorf("redo AI titles: %v", run)
 	}
 }
 
@@ -1247,7 +1218,7 @@ func TestUndoAITitlesRun(t *testing.T) {
 	if v := after["video"].(map[string]any); v["title"] != madeUp || v["description"] != nil || v["autoTitle"] != true || v["titleModel"] != nil {
 		t.Errorf("after undo: %v", v)
 	}
-	if _, o := admin.do("GET", "/api/admin/suggest", nil); o["untitled"] != 1.0 {
+	if _, o := admin.do("POST", "/api/admin/tasks/estimate", map[string]any{"kind": "titles.untitled", "scope": map[string]string{"type": "all"}}); o["videos"] != 1.0 {
 		t.Errorf("the undone video is made-up again, for the next run: %v", o)
 	}
 	if code, _ := admin.do("POST", "/api/admin/tasks/runs/run_nonsense/undo", nil); code != 404 {
@@ -1388,6 +1359,26 @@ func TestTaskRun(t *testing.T) {
 	}
 }
 
+// runTask starts a task run and waits for it to finish, as the history
+// shows it.
+func runTask(t *testing.T, admin *client, req map[string]any) map[string]any {
+	t.Helper()
+	code, run := admin.do("POST", "/api/admin/tasks", req)
+	if code != 200 {
+		t.Fatalf("start %v: %d %v", req["kind"], code, run)
+	}
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		_, overview := admin.do("GET", "/api/admin/tasks", nil)
+		for _, h := range overview["history"].([]any) {
+			if h := h.(map[string]any); h["id"] == run["id"] {
+				return h
+			}
+		}
+	}
+	t.Fatalf("%s never finished", run["title"])
+	return nil
+}
+
 // stream reads a live event stream's event names until the test ends.
 func stream(t *testing.T, c *client, url string) (*http.Response, <-chan string) {
 	t.Helper()
@@ -1444,7 +1435,7 @@ func TestLiveEvents(t *testing.T) {
 
 	admin.do("PATCH", "/api/admin/videos/2026-01-01_shared", map[string]any{"title": "Beach day", "date": "2026-01-01"})
 	expectEvent(t, family, "video")
-	admin.do("POST", "/api/rescan", nil)
+	admin.do("POST", "/api/admin/tasks", map[string]any{"kind": "library.rescan"})
 	seen := expectEvent(t, family, "library")
 	if slices.Contains(seen, "tasks") || slices.Contains(seen, "inbox") {
 		t.Errorf("family members were told admins' news: %v", seen)

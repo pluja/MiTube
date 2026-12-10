@@ -671,7 +671,6 @@ accepts a guest session, but only for that guest's one video.
 | GET | `/api/playlists[/{id}]` | playlists you can see; one with its videos |
 | POST/PUT/DELETE | `/api/playlists[/{id}]` | create; update (title, description, visibility, order); delete. Owner, or admin for family playlists |
 | — | `/api/admin/users`, `/invites`, `/guest-links` | admin |
-| POST | `/api/rescan` | re-read the library from disk (admin) |
 | POST/GET/PUT/DELETE | `/api/admin/uploads[/{id}[/finish]]` | chunked, resumable uploads (admin) |
 | PATCH/DELETE | `/api/admin/videos/{id}` | edit details, move to trash (admin) |
 | GET | `/api/admin/videos/{id}/history` | `{changes}`: who changed what, newest first, each `restorable` while its field is as it left it (admin) |
@@ -684,10 +683,10 @@ accepts a guest session, but only for that guest's one video.
 | GET | `/api/admin/videos/{id}/checksum` · POST `/api/admin/videos/{id}/checksum/accept` | the original's fingerprint, `{checksum, status}` (`null` until there is one; the reading's job status); accept the file as it is now: forget its fingerprint and take a new one (admin) |
 | GET | `/api/admin/inbox/duplicates?offset=&limit=` | files there more than once, biggest first: `{groups: [{sha256, videos: [{id, title, path, size, source, waiting, thumb}]}], total}`; hidden source videos don't count (admin) |
 | GET | `/media/{id}/video` · `/original` · `/thumb` · `/subtitles` | stream (web copy if any), original download, thumbnail, WebVTT subtitles |
-| GET/POST | `/api/admin/videos/{id}/subtitles` · `/api/admin/subtitles` | subtitles: status / make them for one video; how many are missing / make them for all (admin) |
-| GET/POST | `/api/admin/videos/{id}/suggest` · `/api/admin/suggest` | AI title: the suggestion / ask for one; how many titles are made up / title them all (admin) |
+| GET/POST | `/api/admin/videos/{id}/subtitles` | subtitles: status / make them for one video (admin); for many, a task |
+| GET/POST | `/api/admin/videos/{id}/suggest` | AI title: the suggestion / ask for one (admin); for many, a task |
 | GET | `/media/person/{name}/photo` | profile photo (family only) |
-| GET/POST | `/api/admin/faces` | faces: how many videos are scanned and faces named / look for faces now (admin) |
+| GET | `/api/admin/faces` | faces: how many videos are scanned and faces named (admin) |
 | GET | `/api/admin/faces/review` · `/api/admin/videos/{id}/faces` | groups of faces to name; one video's faces (admin) |
 | POST | `/api/admin/faces/decide` | `{action: name\|not\|ignore, name, faces: [{video, n, scan}]}`, answers `{before}`; `{action: restore, states: before}` undoes it. Refused if a face's `scan` isn't its video's latest (admin) |
 | GET | `/media/faces/{id}/{n}?scan=` | one face's picture, while `scan` is its video's latest (family only) |

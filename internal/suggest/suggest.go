@@ -36,7 +36,7 @@ type Service struct {
 	faces     func(id string) []faces.Likeness // who is on screen; nil without faces
 	birthdays func() map[string]string         // name → YYYY-MM-DD; nil without
 	jobs      *jobs.Queue                      // one video: the suggestion is the result
-	batch     *jobs.Queue                      // many videos: applied to made-up titles
+	applying  *jobs.Queue                      // many videos, from the Tasks page: applied to made-up titles
 }
 
 // Its queues' names on the library's scheduler.
@@ -49,7 +49,7 @@ const (
 func New(lib *library.Library, api ai.Endpoint, lang string, faces func(id string) []faces.Likeness, birthdays func() map[string]string) *Service {
 	s := &Service{lib: lib, api: api, lang: lang, faces: faces, birthdays: birthdays}
 	s.jobs = lib.Jobs().New(SuggestQueue, jobs.Light, func(id string) (any, error) { return s.suggest(id) })
-	s.batch = lib.Jobs().New(ApplyQueue, jobs.Light, func(id string) (any, error) { return nil, s.apply(id) })
+	s.applying = lib.Jobs().New(ApplyQueue, jobs.Light, func(id string) (any, error) { return nil, s.apply(id) })
 	return s
 }
 
@@ -100,31 +100,6 @@ func (s *Service) where(keep func(library.Video) bool) []string {
 	return ids
 }
 
-// RequestAll titles the videos with made-up titles.
-func (s *Service) RequestAll() int { return s.queue(s.Untitled()) }
-
-// RedoAll titles again the videos an AI titled, as models and what MiTube
-// tells them get better.
-func (s *Service) RedoAll() int { return s.queue(s.AITitled()) }
-
-func (s *Service) queue(ids []string) int {
-	if !s.Enabled() {
-		return 0
-	}
-	n := 0
-	for _, id := range ids {
-		if s.batch.Add(id) {
-			n++
-		}
-	}
-	return n
-}
-
-func (s *Service) Pending() int { return s.batch.Pending() }
-
-// Batch is how titling everything is going.
-func (s *Service) Batch() jobs.Batch { return s.batch.Batch() }
-
 // Only titles MiTube or an AI made up are replaced; a description is only
 // added where there's none, as nothing tells an AI's from someone's.
 func (s *Service) apply(id string) error {
@@ -132,7 +107,7 @@ func (s *Service) apply(id string) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.lib.EditMeta(id, library.ByAI(s.api.Model, s.batch.Runs(id)), func(m *library.Meta) error {
+	_, err = s.lib.EditMeta(id, library.ByAI(s.api.Model, s.applying.Runs(id)), func(m *library.Meta) error {
 		if !m.AutoTitle || sug.Title == "" { // someone named it meanwhile
 			return nil
 		}
