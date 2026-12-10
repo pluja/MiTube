@@ -18,6 +18,7 @@
   import { bytes, duration, languageName } from '../lib/format.js';
   import { working } from '../lib/jobs.js';
   import { watchVideo } from '../lib/live.svelte.js';
+  import { keptText, mergeDetails } from '../lib/details.js';
 
   let { id } = $props();
 
@@ -59,18 +60,19 @@
     await syncVideo();
   }
 
-  // Naming a face changes the video's people on the server: carry that into
-  // the form without losing what's being typed there.
+  // Naming a face, an AI run or the Inbox change the video on the server:
+  // carry that into the form without losing what's being typed there.
+  let asked = 0;
   async function syncVideo() {
     if (!video || !details) return;
+    const mine = ++asked;
     const v = await api.video(id).then((r) => r.video, () => null);
-    if (!v) return;
-    const before = video.people ?? [], after = v.people ?? [];
-    details.people = [
-      ...details.people.filter((p) => after.includes(p) || !before.includes(p)),
-      ...after.filter((p) => !before.includes(p) && !details.people.includes(p)),
-    ];
-    if (before.join('\n') !== after.join('\n')) historyVersion++;
+    if (!v || mine !== asked) return;
+    const before = editable(video), after = editable(v);
+    const merged = mergeDetails(details, before, after);
+    details = merged.details;
+    if (merged.kept.length) showToast(keptText(merged.kept));
+    if (JSON.stringify(before) !== JSON.stringify(after)) historyVersion++;
     video = v;
   }
   const nameFace = (f) => (naming = { key: faceKey(f), person: f.person || f.like || '', guess: '', videos: 1, faces: [f] });
@@ -80,6 +82,7 @@
   let historyVersion = $state(0);
   // What's being typed in the other fields stays.
   function restored(v, field) {
+    asked++; // what syncVideo is fetching is older
     video = v;
     details[field] = editable(v)[field];
     libraryChanged();
@@ -89,6 +92,7 @@
     saving = true;
     try {
       video = await api.editVideo(id, details);
+      asked++; // what syncVideo is fetching is older
       details = editable(video);
       historyVersion++;
       libraryChanged();
