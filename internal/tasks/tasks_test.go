@@ -165,6 +165,69 @@ func TestRunCountsItsItems(t *testing.T) {
 	}
 }
 
+// The check reads the fingerprinted files again and fails those that
+// changed, changing nothing.
+func TestFingerprintThenCheckForDamage(t *testing.T) {
+	root := t.TempDir()
+	ids := []string{"2001-01-01_beach-day", "2002-01-01_garden", "2003-01-01_zoo"}
+	fakeVideos(t, root, ids...)
+	lib := openLibrary(t, root)
+	m := start(t, lib, filepath.Join(t.TempDir(), "tasks.json"))
+	defer m.Close()
+	all := Scope{Type: "all"}
+	check := Request{Kind: "library.check", Scope: all}
+	if e, err := m.Estimate(check); err != nil || e.Videos != 0 || e.Skipped != 3 {
+		t.Errorf("checking before any fingerprint: %+v %v", e, err)
+	}
+
+	fingerprint := Request{Kind: "library.fingerprint", Scope: all}
+	run, err := m.Begin(fingerprint, alex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := finished(t, m, run.ID); got.Done != 3 || got.FailedCount != 0 {
+		t.Fatalf("fingerprinting: %+v", got)
+	}
+	if e, _ := m.Estimate(fingerprint); e.Videos != 0 {
+		t.Errorf("left to fingerprint: %d", e.Videos)
+	}
+
+	metaOf := func(id string) string {
+		b, _ := os.ReadFile(filepath.Join(root, id, library.MetaFile))
+		return string(b)
+	}
+	before := map[string]string{}
+	for _, id := range ids {
+		before[id] = metaOf(id)
+	}
+	os.WriteFile(filepath.Join(root, ids[0], "video.mp4"), []byte("not really a videO"), 0o644)
+	os.Remove(filepath.Join(root, ids[1], "video.mp4"))
+
+	if run, err = m.Begin(check, alex); err != nil {
+		t.Fatal(err)
+	}
+	got := finished(t, m, run.ID)
+	if got.Title != "Check files for damage · All videos" || got.Done != 1 || got.FailedCount != 2 {
+		t.Fatalf("check: %+v", got)
+	}
+	failed := map[string]string{}
+	for _, f := range got.Failed {
+		failed[f.ID] = f.Error
+	}
+	if msg := failed[ids[0]]; !strings.HasPrefix(msg, "This file changed since it was fingerprinted on ") ||
+		!strings.HasSuffix(msg, "accept the new file if you replaced it on purpose.") {
+		t.Errorf("changed file: %q", msg)
+	}
+	if msg := failed[ids[1]]; msg != "This file is missing. Restore it from a backup, or plug in the disk it's on." {
+		t.Errorf("missing file: %q", msg)
+	}
+	for _, id := range ids {
+		if metaOf(id) != before[id] {
+			t.Errorf("the check changed %s's meta.json", id)
+		}
+	}
+}
+
 // Its items wait while the scheduler is paused; a new one, after a
 // restart, does them.
 func TestRunGoesOnAfterARestart(t *testing.T) {

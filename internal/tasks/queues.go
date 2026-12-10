@@ -17,6 +17,7 @@ var queueTitles = map[string]string{
 	library.WebCopyQueue:    "Web copies",
 	library.SmallCopyQueue:  "Small copies",
 	library.StoryboardQueue: "Seek previews",
+	library.ChecksumQueue:   "Fingerprints and checks",
 	faces.QueueName:         "Finding faces",
 	subtitles.QueueName:     "Subtitles",
 	suggest.SuggestQueue:    "AI suggestions",

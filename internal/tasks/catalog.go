@@ -56,7 +56,9 @@ type kind struct {
 	byLength bool         // its work takes longer the longer the video
 	byAudio  bool         // the service it uses charges by the length of the sound
 	// needs picks the videos it's for.
-	needs   func(onlyMissing bool) func(library.Video) bool
+	needs func(onlyMissing bool) func(library.Video) bool
+	// skips: of the others, those it can't do yet, which its estimate counts.
+	skips   func(library.Video) bool
 	add     func(id, run string, o Options) error
 	options func(Options) (Options, error) // checks them; nil: it takes none
 	note    func(result any) string        // what the admin should know of an item done, from what its work gave
@@ -112,6 +114,16 @@ func (m *Manager) catalog() []*kind {
 			Available:   true, Scopes: everyScope, OnlyMissing: missingAlways},
 			queue: library.ProbeQueue, add: m.addTo(library.ProbeQueue),
 			needs: always(func(v library.Video) bool { return v.Thumb == "" })},
+		{Kind: Kind{ID: "library.fingerprint", Group: "Library", Title: "Fingerprint originals",
+			Description: "Read each original file and note its fingerprint (a SHA-256 checksum), so a check can tell later if the file changed or was damaged. New videos get one on their own.",
+			Available:   true, Scopes: everyScope, OnlyMissing: missingAlways},
+			queue: library.ChecksumQueue, byLength: true, add: m.addTo(library.ChecksumQueue),
+			needs: always(notFingerprinted)},
+		{Kind: Kind{ID: "library.check", Group: "Library", Title: "Check files for damage",
+			Description: "Read each original file again and compare it with its fingerprint. Files that changed or are missing are listed; nothing is changed. Videos without a fingerprint are skipped.",
+			Available:   true, Scopes: everyScope, OnlyMissing: missingNever},
+			queue: library.ChecksumQueue, byLength: true, add: m.addTo(library.ChecksumQueue),
+			needs: always(library.Video.Fingerprinted), skips: notFingerprinted},
 		{Kind: noFaces(Kind{ID: "faces.scan", Group: "Faces", Title: "Find faces",
 			Description: "Look for faces in the videos not looked at yet, and again in those it failed on.",
 			Scopes:      everyScope, OnlyMissing: missingAlways, SendsTo: recognition.Host()}),
@@ -180,6 +192,8 @@ func missing(applies, has func(library.Video) bool) func(bool) func(library.Vide
 func always(needs func(library.Video) bool) func(bool) func(library.Video) bool {
 	return func(bool) func(library.Video) bool { return needs }
 }
+
+func notFingerprinted(v library.Video) bool { return !v.Fingerprinted() }
 
 // among: for the videos a service lists, as it lists them when asked.
 func among(list func() []string) func(bool) func(library.Video) bool {
@@ -310,6 +324,7 @@ type selection struct {
 	options     Options
 	ids         []string
 	length      float64 // of the videos together, in seconds
+	skipped     int
 }
 
 func (m *Manager) choose(req Request) (selection, error) {
@@ -341,9 +356,12 @@ func (m *Manager) choose(req Request) (selection, error) {
 	needs, narrowed := k.needs(sel.onlyMissing), k.narrowBy(sel.options)
 	all, _ := m.svc.Library.List(sel.scope.query())
 	for _, v := range all {
-		if needs(v) && narrowed(v) {
+		switch {
+		case needs(v) && narrowed(v):
 			sel.ids = append(sel.ids, v.ID)
 			sel.length += v.Duration
+		case k.skips != nil && k.skips(v):
+			sel.skipped++
 		}
 	}
 	return sel, nil
@@ -376,6 +394,7 @@ type Estimate struct {
 	Seconds      int    `json:"seconds"`                // guessed from past work; 0 until some was timed
 	AudioSeconds int    `json:"audioSeconds,omitempty"` // for services that charge by it
 	SendsTo      string `json:"sendsTo,omitempty"`
+	Skipped      int    `json:"skipped,omitempty"` // videos it can't do yet, as its description says why
 }
 
 func (m *Manager) Estimate(req Request) (Estimate, error) {
@@ -383,7 +402,7 @@ func (m *Manager) Estimate(req Request) (Estimate, error) {
 	if err != nil || sel.kind.direct != nil {
 		return Estimate{}, err
 	}
-	e := Estimate{Videos: len(sel.ids), SendsTo: sel.kind.SendsTo}
+	e := Estimate{Videos: len(sel.ids), SendsTo: sel.kind.SendsTo, Skipped: sel.skipped}
 	if sel.kind.byAudio {
 		e.AudioSeconds = int(sel.length)
 	}
