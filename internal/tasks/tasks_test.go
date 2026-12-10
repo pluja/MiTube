@@ -918,10 +918,7 @@ func TestIndexPicturesNeedsAModel(t *testing.T) {
 	}
 	off.Close()
 
-	pictures, err := picsearch.New(lib, ai.Endpoint{URL: "http://ml.example:3003", Model: "ViT-B-32__openai"}, t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
+	pictures := picsearch.New(lib, ai.Endpoint{URL: "http://ml.example:3003", Model: "ViT-B-32__openai"}, t.TempDir())
 	m, err := Open(filepath.Join(t.TempDir(), "tasks.json"))
 	if err != nil {
 		t.Fatal(err)

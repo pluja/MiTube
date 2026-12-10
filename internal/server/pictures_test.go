@@ -58,11 +58,7 @@ func TestSearchByPictures(t *testing.T) {
 				t.Fatalf("ffmpeg: %v %s", err, out)
 			}
 		}
-		pictures, err := picsearch.New(d.Library, ai.Endpoint{URL: fake.URL, Model: "test-model"}, t.TempDir())
-		if err != nil {
-			t.Fatal(err)
-		}
-		d.Pictures = pictures
+		d.Pictures = picsearch.New(d.Library, ai.Endpoint{URL: fake.URL, Model: "test-model"}, t.TempDir())
 	})
 	admin, fam := adminAndFamilyOn(t, srv, st)
 

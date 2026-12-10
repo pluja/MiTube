@@ -158,7 +158,7 @@ func (m *Manager) catalog() []*kind {
 			Scopes:      everyScope, OnlyMissing: missingNever, Options: []Option{titleModeOption()}, SendsTo: titles.Host()}),
 			queue: suggest.ApplyQueue, add: m.addTitles, options: titleMode,
 			needs: among(titles.AIWritten)},
-		{Kind: unless(m.svc.Pictures.Enabled(), "No picture search model is set up (MITUBE_SEARCH_MODEL).")(Kind{
+		{Kind: unless(m.svc.Pictures.Enabled(), m.svc.Pictures.Unavailable())(Kind{
 			ID: "search.pictures", Group: "Search", Title: "Index pictures",
 			Description: "Look at frames of each video, so that searching for what's in them finds it: the sea, a red bus, snow, in any language. New videos are indexed by themselves.",
 			Scopes:      everyScope, OnlyMissing: missingChoice, SendsTo: m.svc.Pictures.Host()}),

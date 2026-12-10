@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -128,9 +129,9 @@ func openLibrary(t *testing.T, root string) *library.Library {
 
 func open(t *testing.T, lib *library.Library, api ai.Endpoint, dir string) *Service {
 	t.Helper()
-	s, err := New(lib, api, dir)
-	if err != nil {
-		t.Fatal(err)
+	s := New(lib, api, dir)
+	if !s.Enabled() {
+		t.Fatal(s.Unavailable())
 	}
 	return s
 }
@@ -291,7 +292,42 @@ func TestEachModelHasItsFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Another model whose name makes the same file name.
-	if _, err := New(lib, ai.Endpoint{URL: "http://127.0.0.1:1", Model: "a_b"}, dir); err == nil {
-		t.Error("fingerprints of another model were loaded")
+	if s := New(lib, ai.Endpoint{URL: "http://127.0.0.1:1", Model: "a_b"}, dir); s.Enabled() || !strings.Contains(s.Unavailable(), "it holds fingerprints of a/b") {
+		t.Errorf("fingerprints of another model were loaded: %q", s.Unavailable())
+	}
+}
+
+// The fingerprints can always be taken again: a file that can't be read,
+// or written afresh, turns search by pictures off and says why, rather
+// than stopping MiTube.
+func TestUnusableFileTurnsSearchOff(t *testing.T) {
+	lib := openLibrary(t, t.TempDir())
+	api := ai.Endpoint{URL: "http://127.0.0.1:1", Model: "test-model"}
+	unreadable := t.TempDir()
+	os.WriteFile(filepath.Join(unreadable, "test-model.bin"), []byte("not fingerprints"), 0o600)
+	s := New(lib, api, unreadable)
+	if s.Enabled() || !strings.Contains(s.Unavailable(), "test-model.bin") {
+		t.Errorf("an unreadable file: %q", s.Unavailable())
+	}
+	if got := found(t, s, "red"); got != nil {
+		t.Errorf("found with search by pictures off: %v", got)
+	}
+
+	if os.Getuid() == 0 {
+		t.Skip("root writes in read-only folders")
+	}
+	damaged := t.TempDir()
+	st := store{file: filepath.Join(damaged, "test-model.bin"), model: "test-model"}
+	v := &video{id: "x"}
+	v.add(0, fingerprintOf(make([]float32, 64)))
+	if err := st.add(v); err != nil {
+		t.Fatal(err)
+	}
+	whole, _ := os.ReadFile(st.file)
+	os.WriteFile(st.file, whole[:len(whole)-20], 0o600)
+	os.Chmod(damaged, 0o500)
+	t.Cleanup(func() { os.Chmod(damaged, 0o700) })
+	if s := New(lib, api, damaged); s.Enabled() || !strings.Contains(s.Unavailable(), "test-model") {
+		t.Errorf("a damaged file that can't be written afresh: %q", s.Unavailable())
 	}
 }

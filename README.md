@@ -617,7 +617,10 @@ MITUBE_SEARCH_MODEL=XLM-Roberta-Large-ViT-H-14__frozen_laion5b_s13b_b90k
 - The fingerprints live in `data/search/<model>.bin` and in memory: about 20 MB per 1,000 videos of
   three minutes with the base model, 40 MB with the large one. A search compares the words with every
   frame. Changing `MITUBE_SEARCH_MODEL` starts a new file and indexes everything again; delete the
-  old file once you're happy.
+  old file once you're happy. The file is named after the model with anything but letters, digits,
+  `.`, `_` and `-` made `_`, so two models whose names differ only there (`a/b` and `a_b`) can't
+  share `data/search`. If the file can't be used, search by pictures is off and the Tasks page says
+  why; move the file away and restart MiTube to index everything again.
 - Results: videos whose pictures show it come after those whose words match, with *Seen at 1:23*,
   which opens that moment. Filters apply to them too, and a time in the search counts: *the sea
   2015* looks for the sea in videos from 2015.

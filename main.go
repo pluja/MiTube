@@ -135,7 +135,7 @@ func serve() {
 	faceAPI := ai.Endpoint{URL: os.Getenv("MITUBE_FACES_ENDPOINT"), Model: env("MITUBE_FACES_MODEL", "buffalo_l")}
 	faceService := faces.New(lib, faceAPI, ppl.Birthdays)
 	searchAPI := must(searchEndpoint(faceAPI.URL, os.Getenv("MITUBE_SEARCH_MODEL")))
-	pictures := must(picsearch.New(lib, searchAPI, filepath.Join(*dataDir, "search")))
+	pictures := picsearch.New(lib, searchAPI, filepath.Join(*dataDir, "search"))
 	waiting := must(suggest.OpenWaiting(filepath.Join(*dataDir, "suggestions.json")))
 	deps := server.Deps{Library: lib, Auth: st, Social: social.NewStore(), Progress: prog, Playlists: pls, People: ppl,
 		Subtitles: subtitles.New(lib, speech, languages), Faces: faceService, Pictures: pictures, Web: web.Dist(),

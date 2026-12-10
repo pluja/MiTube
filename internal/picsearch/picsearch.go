@@ -9,7 +9,9 @@
 package picsearch
 
 import (
+	"cmp"
 	"context"
+	"fmt"
 	"log"
 	"maps"
 	"math"
@@ -43,36 +45,42 @@ type Service struct {
 	searchable []*video        // the videos, for searches to go through; nil after a change
 	wasted     int64           // bytes of records in the file that are no longer used
 	unreadable map[string]bool // videos ffmpeg couldn't read: only tried again when asked
+
+	unavailable string // why it's off
 }
 
 // New loads the fingerprints api's model made, kept in dir, and keeps them
-// up to date as videos arrive. With no model set, it's Off.
-func New(lib *library.Library, api ai.Endpoint, dir string) (*Service, error) {
+// up to date as videos arrive. With no model set, it's Off; with a file it
+// can't use, it's off too, and says why: the fingerprints can be taken
+// again, so that needn't stop MiTube.
+func New(lib *library.Library, api ai.Endpoint, dir string) *Service {
 	s := Off(lib)
 	if !api.Enabled() {
-		return s, nil
+		return s
 	}
-	s.api = api
-	s.store = store{file: filepath.Join(dir, fileName(api.Model)), model: api.Model}
-	videos, wasted, damage, err := s.store.load()
-	if err != nil {
-		return nil, err
-	}
-	s.videos, s.wasted, s.dims = videos, wasted, s.store.dims
-	if damage != nil {
-		log.Printf("picsearch: %s: %v; the videos after it are looked at again", s.store.file, damage)
-		if err := s.store.rewrite(slices.Collect(maps.Values(videos))); err != nil {
-			return nil, err
+	st := store{file: filepath.Join(dir, fileName(api.Model)), model: api.Model}
+	videos, wasted, damage, err := st.load()
+	if err == nil && damage != nil {
+		log.Printf("picsearch: %s: %v; the videos after it are looked at again", st.file, damage)
+		wasted = 0
+		if err = st.rewrite(slices.Collect(maps.Values(videos))); err != nil {
+			err = fmt.Errorf("%s: %w", st.file, err)
 		}
-		s.wasted = 0
 	}
+	if err != nil {
+		log.Printf("picsearch: OFF: %v", err)
+		s.unavailable = fmt.Sprintf("Search by pictures is off: %v. Move the file away and restart MiTube to index the pictures again.", err)
+		return s
+	}
+	s.api, s.store = api, st
+	s.videos, s.wasted, s.dims = videos, wasted, st.dims
 	frames := 0
 	for _, v := range videos {
 		frames += len(v.at)
 	}
 	log.Printf("picsearch: %d videos, %d frames (%.1f MB) of %s", len(videos), frames, float64(s.store.size)/(1<<20), api.Model)
 	go s.keepUp()
-	return s, nil
+	return s
 }
 
 // Off is the service when search by pictures is turned off.
@@ -84,6 +92,14 @@ func Off(lib *library.Library) *Service {
 }
 
 func (s *Service) Enabled() bool { return s.api.Enabled() }
+
+// Unavailable says why search by pictures is off; empty while it's on.
+func (s *Service) Unavailable() string {
+	if s.Enabled() {
+		return ""
+	}
+	return cmp.Or(s.unavailable, "No picture search model is set up (MITUBE_SEARCH_MODEL).")
+}
 
 func (s *Service) Host() string { return s.api.Host() }
 
