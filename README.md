@@ -505,6 +505,7 @@ make dev-demo # make dev on it; with MITUBE_TRANSCRIPTION_API_* and MITUBE_LLM_*
 make dev      # Go API on :8080 + Vite hot reload on http://localhost:5173
 make run      # production build, served on :8080
 make test     # Go tests, including the guest-link security tests
+cd web && npm test   # web helpers (dates, ages, links) with Node's own test runner; needs Node ≥ 22.15
 ```
 
 ```

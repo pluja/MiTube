@@ -1,0 +1,39 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { editUrl, eventUrl, faceKey, faceUrl, filterUrl, personUrl, playlistUrl, watchAtUrl, watchUrl } from '../src/lib/urls.js';
+
+describe('page URLs', () => {
+  it('escape what they are given', () => {
+    assert.equal(watchUrl('2026-08-02_beach day'), '/watch/2026-08-02_beach%20day');
+    assert.equal(editUrl('a/b?c'), '/edit/a%2Fb%3Fc');
+    assert.equal(playlistUrl('p#1'), '/playlist/p%231');
+    assert.equal(personUrl('Zoë & Ana'), '/person/Zo%C3%AB%20%26%20Ana');
+    assert.equal(eventUrl('2026-08 Crete'), '/event/2026-08%20Crete');
+  });
+
+  it('watchUrl can play from a playlist', () => {
+    assert.equal(watchUrl('v1', 'summer & sea'), '/watch/v1?list=summer%20%26%20sea');
+    assert.equal(watchUrl('v1', ''), '/watch/v1');
+  });
+
+  it('watchAtUrl starts at a whole second', () => {
+    assert.equal(watchAtUrl('v1', 65.9), '/watch/v1?t=65');
+  });
+
+  it('filterUrl searches for one value', () => {
+    assert.equal(filterUrl('tag', 'summer & sea'), '/results?tag=summer%20%26%20sea');
+    assert.equal(filterUrl('year', 1990), '/results?year=1990');
+  });
+});
+
+describe('faces', () => {
+  const face = { video: '2026-08-02_beach day', n: 3 };
+
+  it('faceUrl is the picture of one face found in a video', () => {
+    assert.equal(faceUrl(face), '/media/faces/2026-08-02_beach%20day/3');
+  });
+
+  it('faceKey tells faces apart across videos', () => {
+    assert.equal(faceKey(face), '2026-08-02_beach day/3');
+  });
+});
