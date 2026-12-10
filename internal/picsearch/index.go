@@ -29,12 +29,14 @@ func (s *Service) index(id string) (any, error) {
 		return nil, library.ErrNotFound
 	}
 	prints, err := s.look(v)
-	if err != nil {
-		if !errors.Is(err, errService) {
-			s.mu.Lock()
-			s.unreadable[id] = true
-			s.mu.Unlock()
-		}
+	switch {
+	case errors.Is(err, errService):
+		s.jobs.PauseFor(fmt.Sprintf("%s failed, so indexing waits. MiTube tries it again every 15 minutes; Resume tries now.", s.Host()))
+		return nil, err
+	case err != nil:
+		s.mu.Lock()
+		s.unreadable[id] = true
+		s.mu.Unlock()
 		return nil, err
 	}
 	return nil, s.put(prints)

@@ -43,11 +43,21 @@ type Service struct {
 
 func New(lib *library.Library, api ai.Endpoint, birthdays func() map[string]string) *Service {
 	s := &Service{lib: lib, api: api, birthdays: birthdays, idx: newIndex(), damaged: map[string]bool{}}
-	s.jobs = lib.Jobs().New(QueueName, jobs.Heavy, func(id string) (any, error) { return s.Rescan(id) })
+	s.jobs = lib.Jobs().New(QueueName, jobs.Heavy, s.scanQueued)
 	if api.Enabled() {
 		go s.keepUp()
 	}
 	return s
+}
+
+// scanQueued is Rescan for the queue, which waits while the service fails
+// rather than reading each video waiting only to fail on it.
+func (s *Service) scanQueued(id string) (any, error) {
+	result, err := s.Rescan(id)
+	if errors.Is(err, errService) {
+		s.jobs.PauseFor(fmt.Sprintf("%s failed, so finding faces waits. MiTube tries it again every 15 minutes; Resume tries now.", s.Host()))
+	}
+	return result, err
 }
 
 func (s *Service) Enabled() bool { return s.api.Enabled() }
@@ -65,7 +75,8 @@ func (s *Service) keepUp() {
 // RequestAll queues every video not scanned yet, if the service answers;
 // otherwise each would fail in turn. A video ffmpeg couldn't read (a
 // damaged file) is only tried again on retry, or each round would read it
-// again; one the service failed on is tried again each round.
+// again; one the service failed on is tried again each round, and scans
+// paused as it failed go on.
 func (s *Service) RequestAll(ctx context.Context, retry bool) (int, error) {
 	if !s.Enabled() {
 		return 0, nil
@@ -73,6 +84,7 @@ func (s *Service) RequestAll(ctx context.Context, retry bool) (int, error) {
 	if err := s.Ping(ctx); err != nil {
 		return 0, err
 	}
+	s.jobs.EndPauseFor()
 	return s.queue(s.missing(retry)), nil
 }
 

@@ -18,6 +18,7 @@
   {#snippet meta()}
     <div class="meta">
       <span>{queueText(queue)}</span>
+      {#if queue.why}<span class="why">{queue.why}</span>{/if}
       {#if queue.working?.progress}<ProgressBar value={queue.working.progress} label="{queue.title}: {queue.working.title}" />{/if}
     </div>
   {/snippet}
@@ -33,4 +34,5 @@
 
 <style>
   .meta { display: flex; flex-direction: column; gap: var(--sp-2); max-width: 560px; }
+  .why { color: var(--text); }
 </style>

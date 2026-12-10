@@ -45,6 +45,7 @@ type Queue struct {
 	working *item
 	queued  int
 	paused  bool
+	why     string // paused by its own work (PauseFor): why
 	batch   Batch
 	started time.Time // the batch's
 }
@@ -333,14 +334,34 @@ func (q *Queue) report() Batch {
 func (q *Queue) Pause() {
 	q.s.mu.Lock()
 	defer q.s.mu.Unlock()
-	q.paused = true
+	q.paused, q.why = true, ""
 }
 
 func (q *Queue) Resume() {
 	q.s.mu.Lock()
 	defer q.s.mu.Unlock()
-	q.paused = false
+	q.paused, q.why = false, ""
 	q.s.dispatch()
+}
+
+// PauseFor is Pause by the queue's own work, as when a service it needs
+// stops answering, rather than each item waiting failing in turn. why
+// tells people.
+func (q *Queue) PauseFor(why string) {
+	q.s.mu.Lock()
+	defer q.s.mu.Unlock()
+	q.paused, q.why = true, why
+}
+
+// EndPauseFor resumes the queue if its work paused it; a person's pause
+// is theirs to end.
+func (q *Queue) EndPauseFor() {
+	q.s.mu.Lock()
+	defer q.s.mu.Unlock()
+	if q.paused && q.why != "" {
+		q.paused, q.why = false, ""
+		q.s.dispatch()
+	}
 }
 
 func (q *Queue) Paused() bool {
@@ -412,6 +433,7 @@ type Report struct {
 	Name     string
 	Heavy    bool
 	Paused   bool
+	Why      string // paused by its own work: why
 	Working  string // the item being worked on
 	Progress float64
 	Waiting  int
@@ -421,7 +443,7 @@ type Report struct {
 func (q *Queue) Report() Report {
 	q.s.mu.Lock()
 	defer q.s.mu.Unlock()
-	r := Report{Name: q.name, Heavy: q.class == Heavy, Paused: q.paused, Waiting: q.queued, Batch: q.report()}
+	r := Report{Name: q.name, Heavy: q.class == Heavy, Paused: q.paused, Why: q.why, Waiting: q.queued, Batch: q.report()}
 	if q.working != nil {
 		r.Working, r.Progress = q.working.id, q.working.status.Progress
 	}

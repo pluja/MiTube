@@ -32,7 +32,8 @@ type QueueView struct {
 	Title   string   `json:"title"`
 	Heavy   bool     `json:"heavy"`
 	Paused  bool     `json:"paused"`
-	Working *Working `json:"working"` // null when idle
+	Why     string   `json:"why,omitempty"` // paused by its own work, not a person: why
+	Working *Working `json:"working"`       // null when idle
 	Waiting int      `json:"waiting"`
 	Failed  int      `json:"failed"` // since the queue was last idle
 	Left    int      `json:"left"`   // seconds, guessed from its work so far; 0 when unknown
@@ -86,7 +87,7 @@ func (m *Manager) Live() Live {
 	for _, q := range m.jobs.Queues() {
 		report := q.Report()
 		v := QueueView{Name: report.Name, Title: cmp.Or(queueTitles[report.Name], report.Name), Heavy: report.Heavy,
-			Paused: report.Paused, Waiting: report.Waiting, Failed: len(report.Batch.Failed), Left: report.Batch.Left}
+			Paused: report.Paused, Why: report.Why, Waiting: report.Waiting, Failed: len(report.Batch.Failed), Left: report.Batch.Left}
 		if report.Working != "" {
 			v.Working = &Working{ID: report.Working, Title: report.Working, Progress: report.Progress}
 			if video, ok := m.svc.Library.Find(report.Working); ok {

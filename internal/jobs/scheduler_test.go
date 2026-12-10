@@ -188,6 +188,40 @@ func TestPausing(t *testing.T) {
 	assertState(t, other, "d", "done")
 }
 
+// Work can pause its own queue, saying why, as when a service it needs
+// stops answering: what waits stays waiting rather than failing in turn.
+func TestPausingForAReason(t *testing.T) {
+	var q *Queue
+	q = New("q", func(id string) (any, error) {
+		if id == "a" {
+			q.PauseFor("The service doesn't answer.")
+			return nil, errors.New("no answer")
+		}
+		return nil, nil
+	})
+	q.Add("a")
+	q.Add("b")
+	waitFor(t, func() bool { return q.Status("a").State == "failed" })
+	time.Sleep(20 * time.Millisecond)
+	assertState(t, q, "b", "queued")
+	if r := q.Report(); !r.Paused || r.Why != "The service doesn't answer." {
+		t.Errorf("paused by its work: %+v", r)
+	}
+
+	q.Pause() // a person's pause is theirs to end
+	q.EndPauseFor()
+	if r := q.Report(); !r.Paused || r.Why != "" {
+		t.Errorf("paused by a person: %+v", r)
+	}
+	q.PauseFor("The service doesn't answer.")
+	q.EndPauseFor()
+	q.Wait()
+	assertState(t, q, "b", "done")
+	if r := q.Report(); r.Paused || r.Why != "" {
+		t.Errorf("resumed: %+v", r)
+	}
+}
+
 func TestCancelling(t *testing.T) {
 	s := NewScheduler()
 	gate := make(chan struct{})

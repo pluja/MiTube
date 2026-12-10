@@ -136,10 +136,12 @@ func (s *Service) Indexed(v library.Video) bool {
 
 // queueMissing queues the videos not indexed yet, but for those ffmpeg
 // couldn't read, if the service answers; otherwise each would fail in turn.
+// Indexing paused as the service failed goes on.
 func (s *Service) queueMissing() {
 	if !s.answers() {
 		return
 	}
+	s.jobs.EndPauseFor()
 	s.mu.Lock()
 	unreadable := maps.Clone(s.unreadable)
 	s.mu.Unlock()

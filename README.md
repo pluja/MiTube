@@ -438,7 +438,9 @@ for many videos at once.
 
 - **Running now:** each task run with its progress, and each queue of work (web copies, faces,
   subtitles…) with what it's doing and about how long is left. Pause, resume or cancel any of
-  them, pause everything at once, or retry what failed.
+  them, pause everything at once, or retry what failed. When the service faces or picture search
+  need fails, their queue pauses and says so, rather than failing each video in turn; it goes on
+  by itself once the service answers again (MiTube asks every 15 minutes), or on *Resume*.
 - **Start a task:** look for new files; make web copies, small copies, seek previews or missing
   thumbnails; find faces; make subtitles; suggest titles and descriptions, or redo the AI's. Pick all videos,
   a year, a person or a source, and for some tasks whether to redo what's already there. Before you

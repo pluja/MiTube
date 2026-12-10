@@ -1,6 +1,7 @@
 package faces
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -277,6 +279,68 @@ func TestOnlyDamagedVideosAreSkipped(t *testing.T) {
 	}
 	if got := s.missing(true); len(got) != 2 {
 		t.Errorf("missing on retry: %v", got)
+	}
+}
+
+// When the service fails, finding faces pauses and says why, rather than
+// reading each video waiting only to fail on it; it goes on once the
+// service answers again.
+func TestServiceFailingPausesScans(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	var failing atomic.Bool
+	failing.Store(true)
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/ping":
+			w.Write([]byte("pong"))
+		case failing.Load():
+			http.Error(w, "out of memory", 500)
+		default:
+			w.Write([]byte(`{"facial-recognition": []}`))
+		}
+	}))
+	defer fake.Close()
+	ids := []string{"2001-01-01_a", "2002-01-01_b"}
+	s, lib := newLibrary(t, map[string][]vector{ids[0]: nil, ids[1]: nil}, nil)
+	for _, id := range ids {
+		v, _ := lib.Get(id)
+		if out, err := exec.Command("ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x240:duration=3",
+			"-c:v", "libx264", "-pix_fmt", "yuv420p", v.VideoFile()).CombinedOutput(); err != nil {
+			t.Fatalf("ffmpeg: %v %s", err, out)
+		}
+	}
+	s.api = ai.Endpoint{URL: fake.URL, Model: "test"}
+	s.sync()
+	for _, id := range ids {
+		os.Remove(filepath.Join(s.idx.videos[id].v.Dir(), library.FacesFile))
+		s.idx.videos[id].scanned = false
+	}
+
+	if _, err := s.RequestAll(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if r := s.jobs.Report(); len(r.Batch.Failed) == 1 && r.Working == "" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the first video never failed: %+v", s.jobs.Report())
+		}
+	}
+	time.Sleep(20 * time.Millisecond)
+	if r := s.jobs.Report(); !r.Paused || !strings.Contains(r.Why, s.Host()) || r.Waiting != 1 || len(r.Batch.Failed) != 1 {
+		t.Errorf("after the service failed: %+v", r)
+	}
+
+	failing.Store(false)
+	if _, err := s.RequestAll(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	s.jobs.Wait()
+	if left := s.Unscanned(); len(left) != 0 {
+		t.Errorf("not scanned once the service answers again: %v", left)
 	}
 }
 

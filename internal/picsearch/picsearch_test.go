@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"mitube/internal/ai"
 	"mitube/internal/library"
@@ -23,8 +24,9 @@ import (
 // is its average colour, and words name a colour, or else nothing seen.
 type fakeCLIP struct {
 	mu       sync.Mutex
-	pictures int // frames asked about
-	words    int // words asked about
+	pictures int  // frames asked about
+	words    int  // words asked about
+	down     bool // answers what it's asked with an error, but pings
 }
 
 var colours = map[string][3]float32{"red": {1, 0, 0}, "rojo": {1, 0, 0}, "green": {0, 1, 0}, "blue": {0, 0, 1}}
@@ -42,6 +44,10 @@ func (f *fakeCLIP) serve(t *testing.T) ai.Endpoint {
 		}
 		if r.URL.Path != "/predict" || r.ParseMultipartForm(10<<20) != nil {
 			http.Error(w, "bad request", 400)
+			return
+		}
+		if f.isDown() {
+			http.Error(w, "out of memory", 500)
 			return
 		}
 		v := make([]float32, 64)
@@ -84,6 +90,18 @@ func (f *fakeCLIP) count(n *int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	*n++
+}
+
+func (f *fakeCLIP) isDown() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.down
+}
+
+func (f *fakeCLIP) setDown(down bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.down = down
 }
 
 func (f *fakeCLIP) asked() (pictures, words int) {
@@ -195,6 +213,43 @@ func TestIndexKeepsOneFrameAShotAndReloads(t *testing.T) {
 	if len(items) != 2 || items[0].ID != "2001-01-01_red-kite" || items[0].SeenAt != nil ||
 		items[1].ID != "2002-01-01_two-shots" || items[1].SeenAt == nil || *items[1].SeenAt != 0 {
 		t.Errorf("listed: %+v", items)
+	}
+}
+
+// When the service fails, indexing pauses and says why, rather than
+// reading each video waiting only to fail on it; it goes on once the
+// service answers again.
+func TestServiceFailingPausesIndexing(t *testing.T) {
+	root := t.TempDir()
+	colourClips(t, root)
+	lib := openLibrary(t, root)
+	var clip fakeCLIP
+	clip.setDown(true)
+	s := open(t, lib, clip.serve(t), t.TempDir())
+
+	s.queueMissing()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if r := s.jobs.Report(); len(r.Batch.Failed) == 1 && r.Working == "" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the first video never failed: %+v", s.jobs.Report())
+		}
+	}
+	time.Sleep(20 * time.Millisecond)
+	if r := s.jobs.Report(); !r.Paused || !strings.Contains(r.Why, s.Host()) || r.Waiting != 1 || len(r.Batch.Failed) != 1 {
+		t.Errorf("after the service failed: %+v", r)
+	}
+
+	clip.setDown(false)
+	indexAll(s)
+	for _, id := range []string{"2001-01-01_red-kite", "2002-01-01_two-shots"} {
+		if v, _ := lib.Get(id); !s.Indexed(v) {
+			t.Errorf("%s isn't indexed once the service answers again", id)
+		}
+	}
+	if r := s.jobs.Report(); r.Paused {
+		t.Errorf("still paused: %+v", r)
 	}
 }
 
