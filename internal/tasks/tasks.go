@@ -20,6 +20,7 @@ import (
 	"mitube/internal/faces"
 	"mitube/internal/jobs"
 	"mitube/internal/library"
+	"mitube/internal/picsearch"
 	"mitube/internal/subtitles"
 	"mitube/internal/suggest"
 )
@@ -30,6 +31,7 @@ type Services struct {
 	Subtitles *subtitles.Service
 	Suggest   *suggest.Service
 	Faces     *faces.Service
+	Pictures  *picsearch.Service
 	Rescan    func() error // reads the library from disk again
 	OnChange  func()       // told when runs, queues or settings change; must return quickly
 }

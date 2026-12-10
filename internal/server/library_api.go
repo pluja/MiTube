@@ -22,7 +22,7 @@ func (s *Server) cards(vs []library.Video) []card {
 }
 
 func (s *Server) listVideos(w http.ResponseWriter, r *http.Request, _ *auth.User) {
-	lq := libraryQuery(r)
+	lq, picturesErr := s.searchQuery(r)
 	if id := r.URL.Query().Get("event"); id != "" {
 		e, ok := s.lib.Event(id, s.people.Birthdays())
 		if !ok {
@@ -33,7 +33,7 @@ func (s *Server) listVideos(w http.ResponseWriter, r *http.Request, _ *auth.User
 	}
 	lq.Offset, lq.Limit = page(r, 60, 200)
 	items, total := s.lib.List(lq)
-	writeJSON(w, map[string]any{"items": s.cards(items), "total": total})
+	writeJSON(w, map[string]any{"items": s.cards(items), "total": total, "picturesFailed": picturesErr != nil})
 }
 
 func libraryQuery(r *http.Request) library.Query {
@@ -42,6 +42,16 @@ func libraryQuery(r *http.Request) library.Query {
 		Q: q.Get("q"), Tag: q.Get("tag"), Person: q.Get("person"), Author: q.Get("author"), Year: q.Get("year"), Source: q.Get("source"),
 		Place: q.Get("place"), Camera: q.Get("camera"), From: q.Get("from"), To: q.Get("to"), Order: library.Order(q.Get("order")),
 	}
+}
+
+// searchQuery is the request's query, with the videos whose pictures show
+// what it searches for. If the service fails, the words still find what
+// they find: the error says why nothing else was.
+func (s *Server) searchQuery(r *http.Request) (library.Query, error) {
+	q := libraryQuery(r)
+	pictures, err := s.pictures.Find(r.Context(), library.PictureWords(q.Q))
+	q.Pictures = pictures
+	return q, err
 }
 
 type socialSummary struct {
@@ -86,8 +96,11 @@ func (s *Server) getEvent(w http.ResponseWriter, r *http.Request, _ *auth.User) 
 	writeJSON(w, e)
 }
 
+// facets: with the picture search failing, the counts are of word matches,
+// as the list is, which says so.
 func (s *Server) facets(w http.ResponseWriter, r *http.Request, _ *auth.User) {
-	writeJSON(w, s.lib.Facets(libraryQuery(r)))
+	q, _ := s.searchQuery(r)
+	writeJSON(w, s.lib.Facets(q))
 }
 
 // Comments are reindexed in the background, after Scan returns.

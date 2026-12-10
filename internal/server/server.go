@@ -16,6 +16,7 @@ import (
 	"mitube/internal/faces"
 	"mitube/internal/library"
 	"mitube/internal/people"
+	"mitube/internal/picsearch"
 	"mitube/internal/playlists"
 	"mitube/internal/progress"
 	"mitube/internal/social"
@@ -45,6 +46,7 @@ type Deps struct {
 	Subtitles *subtitles.Service // optional AI: each works only if configured
 	Suggest   *suggest.Service
 	Faces     *faces.Service
+	Pictures  *picsearch.Service
 	Tasks     *tasks.Manager // opened, not started
 	Web       fs.FS          // the built frontend
 }
@@ -59,6 +61,7 @@ type Server struct {
 	subtitles *subtitles.Service
 	suggest   *suggest.Service
 	faces     *faces.Service
+	pictures  *picsearch.Service
 	tasks     *tasks.Manager
 	live      *hub
 	web       fs.FS
@@ -75,7 +78,7 @@ type Server struct {
 func New(d Deps, opt Options) *Server {
 	s := &Server{
 		lib: d.Library, auth: d.Auth, social: d.Social, progress: d.Progress, playlists: d.Playlists, people: d.People,
-		subtitles: d.Subtitles, suggest: d.Suggest, faces: d.Faces, tasks: d.Tasks, live: newHub(),
+		subtitles: d.Subtitles, suggest: d.Suggest, faces: d.Faces, pictures: d.Pictures, tasks: d.Tasks, live: newHub(),
 		web: d.Web, mux: http.NewServeMux(), opt: opt,
 		loginLimit: auth.NewLimiter(10, 15*time.Minute),
 		tokenLimit: auth.NewLimiter(20, 15*time.Minute),
@@ -93,10 +96,13 @@ func New(d Deps, opt Options) *Server {
 	if s.faces == nil {
 		s.faces = faces.New(d.Library, ai.Endpoint{}, nil)
 	}
+	if s.pictures == nil {
+		s.pictures = picsearch.Off(d.Library)
+	}
 	s.lib.Watch(s.live)
 	s.lib.Jobs().Watch(s.live.jobChanged)
 	s.tasks.Start(tasks.Services{Library: s.lib, Subtitles: s.subtitles, Suggest: s.suggest, Faces: s.faces,
-		Rescan: s.Scan, OnChange: s.live.tasksChanged})
+		Pictures: s.pictures, Rescan: s.Scan, OnChange: s.live.tasksChanged})
 	m := s.mux
 
 	m.HandleFunc("GET /api/auth/me", s.me)

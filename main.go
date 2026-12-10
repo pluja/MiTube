@@ -32,6 +32,8 @@
 //
 //	MITUBE_FACES_ENDPOINT              Immich's machine-learning service, e.g. http://immich-machine-learning:3003
 //	MITUBE_FACES_MODEL                 its face model (default buffalo_l, Immich's default)
+//	MITUBE_SEARCH_MODEL                a CLIP model, to search by what's in the pictures with the
+//	                                   same service, e.g. XLM-Roberta-Large-ViT-H-14__frozen_laion5b_s13b_b90k
 package main
 
 import (
@@ -55,6 +57,7 @@ import (
 	"mitube/internal/faces"
 	"mitube/internal/library"
 	"mitube/internal/people"
+	"mitube/internal/picsearch"
 	"mitube/internal/playlists"
 	"mitube/internal/progress"
 	"mitube/internal/server"
@@ -131,8 +134,10 @@ func serve() {
 	}
 	faceAPI := ai.Endpoint{URL: os.Getenv("MITUBE_FACES_ENDPOINT"), Model: env("MITUBE_FACES_MODEL", "buffalo_l")}
 	faceService := faces.New(lib, faceAPI, ppl.Birthdays)
+	searchAPI := must(searchEndpoint(faceAPI.URL, os.Getenv("MITUBE_SEARCH_MODEL")))
+	pictures := must(picsearch.New(lib, searchAPI, filepath.Join(*dataDir, "search")))
 	deps := server.Deps{Library: lib, Auth: st, Social: social.NewStore(), Progress: prog, Playlists: pls, People: ppl,
-		Subtitles: subtitles.New(lib, speech, languages), Faces: faceService, Web: web.Dist(),
+		Subtitles: subtitles.New(lib, speech, languages), Faces: faceService, Pictures: pictures, Web: web.Dist(),
 		Suggest: suggest.New(lib, vision, lib.Language(), faceService.Likenesses, ppl.Birthdays),
 		Tasks:   must(tasks.Open(filepath.Join(*dataDir, "tasks.json")))}
 	h := server.New(deps, server.Options{TrustProxy: os.Getenv("MITUBE_TRUST_PROXY") == "1"})
@@ -162,6 +167,18 @@ func serve() {
 	if err := h.Close(); err != nil {
 		log.Printf("tasks: %v", err)
 	}
+}
+
+// searchEndpoint: search by pictures is off without a model, and uses the
+// face service's address.
+func searchEndpoint(facesURL, model string) (ai.Endpoint, error) {
+	switch {
+	case model == "":
+		return ai.Endpoint{}, nil
+	case facesURL == "":
+		return ai.Endpoint{}, errors.New("MITUBE_SEARCH_MODEL needs MITUBE_FACES_ENDPOINT: pictures are searched with the same Immich machine-learning service")
+	}
+	return ai.Endpoint{URL: facesURL, Model: model}, nil
 }
 
 func resetPassword(name string) {

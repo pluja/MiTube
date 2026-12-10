@@ -22,6 +22,7 @@ import (
 	"mitube/internal/faces"
 	"mitube/internal/jobs"
 	"mitube/internal/library"
+	"mitube/internal/picsearch"
 	"mitube/internal/subtitles"
 	"mitube/internal/suggest"
 )
@@ -58,7 +59,7 @@ func openLibrary(t *testing.T, root string) *library.Library {
 func services(lib *library.Library, transcription, recognition ai.Endpoint) Services {
 	return Services{Library: lib, Rescan: lib.Scan, OnChange: func() {},
 		Subtitles: subtitles.New(lib, transcription, nil), Suggest: suggest.New(lib, ai.Endpoint{}, "en", nil, nil),
-		Faces: faces.New(lib, recognition, nil)}
+		Faces: faces.New(lib, recognition, nil), Pictures: picsearch.Off(lib)}
 }
 
 func start(t *testing.T, lib *library.Library, file string) *Manager {
@@ -640,6 +641,61 @@ func TestRequestsAreChecked(t *testing.T) {
 	for _, k := range m.Catalog() {
 		if k.ID == "subtitles.make" && (k.Available || k.SendsTo != "" || k.Options[0].Choices[0].Value != "") {
 			t.Errorf("subtitles without a service: %+v", k)
+		}
+	}
+}
+
+func TestIndexPicturesNeedsAModel(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"2001-01-01_a", "2002-01-01_b"} {
+		dir := filepath.Join(root, name)
+		os.MkdirAll(dir, 0o755)
+		os.WriteFile(filepath.Join(dir, "video.mp4"), []byte("not really a video"), 0o644)
+		os.WriteFile(filepath.Join(dir, library.MetaFile), []byte(`{"title":"`+name+`","date":"`+name[:10]+
+			`","video":"video.mp4","duration":10,"videoCodec":"h264","probed":99}`), 0o644)
+	}
+	lib := openLibrary(t, root)
+	kindOf := func(m *Manager) Kind {
+		for _, k := range m.Catalog() {
+			if k.ID == "search.pictures" {
+				return k
+			}
+		}
+		t.Fatal("no search.pictures in the catalog")
+		return Kind{}
+	}
+	all := Request{Kind: "search.pictures", Scope: Scope{Type: "all"}}
+
+	off := start(t, lib, filepath.Join(t.TempDir(), "tasks.json"))
+	if k := kindOf(off); k.Available || k.SendsTo != "" || !strings.Contains(k.Unavailable, "MITUBE_SEARCH_MODEL") {
+		t.Errorf("without a model: %+v", k)
+	}
+	if _, err := off.Estimate(all); err == nil {
+		t.Error("an estimate without a model")
+	}
+	off.Close()
+
+	pictures, err := picsearch.New(lib, ai.Endpoint{URL: "http://ml.example:3003", Model: "ViT-B-32__openai"}, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := Open(filepath.Join(t.TempDir(), "tasks.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Start(Services{Library: lib, Rescan: lib.Scan, OnChange: func() {},
+		Subtitles: subtitles.New(lib, ai.Endpoint{}, nil), Suggest: suggest.New(lib, ai.Endpoint{}, "en", nil, nil),
+		Faces: faces.New(lib, ai.Endpoint{}, nil), Pictures: pictures})
+	defer m.Close()
+	if k := kindOf(m); !k.Available || k.SendsTo != "ml.example:3003" || k.OnlyMissing != missingChoice || len(k.Scopes) != 4 {
+		t.Errorf("with a model: %+v", k)
+	}
+	for _, c := range []struct {
+		scope Scope
+		want  int
+	}{{Scope{Type: "all"}, 2}, {Scope{Type: "year", Value: "2002"}, 1}, {Scope{Type: "source", Value: "USB"}, 0}} {
+		if e, err := m.Estimate(Request{Kind: "search.pictures", Scope: c.scope}); err != nil || e.Videos != c.want || e.SendsTo != "ml.example:3003" {
+			t.Errorf("%+v: %+v %v, want %d videos", c.scope, e, err, c.want)
 		}
 	}
 }

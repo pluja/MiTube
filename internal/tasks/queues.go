@@ -7,6 +7,7 @@ import (
 	"mitube/internal/faces"
 	"mitube/internal/jobs"
 	"mitube/internal/library"
+	"mitube/internal/picsearch"
 	"mitube/internal/subtitles"
 	"mitube/internal/suggest"
 	"mitube/internal/usererr"
@@ -22,6 +23,7 @@ var queueTitles = map[string]string{
 	subtitles.QueueName:     "Subtitles",
 	suggest.SuggestQueue:    "AI suggestions",
 	suggest.ApplyQueue:      "AI titles",
+	picsearch.QueueName:     "Indexing pictures",
 }
 
 // QueueView is a job queue as the API shows it.

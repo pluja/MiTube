@@ -9,6 +9,7 @@ import (
 	"mitube/internal/calendar"
 	"mitube/internal/faces"
 	"mitube/internal/library"
+	"mitube/internal/picsearch"
 	"mitube/internal/subtitles"
 	"mitube/internal/suggest"
 	"mitube/internal/usererr"
@@ -17,7 +18,7 @@ import (
 // Kind is a task in the catalog, as the Tasks page shows it.
 type Kind struct {
 	ID          string   `json:"id"`
-	Group       string   `json:"group"` // Library | Faces | Subtitles | Titles
+	Group       string   `json:"group"` // Library | Faces | Subtitles | Titles | Search
 	Title       string   `json:"title"`
 	Description string   `json:"description"`
 	Available   bool     `json:"available"`
@@ -157,6 +158,12 @@ func (m *Manager) catalog() []*kind {
 			Scopes:      everyScope, OnlyMissing: missingNever, SendsTo: titles.Host()}),
 			queue: suggest.ApplyQueue, add: m.addTo(suggest.ApplyQueue),
 			needs: among(titles.AITitled)},
+		{Kind: unless(m.svc.Pictures.Enabled(), "No picture search model is set up (MITUBE_SEARCH_MODEL).")(Kind{
+			ID: "search.pictures", Group: "Search", Title: "Index pictures",
+			Description: "Look at frames of each video, so that searching for what's in them finds it: the sea, a red bus, snow, in any language. New videos are indexed by themselves.",
+			Scopes:      everyScope, OnlyMissing: missingChoice, SendsTo: m.svc.Pictures.Host()}),
+			queue: picsearch.QueueName, byLength: true, add: m.addTo(picsearch.QueueName),
+			needs: missing(picsearch.Indexable, m.svc.Pictures.Indexed)},
 	}
 }
 

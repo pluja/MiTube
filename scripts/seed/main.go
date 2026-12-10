@@ -25,6 +25,7 @@ import (
 	"mitube/internal/faces"
 	"mitube/internal/library"
 	"mitube/internal/people"
+	"mitube/internal/picsearch"
 	"mitube/internal/playlists"
 	"mitube/internal/randid"
 	"mitube/internal/social"
@@ -203,7 +204,7 @@ func remakeSeekPreviews(lib *library.Library, by tasks.Admin) {
 	m := must.Get(tasks.Open(filepath.Join(*dataDir, "tasks.json")))
 	m.Start(tasks.Services{Library: lib, Subtitles: subtitles.New(lib, ai.Endpoint{}, nil),
 		Suggest: suggest.New(lib, ai.Endpoint{}, "en", nil, nil), Faces: faces.New(lib, ai.Endpoint{}, nil),
-		Rescan: lib.Scan, OnChange: func() {}})
+		Pictures: picsearch.Off(lib), Rescan: lib.Scan, OnChange: func() {}})
 	onlyMissing := false
 	must.Get(m.Begin(tasks.Request{Kind: "library.storyboards", Scope: tasks.Scope{Type: "person", Value: "Leo"}, OnlyMissing: &onlyMissing}, by))
 	for deadline := time.Now().Add(2 * time.Minute); len(m.Live().Runs) > 0; time.Sleep(100 * time.Millisecond) {
