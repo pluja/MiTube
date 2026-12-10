@@ -50,11 +50,11 @@ type Video struct {
 	// Storyboard: URL of the frames the seek bar shows, empty until made.
 	Storyboard string `json:"storyboard,omitempty"`
 	// Transcode is nil unless a web copy is queued, in progress or failed.
-	Transcode  *jobs.Status `json:"transcode,omitempty"`
-	Captions   bool         `json:"captions,omitempty"` // the subtitles have words in them
-	transcript string       // the subtitles' plain text
-	dir        string       // the video's folder; for source videos, its folder in data/sources
-	file       string       // source videos: the video file, outside the library
+	Transcode *jobs.Status `json:"transcode,omitempty"`
+	Captions  bool         `json:"captions,omitempty"` // the subtitles have words in them
+	search    searchText
+	dir       string // the video's folder; for source videos, its folder in data/sources
+	file      string // source videos: the video file, outside the library
 }
 
 func (v *Video) Dir() string { return v.dir }

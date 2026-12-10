@@ -405,6 +405,7 @@ func (v *Video) finishLoad() {
 		}
 	}
 	v.refreshPictures()
+	v.indexDetails()
 	v.loadTranscript()
 }
 

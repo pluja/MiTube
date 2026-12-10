@@ -296,7 +296,7 @@ func (s *Service) sameDay(v library.Video) []string {
 	if !library.IsDay(v.Date) || v.DateGuessed {
 		return nil
 	}
-	all, _ := s.lib.List(library.Query{From: v.Date, To: v.Date, Oldest: true})
+	all, _ := s.lib.List(library.Query{From: v.Date, To: v.Date, Order: library.Oldest})
 	var titles []string
 	for _, other := range all {
 		if other.ID != v.ID && !other.DateGuessed && len(titles) < 10 {

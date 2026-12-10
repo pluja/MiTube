@@ -232,6 +232,7 @@ func (l *Library) applyMeta(id string, m Meta) (nowShown bool) {
 	}
 	subtitlesChanged := v.Subtitles != m.Subtitles
 	v.Meta = m
+	v.indexDetails()
 	if subtitlesChanged {
 		v.loadTranscript()
 	}

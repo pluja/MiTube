@@ -40,10 +40,26 @@ func (l *Library) SetSubtitles(id, lang string, cues []Cue) (Video, error) {
 	if err := atomicfile.Write(filepath.Join(v.dir, name), webVTT(cues), 0o644); err != nil {
 		return Video{}, err
 	}
-	if old := v.SubtitleFile(); old != "" && v.Subtitles != name {
+	if v.Subtitles == name { // made again in the same language: meta.json doesn't change
+		return l.reread(id)
+	}
+	if old := v.SubtitleFile(); old != "" {
 		os.Remove(old)
 	}
 	return l.UpdateMeta(id, func(m *Meta) error { m.Subtitles = name; return nil })
+}
+
+func (l *Library) reread(id string) (Video, error) {
+	l.mu.Lock()
+	if v := l.lookup(id); v != nil {
+		v.loadTranscript()
+	}
+	l.mu.Unlock()
+	v, ok := l.Find(id)
+	if !ok {
+		return Video{}, ErrNotFound
+	}
+	return v, nil
 }
 
 func webVTT(cues []Cue) []byte {
@@ -128,6 +144,6 @@ func (v *Video) loadTranscript() {
 	if errors.Is(err, os.ErrNotExist) {
 		v.Subtitles = "" // deleted by hand
 	}
-	v.transcript = words.Fold(text) // folded once, searched often
+	v.search[inSpeech] = words.NewText(text)
 	v.Captions = text != ""
 }

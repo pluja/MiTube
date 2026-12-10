@@ -40,8 +40,9 @@ with the titles, dates and comments.
 - Install it as an app on your phone, and save videos to watch with no connection.
 
 **Finding things**
-- Search that understands occasions and dates: "Christmas 2002", "Semana Santa 2009", "summer 2015
-  beach". It works in English, Spanish, Catalan, Italian, French, German and Portuguese.
+- Search that finds words, best matches first, and understands occasions and dates: "Christmas
+  2002", "Semana Santa 2009", "summer 2015 beach". It works in English, Spanish, Catalan, Italian,
+  French, German and Portuguese.
 - Filters for year, people, who filmed it, place, camera, tag and source.
 - The filming date, camera and town are read from the video itself (GPS places are looked up
   offline, nothing leaves your server).
@@ -345,9 +346,13 @@ Set `MITUBE_TRANSCODE=off` to never make copies of either kind.
   The same videos don't show twice: a trip named after an occasion joins it, an occasion inside a
   trip is left to the trip, and a trip or occasion that is exactly a birthday is left to the
   birthday. Events aren't stored: they follow dates, titles and birthdays, so edits regroup them.
+- **Search finds words**, or their start, and needs every word you type: *mar* finds *Mar* and
+  *Mariona*, not *tomar*; *aniversari* finds *L'aniversari*. Accents and capitals don't matter. The
+  best matches come first: in the title, then the people, tags and place, then the description, who
+  filmed it and the camera, then what's said; a whole word counts more than its start.
 - **Filters** narrow any search, or the whole library: year, people, filmed by, place, camera, tag
-  and source, newest or oldest first. Each list only offers what would still find something, with
-  counts. The sidebar's decades open the library at that time.
+  and source, best match (when searching), newest or oldest first. Each list only offers what would
+  still find something, with counts. The sidebar's decades open the library at that time.
 - **Search understands time**, in English, Spanish, Catalan, Italian, French, German and
   Portuguese: *Christmas 2002*, *Semana Santa 2009*, *Nadal*, *Cap d'Any*, *Ferragosto*,
   *Oktoberfest 2023*, *verano 2015 playa*, *agosto 2015*. It finds what was filmed then (Christmas
@@ -588,7 +593,7 @@ accepts a guest session, but only for that guest's one video.
 |---|---|---|
 | GET | `/api/auth/me` · POST `/api/auth/login` · `/logout` · `/setup` · `/join` | accounts |
 | POST | `/api/guest/open` | open a guest link (with PIN) |
-| GET | `/api/videos?q=&tag=&year=&person=&source=&place=&camera=&from=&to=&event=&order=oldest&offset=&limit=` | list / search |
+| GET | `/api/videos?q=&tag=&year=&person=&source=&place=&camera=&from=&to=&event=&order=&offset=&limit=` | list / search: best match first (newest first without `q`), or `order=newest` / `oldest` |
 | GET | `/api/videos/{id}` | one video + likes/views + related |
 | GET/POST/PATCH/DELETE | `/api/videos/{id}/comments[/{cid}]` | comments |
 | PUT | `/api/videos/{id}/like` · POST `/api/videos/{id}/view` | likes, views |

@@ -14,9 +14,18 @@ type Query struct {
 	Q, Tag, Person, Author, Year, Source, Place, Camera string
 	From, To                                            string   // filming dates, inclusive
 	IDs                                                 []string // only these videos, unless nil
-	Oldest                                              bool
+	Order                                               Order
 	Offset, Limit                                       int
 }
+
+// Order of a list. Any other than these is the best match first, and
+// newest first among equals: all of them, when there's nothing to search.
+type Order string
+
+const (
+	Newest Order = "newest"
+	Oldest Order = "oldest"
+)
 
 // Filters a video can fail, as bits; facets count each one without its own.
 const (
@@ -48,57 +57,64 @@ func (q Query) misses(v *Video) int {
 	return m
 }
 
-// A search may name a time ("Christmas 2002", "Semana Santa", "agosto
-// 2015"): then a video must be filmed then, or say so in its text.
-func (q Query) matcher() func(v *Video) (ok, inTitle bool) {
-	rest, phrases, when := calendar.Match(words.Fold(q.Q))
+// A search matches the words of a video's text, or their start, and
+// needs every word somewhere. It may name a time ("Christmas 2002",
+// "Semana Santa", "agosto 2015"): then a video must be filmed then, or say
+// so in its text. The score says how well it matches (see tierPoints).
+func (q Query) matcher() func(v *Video) (score int, ok bool) {
+	rest, phrases, when := calendar.Match(strings.Join(words.Split(words.Fold(q.Q)), " "))
 	terms := strings.Fields(rest)
-	return func(v *Video) (bool, bool) {
+	return func(v *Video) (int, bool) {
 		if start := dateStart(v.Date); q.From != "" && start < q.From || q.To != "" && start > q.To {
-			return false, false
+			return 0, false
 		}
-		if len(terms) == 0 && when == nil {
-			return true, false
+		if when != nil && !fits(v.Date, when) && !v.search.hasAll(phrases) {
+			return 0, false
 		}
-		title := words.Fold(v.Title)
-		hay := words.Fold(strings.Join([]string{v.Title, v.Description, strings.Join(v.Tags, " "), strings.Join(v.People, " "), strings.Join(v.Authors, " "), v.Place, v.Camera}, " ")) + " " + v.transcript
-		if when != nil && !fits(v.Date, when) && !hasAll(hay, phrases) {
-			return false, false
-		}
-		all, inTitle := true, len(terms) > 0 || hasAll(title, phrases)
+		score := v.search.titleScore(phrases)
 		for _, t := range terms {
-			all = all && strings.Contains(hay, t)
-			inTitle = inTitle && strings.Contains(title, t)
+			points := v.search.score(t)
+			if points == 0 {
+				return 0, false
+			}
+			score += points
 		}
-		return all, all && inTitle
+		return score, true
 	}
 }
 
-// List puts videos whose title matches the search first.
 func (l *Library) List(q Query) (items []Video, total int) {
+	type hit struct {
+		video *Video
+		score int
+	}
 	match := q.matcher()
 	l.mu.RLock()
 	defer l.mu.RUnlock()
-	var titleHits, otherHits []Video
-	for _, v := range l.videos {
+	var hits []hit
+	for _, v := range l.videos { // newest first
 		if q.misses(v) != 0 {
 			continue
 		}
-		switch ok, inTitle := match(v); {
-		case inTitle:
-			titleHits = append(titleHits, *v)
-		case ok:
-			otherHits = append(otherHits, *v)
+		if score, ok := match(v); ok {
+			hits = append(hits, hit{v, score})
 		}
 	}
-	items = append(titleHits, otherHits...)
-	if q.Oldest {
-		slices.Reverse(items)
+	switch q.Order {
+	case Newest:
+	case Oldest:
+		slices.Reverse(hits)
+	default:
+		slices.SortStableFunc(hits, func(a, b hit) int { return cmp.Compare(b.score, a.score) })
 	}
-	total = len(items)
-	items = items[min(q.Offset, total):]
-	if q.Limit > 0 && len(items) > q.Limit {
-		items = items[:q.Limit]
+	total = len(hits)
+	hits = hits[min(q.Offset, total):]
+	if q.Limit > 0 && len(hits) > q.Limit {
+		hits = hits[:q.Limit]
+	}
+	items = make([]Video, len(hits))
+	for i, h := range hits {
+		items[i] = *h.video
 	}
 	return items, total
 }
@@ -167,7 +183,7 @@ func (l *Library) Facets(q Query) Facets {
 		if miss&(miss-1) != 0 { // fails two filters: every count excludes it
 			continue
 		}
-		if ok, _ := match(v); !ok {
+		if _, ok := match(v); !ok {
 			continue
 		}
 		add := func(bit int, m map[string]int, values ...string) {
@@ -267,7 +283,7 @@ func (l *Library) ThroughTheYears(today string) (name string, items []Video) {
 // first. Of each year's, the one with the fewest people, as it's the most
 // about them.
 func (l *Library) YearByYear(person string) []Video {
-	all, _ := l.List(Query{Person: person, Oldest: true})
+	all, _ := l.List(Query{Person: person, Order: Oldest})
 	var out []Video
 	for _, v := range all {
 		if last := len(out) - 1; last >= 0 && yearOf(out[last].Date) == yearOf(v.Date) {
@@ -290,15 +306,6 @@ func fits(date string, when func(time.Time) bool) bool {
 		ok = when(d)
 	}
 	return ok
-}
-
-func hasAll(text string, phrases []string) bool {
-	for _, p := range phrases {
-		if !words.Has(text, p) {
-			return false
-		}
-	}
-	return true
 }
 
 // ContainsFold: tags and names match whatever their case.

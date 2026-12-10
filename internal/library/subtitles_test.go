@@ -20,3 +20,20 @@ func TestSubtitleLinesFromOtherTools(t *testing.T) {
 		t.Errorf("text: %q", text)
 	}
 }
+
+func TestSubtitlesMadeAgainAreSearched(t *testing.T) {
+	lib := searchLibrary(t, map[string]Meta{"kite": {Title: "Kite", Date: "2010-04-03"}}, map[string]string{"kite": "Higher, higher!"})
+	// In the same language, so under the same file name.
+	v, err := lib.SetSubtitles("kite", "en", []Cue{{Start: 0, End: 1, Text: "It's stuck in the tree"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !v.Captions || v.Subtitles != "video.en.vtt" {
+		t.Errorf("subtitles %q, captions %v", v.Subtitles, v.Captions)
+	}
+	for q, want := range map[string]string{"higher": "", "tree": "kite"} {
+		if got := found(lib, Query{Q: q}); got != want {
+			t.Errorf("search %q: %q, want %q", q, got, want)
+		}
+	}
+}

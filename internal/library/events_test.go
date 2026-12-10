@@ -64,7 +64,7 @@ func TestOccasionsAndBirthdays(t *testing.T) {
 	if !ok {
 		t.Fatal("no Christmas 1996")
 	}
-	if items, _ := lib.List(Query{IDs: e.Videos, Oldest: true}); fmt.Sprint(ids(items)) != "[nadal-a nadal-b reis]" {
+	if items, _ := lib.List(Query{IDs: e.Videos, Order: Oldest}); fmt.Sprint(ids(items)) != "[nadal-a nadal-b reis]" {
 		t.Errorf("videos of Christmas 1996: %v", ids(items))
 	}
 	if e, _ := lib.Event("ana-turns-6", birthdays); e.From != "1996-06-01" || e.To != "1996-06-30" {
