@@ -1,24 +1,18 @@
 import { api } from './api.js';
-import { isAdmin } from './session.svelte.js';
 
-export const store = $state({ facets: { years: [], tags: [], people: [] }, playlists: [], people: [], inbox: 0, version: 0 });
-
-let rescanning;
+export const store = $state({ facets: { years: [], tags: [], people: [] }, playlists: [], people: [], version: 0 });
 
 export async function loadLibraryInfo() {
-  const [facets, playlists, people, inbox] = await Promise.allSettled(
-    [api.facets(), api.playlists(), api.people(), isAdmin() ? api.inbox({ limit: 0 }) : null]);
+  const [facets, playlists, people] = await Promise.allSettled([api.facets(), api.playlists(), api.people()]);
   if (facets.status === 'fulfilled') {
+    // Right after the server starts, the library may still be scanning:
+    // the live stream says when it's done.
     const wasLoading = store.facets.loading;
     store.facets = facets.value;
-    // Right after the server starts, the library may still be scanning.
-    clearTimeout(rescanning);
-    if (store.facets.loading) rescanning = setTimeout(loadLibraryInfo, 1500);
-    else if (wasLoading) store.version++;
+    if (wasLoading && !store.facets.loading) store.version++;
   }
   if (playlists.status === 'fulfilled') store.playlists = playlists.value;
   if (people.status === 'fulfilled') store.people = people.value;
-  if (inbox.value) store.inbox = inbox.value.total + inbox.value.loose.length;
 }
 
 /** Open pages re-fetch when `version` changes. */

@@ -133,12 +133,6 @@ export function send(method, path, body, onprogress) {
   });
 }
 
-/** Returns a stop function. */
-export function pollVideo(id, onUpdate, ms = 3000) {
-  const t = setInterval(() => api.video(id).then((r) => onUpdate(r.video)).catch(() => {}), ms);
-  return () => clearInterval(t);
-}
-
 /** A source video waiting in the Inbox is only reachable through its own route. */
 export const inboxVideoSrc = (id) => `/media/inbox/${enc(id)}/video`;
 /** web names the web copy, so the URL changes when it appears; quality "lite" asks for the small one. */

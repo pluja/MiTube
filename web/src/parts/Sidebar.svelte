@@ -8,6 +8,7 @@
   import { route, playlistUrl, personUrl } from '../lib/router.svelte.js';
   import { offlineSupported } from '../lib/offline.svelte.js';
   import { store } from '../lib/store.svelte.js';
+  import { live } from '../lib/live.svelte.js';
   import { isAdmin, session } from '../lib/session.svelte.js';
 
   let { variant = 'full', onclose } = $props();
@@ -15,6 +16,7 @@
   const current = $derived(route.path + route.search);
   const decades = $derived([...new Set(store.facets.years.map((y) => y.value.slice(0, 3)))]
     .map((d) => ({ label: `${d}0s`, href: `/results?from=${d}0-01-01&to=${d}9-12-31` })));
+  const inboxCount = $derived(live.inbox ? live.inbox.loose + live.inbox.waiting : 0);
 </script>
 
 {#snippet item(href, label, icon, avatar = false, count = 0)}
@@ -42,7 +44,7 @@
     {@render item('/offline', 'Saved offline', 'offline')}
   {/if}
   {#if isAdmin()}
-    {@render item('/inbox', 'Inbox', 'inbox', false, variant === 'rail' ? 0 : store.inbox)}
+    {@render item('/inbox', 'Inbox', 'inbox', false, variant === 'rail' ? 0 : inboxCount)}
     {#if session.features.faces}{@render item('/faces', 'Faces', 'person')}{/if}
   {/if}
   {#if variant !== 'rail'}

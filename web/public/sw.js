@@ -3,7 +3,7 @@
 //   app shell & API      → network first, cached copy when offline
 //   hashed assets, thumbs → cache first (their URLs change when content does)
 //   videos saved offline → served from the offline cache, seeking included
-//   other videos, sign-in, guest and admin calls → straight to the network
+//   other videos, sign-in, guest and admin calls, live events → straight to the network
 const CACHE = 'mitube-v3';
 const OFFLINE = 'mitube-offline'; // keep in sync with src/lib/offline.svelte.js
 const SHELL = ['/', '/theme.js', '/manifest.webmanifest', '/icon.svg'];
@@ -24,8 +24,9 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return;
-  // Never cache anything personal or security-related.
-  if (/^\/api\/(auth|guest|admin)\//.test(url.pathname)) return;
+  // Never cache anything personal or security-related, nor the live event
+  // stream: it never ends.
+  if (/^\/api\/(auth|guest|admin)\//.test(url.pathname) || url.pathname === '/api/live') return;
 
   if (req.mode === 'navigate') {
     e.respondWith(networkFirst(req, '/'));

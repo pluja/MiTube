@@ -1,4 +1,5 @@
 <script>
+  import { untrack } from 'svelte';
   import Page from '../ui/Page.svelte';
   import Button from '../ui/Button.svelte';
   import EmptyState from '../ui/EmptyState.svelte';
@@ -10,7 +11,7 @@
   import { showToast } from '../lib/toast.svelte.js';
   import { isAdmin, session } from '../lib/session.svelte.js';
   import { store } from '../lib/store.svelte.js';
-  import { every } from '../lib/jobs.js';
+  import { live } from '../lib/live.svelte.js';
 
   let status = $state(null); // { videos, scanned, pending, faces, named }
   let review = $state(null); // { groups, more }
@@ -21,8 +22,10 @@
   const loadStatus = () => api.faces().then((r) => (status = r)).catch(() => {});
   const loadReview = () => api.faceReview().then((r) => (review = r)).catch(() => {});
   $effect(() => { store.version; if (isAdmin() && session.features.faces) { loadStatus(); loadReview(); } });
-  // While scanning, new faces arrive; the list refreshes only between groups.
-  $effect(() => every(status?.pending, () => { loadStatus(); if (!open) loadReview(); }, 8000));
+  // Each video the scan finishes may bring new faces; the list refreshes only between groups.
+  const scanQueue = $derived(live.tasks?.queues.find((q) => q.name === 'faces'));
+  const scanStep = $derived(scanQueue && `${scanQueue.working?.id}/${scanQueue.waiting}`);
+  $effect(() => { if (scanStep) untrack(() => { loadStatus(); if (!open) loadReview(); }); });
 
   const groups = $derived(review?.groups ?? []);
   const likes = $derived(groups.filter((g) => g.person));

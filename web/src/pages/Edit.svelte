@@ -9,14 +9,15 @@
   import FaceReview from '../parts/FaceReview.svelte';
   import VideoHistory from '../parts/VideoHistory.svelte';
   import { untrack } from 'svelte';
-  import { api, videoSrc, pollVideo, subtitlesLang } from '../lib/api.js';
+  import { api, videoSrc, subtitlesLang } from '../lib/api.js';
   import { isAdmin, session } from '../lib/session.svelte.js';
   import { navigate, watchUrl, editUrl, faceKey, faceUrl } from '../lib/router.svelte.js';
   import { libraryChanged, store } from '../lib/store.svelte.js';
   import { showToast } from '../lib/toast.svelte.js';
   import { player, closePlayer } from '../lib/player.svelte.js';
   import { bytes, duration, languageName } from '../lib/format.js';
-  import { every, working } from '../lib/jobs.js';
+  import { working } from '../lib/jobs.js';
+  import { watchVideo } from '../lib/live.svelte.js';
 
   let { id } = $props();
 
@@ -42,19 +43,25 @@
     api.video(id).then((r) => { video = r.video; details ??= editable(r.video); }).catch((e) => (error = e.message));
   });
 
-  $effect(() => {
-    if (video?.transcode) return pollVideo(id, (v) => (video = v));
-  });
+  // Work on it in the background (a web copy, subtitles, faces) changes it as it goes.
+  $effect(() => watchVideo(id, () => {
+    syncVideo();
+    if (session.features.subtitles) loadSubs();
+  }));
 
   let faces = $state(null); // { faces, scanned }
   let naming = $state(null); // a one-face group for FaceReview
   const shownFaces = $derived((faces?.faces ?? []).filter((f) => !f.ignored));
   $effect(() => { id; store.version; if (session.features.faces) untrack(syncFaces); });
 
-  // Naming a face changes the video's people on the server: carry that into
-  // the form without losing what's being typed there.
   async function syncFaces() {
     faces = await api.videoFaces(id).catch(() => faces);
+    await syncVideo();
+  }
+
+  // Naming a face changes the video's people on the server: carry that into
+  // the form without losing what's being typed there.
+  async function syncVideo() {
     if (!video || !details) return;
     const v = await api.video(id).then((r) => r.video, () => null);
     if (!v) return;
@@ -108,16 +115,11 @@
   }
 
   let subs = $state(null); // { state, error } while queued, working or failed
-  $effect(() => {
-    if (!session.features.subtitles) return;
-    api.subtitleStatus(id).then((r) => (subs = r.status), () => {});
-  });
-  $effect(() => every(working(subs), async () => {
-    subs = (await api.subtitleStatus(id)).status;
-    if (!subs) video = (await api.video(id)).video;
-  }));
+  const loadSubs = () => api.subtitleStatus(id).then((r) => (subs = r.status), (e) => showToast(e.message));
+  $effect(() => { if (session.features.subtitles) loadSubs(); });
   let ai = $state(null); // job status; result: { title, description, tags }
-  $effect(() => every(working(ai), async () => (ai = (await api.suggestion(id)).status)));
+  const loadSuggestion = () => api.suggestion(id).then((r) => (ai = r.status), (e) => showToast(e.message));
+  $effect(() => { if (working(ai)) return watchVideo(id, loadSuggestion); });
   async function suggest() {
     try { ai = (await api.requestSuggestion(id)).status; } catch (e) { showToast(e.message); }
   }

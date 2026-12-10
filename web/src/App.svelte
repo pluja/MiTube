@@ -26,6 +26,7 @@
   import { route } from './lib/router.svelte.js';
   import { setDock } from './lib/player.svelte.js';
   import { loadLibraryInfo } from './lib/store.svelte.js';
+  import { connectLive } from './lib/live.svelte.js';
 
   const publicPage = $derived.by(() => {
     const p = route.path;
@@ -84,6 +85,7 @@
   $effect(() => setDock(dock));
   loadSession();
   $effect(() => { if (session.user) loadLibraryInfo(); });
+  $effect(() => { if (session.user) return connectLive(); });
 </script>
 
 <svelte:window bind:innerWidth={width} onkeydown={(e) => e.key === 'Escape' && (drawer = false)} />

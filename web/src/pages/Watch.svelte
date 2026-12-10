@@ -10,7 +10,9 @@
   import Cast from '../parts/Cast.svelte';
   import PlaylistQueue from '../parts/PlaylistQueue.svelte';
   import ConversionNotice from '../parts/ConversionNotice.svelte';
-  import { api, pollVideo } from '../lib/api.js';
+  import { api } from '../lib/api.js';
+  import { watchVideo } from '../lib/live.svelte.js';
+  import { showToast } from '../lib/toast.svelte.js';
   import { filterUrl, personUrl, query, route, setTitle } from '../lib/router.svelte.js';
   import { byScreenTime } from '../lib/people.js';
   import { attachPlayer, detachPlayer, player, seekTo } from '../lib/player.svelte.js';
@@ -57,11 +59,11 @@
   // Handing the player the web copy keeps the playback position.
   $effect(() => {
     if (!data?.video.transcode) return;
-    return pollVideo(id, (v) => {
+    return watchVideo(id, () => api.video(id).then(({ video: v }) => {
       if (v.id !== data?.video.id) return;
       data.video = v;
       if (v.web && player.video?.id === v.id) player.video = v;
-    });
+    }, (e) => showToast(e.message)));
   });
 
   // The player reports the new count once this visit is counted as a view.
