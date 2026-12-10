@@ -24,6 +24,7 @@ import (
 	"mitube/internal/ai"
 	"mitube/internal/library"
 	"mitube/internal/lowpriority"
+	"mitube/internal/randid"
 )
 
 const (
@@ -52,10 +53,14 @@ const (
 // face's index also finds its picture in faces.jpg. Videos scanned with
 // another model keep their faces: they are only never compared with these.
 type File struct {
-	Version int      `json:"version"`
-	Model   string   `json:"model"`
-	Faces   []Face   `json:"faces"`
-	Added   []string `json:"added,omitempty"` // names MiTube put in meta.json, so undoing removes only those
+	Version int    `json:"version"`
+	Model   string `json:"model"`
+	// New with each scan, which numbers the faces anew: a face is only
+	// found by its number along with its scan's stamp. Files from before
+	// stamps have none.
+	Scan  string   `json:"scan,omitempty"`
+	Faces []Face   `json:"faces"`
+	Added []string `json:"added,omitempty"` // names MiTube put in meta.json, so undoing removes only those
 }
 
 // Face is one person's appearance in a video, however many frames long.
@@ -253,7 +258,7 @@ func scanWith(ctx context.Context, api ai.Endpoint, file, vf string, length floa
 		}
 		kept = slices.DeleteFunc(kept, func(t *track) bool { return !keep[t] })
 	}
-	f := File{Version: version, Model: api.Model, Faces: []Face{}}
+	f := File{Version: version, Model: api.Model, Scan: randid.New(""), Faces: []Face{}}
 	thumbs := make([]*image.RGBA, 0, len(kept))
 	for _, t := range kept {
 		f.Faces = append(f.Faces, Face{At: t.at, From: t.from, To: t.to, Spans: t.stretches(length), Seen: t.seen, Side: t.side, Vector: t.vec})

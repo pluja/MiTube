@@ -89,18 +89,17 @@ func TestRescanKeepsDecisions(t *testing.T) {
 	if st == nil || st.State != "done" {
 		t.Fatalf("status: %+v", st)
 	}
-	want := Rescanned{Faces: 3, Missed: []NamedFace{{Ref{id, 3}, "Dan"}, {Ref{id, 4}, "Eve"}}}
-	if got, _ := st.Result.(Rescanned); got.Faces != want.Faces || !slices.Equal(got.Missed, want.Missed) {
-		t.Errorf("result: %+v, want %+v", st.Result, want)
-	}
-
 	b, _ := os.ReadFile(filepath.Join(v.Dir(), library.FacesFile))
 	var f File
 	if err := json.Unmarshal(b, &f); err != nil {
 		t.Fatal(err)
 	}
-	if f.Version != version || len(f.Faces) != 5 || !slices.Equal(f.Added, []string{"Ana"}) {
+	if f.Version != version || f.Scan == "" || len(f.Faces) != 5 || !slices.Equal(f.Added, []string{"Ana"}) {
 		t.Fatalf("faces.json: %s", b)
+	}
+	want := Rescanned{Faces: 3, Missed: []NamedFace{{Ref{id, 3, f.Scan}, "Dan"}, {Ref{id, 4, f.Scan}, "Eve"}}}
+	if got, _ := st.Result.(Rescanned); got.Faces != want.Faces || !slices.Equal(got.Missed, want.Missed) {
+		t.Errorf("result: %+v, want %+v", st.Result, want)
 	}
 	for n, check := range []struct {
 		ok   bool
@@ -183,7 +182,7 @@ func TestRescanAfterDeletingFacesStartsAfresh(t *testing.T) {
 		return nil
 	})
 	s.sync()
-	if _, err := s.Name([]Ref{{id, 0}}, "Ana"); err != nil {
+	if _, err := s.Name([]Ref{{id, 0, ""}}, "Ana"); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(filepath.Join(v.Dir(), library.FacesFile)); err != nil {
@@ -207,7 +206,7 @@ func TestRescanPlansAgainAfterADecision(t *testing.T) {
 	if !ok || len(kept) != 0 {
 		t.Fatalf("planned to keep %v", kept)
 	}
-	if _, err := s.Name([]Ref{{id, 1}}, "Finn"); err != nil {
+	if _, err := s.Name([]Ref{{id, 1, ""}}, "Finn"); err != nil {
 		t.Fatal(err)
 	}
 	if _, done, err := s.commit(id, iv, fresh, kept, nil); done || err != nil {
@@ -215,5 +214,69 @@ func TestRescanPlansAgainAfterADecision(t *testing.T) {
 	}
 	if _, _, kept, _ = s.plan(id, fresh); !slices.Equal(kept, []int{1}) {
 		t.Errorf("planned again to keep %v, want Finn's face", kept)
+	}
+}
+
+// A rescan numbers the faces anew. A decision, or an undo, made with the
+// numbers from before it would name someone else: it's refused, and
+// changes nothing. Pictures are only found by the new numbers.
+func TestDecisionsFromAnOlderScanAreRefused(t *testing.T) {
+	const id = "2001-01-01_party"
+	s, lib := newLibrary(t, map[string][]vector{id: {signature(0), signature(1)}}, nil)
+	v, _ := lib.Get(id)
+	t.Cleanup(func() {
+		decoded.Lock()
+		defer decoded.Unlock()
+		forgetDecoded(filepath.Join(v.Dir(), library.FacesImage))
+	})
+	s.sync()
+	ana := Ref{id, 0, ""}
+	before, err := s.Name([]Ref{ana}, "Ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The new scan finds the two faces the other way round.
+	fresh := File{Version: version, Model: "test", Scan: "fresh", Faces: []Face{
+		{Spans: [][2]float64{{0, 11}}, Seen: 4, Side: 100, Vector: signature(1)},
+		{Spans: [][2]float64{{0, 11}}, Seen: 4, Side: 100, Vector: signature(0)},
+	}}
+	picture, err := encodePicture(grid([]*image.RGBA{colored(color.RGBA{0, 0, 255, 255}), colored(color.RGBA{255, 0, 0, 255})}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	iv, _, kept, _ := s.plan(id, fresh)
+	if _, done, err := s.commit(id, iv, fresh, kept, picture); !done || err != nil {
+		t.Fatalf("rescan: %v", err)
+	}
+	saved, _ := os.ReadFile(filepath.Join(v.Dir(), library.FacesFile))
+
+	if _, err := s.Name([]Ref{{id, 1, "fresh"}, ana}, "Dan"); err != errGone {
+		t.Errorf("naming with a number from before the rescan: %v", err)
+	}
+	if err := s.Restore(before); err != errGone {
+		t.Errorf("undoing a decision from before the rescan: %v", err)
+	}
+	if now, _ := os.ReadFile(filepath.Join(v.Dir(), library.FacesFile)); !bytes.Equal(now, saved) {
+		t.Errorf("faces.json changed:\n%s\nwas\n%s", now, saved)
+	}
+	if v, _ := lib.Get(id); !slices.Equal(v.People, []string{"Ana"}) {
+		t.Errorf("people: %v", v.People)
+	}
+	faces, _ := s.VideoFaces(id)
+	named := slices.IndexFunc(faces, func(f VideoFace) bool { return f.Person != "" })
+	if len(faces) != 2 || named < 0 || faces[named].Ref != (Ref{id, 1, "fresh"}) || faces[named].Person != "Ana" || faces[1-named].Person != "" {
+		t.Errorf("faces: %+v", faces)
+	}
+
+	if _, err := s.Picture(ana); err == nil {
+		t.Error("a picture was found by a number from before the rescan")
+	}
+	got, err := s.Picture(Ref{id, 1, "fresh"})
+	if want, _ := Thumb(v.Dir(), 1); err != nil || !bytes.Equal(got, want) {
+		t.Errorf("Ana's picture now: %v", err)
+	}
+	if _, err := s.Name([]Ref{{id, 0, "fresh"}}, "Dan"); err != nil {
+		t.Errorf("naming with the new numbers: %v", err)
 	}
 }

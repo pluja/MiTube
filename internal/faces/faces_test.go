@@ -63,7 +63,7 @@ func TestNamingFindsThemElsewhere(t *testing.T) {
 	if len(groups) != 3 || groups[0].Videos != 3 || groups[0].Guess != "" {
 		t.Fatalf("before naming: %+v", groups)
 	}
-	firstName, err := s.Name([]Ref{{"2001-01-01_a", 0}}, "maya")
+	firstName, err := s.Name([]Ref{{"2001-01-01_a", 0, ""}}, "maya")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestNamingFindsThemElsewhere(t *testing.T) {
 	}
 
 	// Not Maya: no longer offered as her, and back among the unnamed.
-	if _, err := s.Not([]Ref{{"2002-01-01_b", 0}}, "Maya"); err != nil {
+	if _, err := s.Not([]Ref{{"2002-01-01_b", 0, ""}}, "Maya"); err != nil {
 		t.Fatal(err)
 	}
 	groups, _ = s.Review()
@@ -85,7 +85,7 @@ func TestNamingFindsThemElsewhere(t *testing.T) {
 	}
 
 	// Renaming, then undoing, brings back the earlier name.
-	renamed, _ := s.Name([]Ref{{"2001-01-01_a", 0}}, "Leo")
+	renamed, _ := s.Name([]Ref{{"2001-01-01_a", 0, ""}}, "Leo")
 	if v, _ := lib.Get("2001-01-01_a"); !slices.Equal(v.People, []string{"Leo"}) {
 		t.Errorf("people after renaming: %v", v.People)
 	}
@@ -97,7 +97,7 @@ func TestNamingFindsThemElsewhere(t *testing.T) {
 	}
 
 	// Undo takes the name off the video, but only because MiTube added it.
-	lastName, _ := s.Name([]Ref{{"2003-01-01_c", 0}}, "Maya")
+	lastName, _ := s.Name([]Ref{{"2003-01-01_c", 0, ""}}, "Maya")
 	s.Restore(append(firstName, lastName...))
 	if v, _ := lib.Get("2001-01-01_a"); len(v.People) != 0 {
 		t.Errorf("undo should remove the name MiTube added: %v", v.People)
@@ -147,9 +147,9 @@ func TestOnePersonPerVideo(t *testing.T) {
 	if len(groups) != 2 || groups[0].Videos != 2 || groups[1].Videos != 1 {
 		t.Fatalf("groups: %+v", groups)
 	}
-	s.Name([]Ref{{"2006-12-24_again", 0}}, "William")
-	s.Name([]Ref{{"2005-12-24_eve", 0}}, "William")
-	if _, err := s.Name([]Ref{{"2005-12-24_eve", 7}}, "William"); err == nil {
+	s.Name([]Ref{{"2006-12-24_again", 0, ""}}, "William")
+	s.Name([]Ref{{"2005-12-24_eve", 0, ""}}, "William")
+	if _, err := s.Name([]Ref{{"2005-12-24_eve", 7, ""}}, "William"); err == nil {
 		t.Error("a face that isn't there should be an error")
 	}
 	groups, _ = s.Review()
@@ -162,7 +162,7 @@ func TestOnePersonPerVideo(t *testing.T) {
 		"2005-12-24_eve":   {face(6, 0.1), face(6, 0.4)},
 		"2006-12-24_again": {face(6, 0)},
 	}, nil)
-	if _, err := s2.Name([]Ref{{"2006-12-24_again", 0}}, "Ben"); err != nil {
+	if _, err := s2.Name([]Ref{{"2006-12-24_again", 0, ""}}, "Ben"); err != nil {
 		t.Fatal(err)
 	}
 	if groups, _ := s2.Review(); len(groups) != 1 || len(groups[0].Faces) != 1 || groups[0].Faces[0].N != 0 {
@@ -186,7 +186,7 @@ func TestFailedDecisionChangesNothing(t *testing.T) {
 	}
 	s, lib := newLibrary(t, map[string][]vector{"2001-01-01_a": {face(0, 0)}, "2002-01-01_b": {face(0, 0.1)}},
 		map[string][]string{"2001-01-01_a": many})
-	if _, err := s.Name([]Ref{{"2001-01-01_a", 0}}, "Zoe"); err == nil {
+	if _, err := s.Name([]Ref{{"2001-01-01_a", 0, ""}}, "Zoe"); err == nil {
 		t.Fatal("a 31st person was accepted")
 	}
 	b, _ := os.ReadFile(filepath.Join(s.idx.videos["2001-01-01_a"].v.Dir(), library.FacesFile))
@@ -209,24 +209,24 @@ func TestUnnamingFreesTheOthersInTheVideo(t *testing.T) {
 		"2001-01-01_a": {face(0, 0)},
 		"2002-01-01_b": {face(0, 0.1), face(0, 0.2)},
 	}, nil)
-	s.Name([]Ref{{"2001-01-01_a", 0}}, "Maya")
-	s.Name([]Ref{{"2002-01-01_b", 0}}, "Maya")
-	if _, err := s.Not([]Ref{{"2002-01-01_b", 0}}, "Maya"); err != nil {
+	s.Name([]Ref{{"2001-01-01_a", 0, ""}}, "Maya")
+	s.Name([]Ref{{"2002-01-01_b", 0, ""}}, "Maya")
+	if _, err := s.Not([]Ref{{"2002-01-01_b", 0, ""}}, "Maya"); err != nil {
 		t.Fatal(err)
 	}
 	groups, _ := s.Review()
-	if len(groups) == 0 || groups[0].Person != "Maya" || len(groups[0].Faces) != 1 || groups[0].Faces[0].Ref != (Ref{"2002-01-01_b", 1}) {
+	if len(groups) == 0 || groups[0].Person != "Maya" || len(groups[0].Faces) != 1 || groups[0].Faces[0].Ref != (Ref{"2002-01-01_b", 1, ""}) {
 		t.Errorf("the other face should now look like Maya: %+v", groups)
 	}
 }
 
 func TestRestoreCleansNames(t *testing.T) {
 	s, _ := newLibrary(t, map[string][]vector{"2001-01-01_a": {face(0, 0)}}, nil)
-	long := State{Ref: Ref{"2001-01-01_a", 0}, Person: strings.Repeat("x", 60)}
+	long := State{Ref: Ref{"2001-01-01_a", 0, ""}, Person: strings.Repeat("x", 60)}
 	if err := s.Restore([]State{long}); err == nil {
 		t.Error("a 60-letter name was restored")
 	}
-	spaced := State{Ref: Ref{"2001-01-01_a", 0}, Person: "  Maya   Lou "}
+	spaced := State{Ref: Ref{"2001-01-01_a", 0, ""}, Person: "  Maya   Lou "}
 	if err := s.Restore([]State{spaced}); err != nil {
 		t.Fatal(err)
 	}
@@ -277,10 +277,10 @@ func TestPortraitIsTheClearestConfirmedFace(t *testing.T) {
 	if _, found := s.Portraits().Of("Maya"); found {
 		t.Fatal("a portrait before anyone is named")
 	}
-	s.Name([]Ref{{"2002-01-01_b", 0}, {"2001-01-01_a", 0}}, "Maya")
+	s.Name([]Ref{{"2002-01-01_b", 0, ""}, {"2001-01-01_a", 0, ""}}, "Maya")
 	s.idx.videos["2002-01-01_b"].entries[0].quality++ // clearer
 	portrait, found := s.Portraits().Of("MAYA")
-	if !found || portrait != (Portrait{"2002-01-01_b", 0}) {
+	if !found || portrait != (Portrait{"2002-01-01_b", 0, ""}) {
 		t.Errorf("portrait: %+v, %v", portrait, found)
 	}
 }
@@ -337,8 +337,8 @@ func TestAppearancesJoinNearbySightings(t *testing.T) {
 	for i, span := range []Span{{0, 10}, {11, 20}, {40, 50}} {
 		faces[i].face.From, faces[i].face.To = span.From, span.To
 	}
-	s.Name([]Ref{{"2001-01-01_a", 0}, {"2001-01-01_a", 1}, {"2001-01-01_a", 2}}, "Maya")
-	s.Name([]Ref{{"2001-01-01_a", 3}}, "Leo")
+	s.Name([]Ref{{"2001-01-01_a", 0, ""}, {"2001-01-01_a", 1, ""}, {"2001-01-01_a", 2, ""}}, "Maya")
+	s.Name([]Ref{{"2001-01-01_a", 3, ""}}, "Leo")
 
 	cast := s.Appearances("2001-01-01_a")
 	if len(cast) != 2 || cast[0].Name != "Maya" || !slices.Equal(cast[0].Spans, []Span{{0, 20}, {40, 50}}) {
@@ -355,7 +355,7 @@ func TestSamePeopleLeaveMetaAlone(t *testing.T) {
 	s, _ := newLibrary(t, map[string][]vector{"2001-01-01_a": {face(3, 0)}, "2002-01-01_b": {face(3, 0.1)}},
 		map[string][]string{"2001-01-01_a": {"Leo"}})
 	s.Review() // reads the faces in
-	refs := []Ref{{"2001-01-01_a", 0}, {"2002-01-01_b", 0}}
+	refs := []Ref{{"2001-01-01_a", 0, ""}, {"2002-01-01_b", 0, ""}}
 	old := time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
 	for _, id := range []string{"2001-01-01_a", "2002-01-01_b"} {
 		os.Chtimes(filepath.Join(s.idx.videos[id].v.Dir(), library.MetaFile), old, old)
@@ -386,7 +386,7 @@ func TestUnsavedFacesLeaveNoNames(t *testing.T) {
 	blocked := filepath.Join(s.idx.videos["2002-01-01_b"].v.Dir(), library.FacesFile)
 	os.Remove(blocked)
 	os.Mkdir(blocked, 0o755) // a file can't be renamed over a folder
-	if _, err := s.Name([]Ref{{"2001-01-01_a", 0}, {"2002-01-01_b", 0}}, "Leo"); err == nil {
+	if _, err := s.Name([]Ref{{"2001-01-01_a", 0, ""}, {"2002-01-01_b", 0, ""}}, "Leo"); err == nil {
 		t.Fatal("no error")
 	}
 	for _, id := range []string{"2001-01-01_a", "2002-01-01_b"} {
@@ -416,7 +416,7 @@ func TestNoSuggestionsFromBeforeABirthday(t *testing.T) {
 	born := map[string]string{}
 	s.birthdays = func() map[string]string { return born }
 	s.Review()
-	if _, err := s.Name([]Ref{{"2010-05-05_a", 0}}, "Leo"); err != nil {
+	if _, err := s.Name([]Ref{{"2010-05-05_a", 0, ""}}, "Leo"); err != nil {
 		t.Fatal(err)
 	}
 	videos := func(fs []Shown) string {
@@ -449,7 +449,7 @@ func TestNoSuggestionsFromBeforeABirthday(t *testing.T) {
 		}
 	}
 	born["Leo"] = "2008-03-01"
-	if _, err := s.Name([]Ref{{"2005-05-05_c", 0}}, "Leo"); err != nil { // by hand, a birthday doesn't stop it
+	if _, err := s.Name([]Ref{{"2005-05-05_c", 0, ""}}, "Leo"); err != nil { // by hand, a birthday doesn't stop it
 		t.Fatal(err)
 	}
 }

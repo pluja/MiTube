@@ -462,6 +462,9 @@ MITUBE_FACES_MODEL=buffalo_l                                # the default, as in
   hiding of the same face before (alike, and on screen at the same time). A named face it doesn't
   find again is kept as it was. A video is scanned again with the model it was scanned with. To
   start a video afresh, without its names, delete its `faces.json`.
+- A scan numbers the faces anew, so each one gets its own stamp (`"scan"` in `faces.json`). A
+  naming or an undo from a page opened before the video was scanned again is refused, rather than
+  given to whichever face has that number now: reload the page and do it again.
 - **Faces** (sidebar, admins) shows the same face across videos as one group. Name a group once:
   every face in it is confirmed, the name joins those videos' **people** in `meta.json`, and MiTube
   then offers the faces that look like that person as *Is this Maya?*: confirm them all in one go,
@@ -621,8 +624,8 @@ accepts a guest session, but only for that guest's one video.
 | GET | `/media/person/{name}/photo` | profile photo (family only) |
 | GET/POST | `/api/admin/faces` | faces: how many videos are scanned and faces named / look for faces now (admin) |
 | GET | `/api/admin/faces/review` · `/api/admin/videos/{id}/faces` | groups of faces to name; one video's faces (admin) |
-| POST | `/api/admin/faces/decide` | `{action: name\|not\|ignore, name, faces: [{video, n}]}`, answers `{before}`; `{action: restore, states: before}` undoes it (admin) |
-| GET | `/media/faces/{id}/{n}` | one face's picture (family only) |
+| POST | `/api/admin/faces/decide` | `{action: name\|not\|ignore, name, faces: [{video, n, scan}]}`, answers `{before}`; `{action: restore, states: before}` undoes it. Refused if a face's `scan` isn't its video's latest (admin) |
+| GET | `/media/faces/{id}/{n}?scan=` | one face's picture, while `scan` is its video's latest (family only) |
 | GET | `/api/live` | server-sent events (family only): `library`, `video` `{id}`; for admins also `tasks` (runs and queues, at most once a second) and `inbox` (its counts) |
 | GET/POST | `/api/admin/tasks` | the Tasks page: kinds of task, runs, queues, history, settings / start a run `{kind, scope: {type, value}, onlyMissing, options}` (admin) |
 | POST | `/api/admin/tasks/estimate` | how many videos a run would cover and about how long it takes (admin) |

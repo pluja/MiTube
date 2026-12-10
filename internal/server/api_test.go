@@ -958,14 +958,25 @@ func TestFaces(t *testing.T) {
 		t.Errorf("portrait without a session: %d", res.StatusCode)
 	}
 
-	res, _ := fam.c.Get(srv.URL + "/media/faces/2026-06-06_beach/0")
+	_, beach := admin.do("GET", "/api/admin/videos/2026-06-06_beach/faces", nil)
+	scan, _ := beach["faces"].([]any)[0].(map[string]any)["scan"].(string)
+	if scan == "" {
+		t.Fatalf("the face has no scan stamp: %v", beach)
+	}
+	picture := srv.URL + "/media/faces/2026-06-06_beach/0?scan=" + scan
+	res, _ := fam.c.Get(picture)
 	b, _ := io.ReadAll(res.Body)
 	res.Body.Close()
 	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/jpeg" || len(b) < 100 {
 		t.Errorf("face picture: %d %s", res.StatusCode, res.Header.Get("Content-Type"))
 	}
-	if res, _ := http.Get(srv.URL + "/media/faces/2026-06-06_beach/0"); res.StatusCode != 404 {
+	if res, _ := http.Get(picture); res.StatusCode != 404 {
 		t.Errorf("face picture without a session: %d", res.StatusCode)
+	}
+	for _, stale := range []string{"/media/faces/2026-06-06_beach/0", "/media/faces/2026-06-06_beach/0?scan=older"} {
+		if res, _ := fam.c.Get(srv.URL + stale); res.StatusCode != 404 {
+			t.Errorf("%s, not of the latest scan: %d", stale, res.StatusCode)
+		}
 	}
 
 	if code, _ := admin.do("POST", "/api/admin/faces/decide", map[string]any{"action": "restore", "states": named["before"]}); code != 200 {

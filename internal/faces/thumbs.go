@@ -88,6 +88,36 @@ func forgetDecoded(path string) {
 	}
 }
 
+// Picture is the face's picture, while r is of its video's latest scan:
+// under an older scan's number it would be someone else's.
+func (s *Service) Picture(r Ref) ([]byte, error) {
+	if !s.indexed(r.Video) {
+		s.sync()
+	}
+	dir, err := s.currentDir(r)
+	if err != nil {
+		return nil, err
+	}
+	picture, err := Thumb(dir, r.N)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.currentDir(r); err != nil { // scanned again while it was read
+		return nil, err
+	}
+	return picture, nil
+}
+
+// currentDir is the folder of r's video, while r is of its latest scan.
+func (s *Service) currentDir(r Ref) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.idx.current(r) {
+		return "", os.ErrNotExist
+	}
+	return s.idx.videos[r.Video].v.Dir(), nil
+}
+
 // Thumb is one face's picture, cut from the video's faces.jpg.
 func Thumb(dir string, n int) ([]byte, error) {
 	face, err := cutOut(dir, n)

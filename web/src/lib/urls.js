@@ -4,6 +4,7 @@ export const playlistUrl = (id) => `/playlist/${encodeURIComponent(id)}`;
 export const personUrl = (name) => `/person/${encodeURIComponent(name)}`;
 export const editUrl = (id) => `/edit/${encodeURIComponent(id)}`;
 export const eventUrl = (id) => `/event/${encodeURIComponent(id)}`;
-export const faceUrl = (f) => `/media/faces/${encodeURIComponent(f.video)}/${f.n}`;
-export const faceKey = (f) => `${f.video}/${f.n}`;
+// A face is numbered by its video's latest scan: scan is that scan's stamp.
+export const faceUrl = (f) => `/media/faces/${encodeURIComponent(f.video)}/${f.n}?scan=${encodeURIComponent(f.scan)}`;
+export const faceKey = (f) => `${f.video}/${f.scan}/${f.n}`;
 export const filterUrl = (key, value) => `/results?${key}=${encodeURIComponent(value)}`;

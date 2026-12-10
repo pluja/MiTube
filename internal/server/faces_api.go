@@ -70,15 +70,17 @@ func (s *Server) videoFaces(w http.ResponseWriter, r *http.Request, _ *auth.User
 	writeJSON(w, map[string]any{"faces": nonNil(list), "scanned": scanned})
 }
 
-// Family members may see faces; guests only ever see the video they were sent.
+// Family members may see faces; guests only ever see the video they were
+// sent. ?scan= is the stamp of the scan that numbered the face: under
+// another scan, its number is another face's, so there's no picture to
+// send, nor one to redirect to.
 func (s *Server) faceThumb(w http.ResponseWriter, r *http.Request) {
-	v, ok := s.lib.Get(r.PathValue("id"))
 	n, err := strconv.Atoi(r.PathValue("n"))
-	if !ok || err != nil || s.currentUser(r) == nil {
+	if err != nil || s.currentUser(r) == nil {
 		http.NotFound(w, r)
 		return
 	}
-	b, err := faces.Thumb(v.Dir(), n)
+	b, err := s.faces.Picture(faces.Ref{Video: r.PathValue("id"), N: n, Scan: r.URL.Query().Get("scan")})
 	if err != nil {
 		http.NotFound(w, r)
 		return

@@ -43,7 +43,7 @@ export const api = {
   findFaces: () => req('POST', '/api/admin/faces'),
   faceReview: () => req('GET', '/api/admin/faces/review'),
   videoFaces: (id) => req('GET', `/api/admin/videos/${enc(id)}/faces`),
-  /** action: name | not | ignore; faces: [{ video, n }]. Answers { before }: the states restoreFaces puts back. */
+  /** action: name | not | ignore; faces: [{ video, n, scan }]. Answers { before }: the states restoreFaces puts back. */
   decideFaces: (action, faces, name = '') => req('POST', '/api/admin/faces/decide', { action, faces, name }),
   restoreFaces: (states) => req('POST', '/api/admin/faces/decide', { action: 'restore', states }),
   home: (date) => req('GET', `/api/home?date=${date}`),

@@ -146,7 +146,7 @@ func (s *Service) commit(id string, planned *indexed, fresh File, kept []int, pi
 	result = Rescanned{Faces: len(fresh.Faces)}
 	for n := len(fresh.Faces); n < len(next.Faces); n++ {
 		if name := next.Faces[n].Person; name != "" {
-			result.Missed = append(result.Missed, NamedFace{Ref{id, n}, name})
+			result.Missed = append(result.Missed, NamedFace{Ref{id, n, next.Scan}, name})
 		}
 	}
 	return result, true, nil
@@ -171,7 +171,7 @@ func pictureWith(dir string, thumbs []*image.RGBA, kept []int) ([]byte, error) {
 // new face took over follow the new ones as they were; kept lists them by
 // their place in old.
 func carryOver(old, fresh File) (next File, kept []int) {
-	next = File{Version: fresh.Version, Model: fresh.Model, Faces: slices.Clone(fresh.Faces), Added: slices.Clone(old.Added)}
+	next = File{Version: fresh.Version, Model: fresh.Model, Scan: fresh.Scan, Faces: slices.Clone(fresh.Faces), Added: slices.Clone(old.Added)}
 	pairs := sameFaces(old.Faces, next.Faces)
 	took := make([]bool, len(next.Faces))
 	taken := make([]bool, len(old.Faces))

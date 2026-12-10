@@ -48,7 +48,7 @@
     earlyIn = next;
   }
 
-  const ref = ({ video, n }) => ({ video, n });
+  const ref = ({ video, n, scan }) => ({ video, n, scan });
 
   // Each step answers with the faces' states before it: Undo restores them.
   async function act(steps, message) {

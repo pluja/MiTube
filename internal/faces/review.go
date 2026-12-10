@@ -14,10 +14,20 @@ import (
 	"mitube/internal/usererr"
 )
 
-// Ref points at one face: the video and its place in faces.json.
+// Ref points at one face: the video, its place in faces.json, and the scan
+// that placed it there.
 type Ref struct {
 	Video string `json:"video"`
 	N     int    `json:"n"`
+	Scan  string `json:"scan"`
+}
+
+func (e *entry) ref() Ref { return Ref{e.video.v.ID, e.n, e.video.file.Scan} }
+
+// current says whether r is a face of its video's latest scan.
+func (x *index) current(r Ref) bool {
+	iv := x.videos[r.Video]
+	return iv != nil && iv.file.Scan == r.Scan && r.N >= 0 && r.N < len(iv.entries)
 }
 
 type Shown struct {
@@ -129,7 +139,7 @@ func makeGroup(es []*entry, person, guess string) Group {
 	slices.SortFunc(faces, func(a, b Shown) int {
 		return cmp.Or(cmp.Compare(b.Score, a.Score), strings.Compare(a.Video, b.Video), cmp.Compare(a.N, b.N))
 	})
-	return Group{Key: fmt.Sprintf("%s/%d", best.video.v.ID, best.n), Person: person, Guess: guess,
+	return Group{Key: fmt.Sprintf("%s/%s/%d", best.video.v.ID, best.video.file.Scan, best.n), Person: person, Guess: guess,
 		Videos: len(videos), Faces: faces[:min(len(faces), perGroup)]}
 }
 
@@ -139,7 +149,7 @@ func (e *entry) shown(score float64) Shown {
 	if v.DateGuessed {
 		date = ""
 	}
-	return Shown{Ref: Ref{v.ID, e.n}, Title: v.Title, Date: date, At: e.face.At, Score: score}
+	return Shown{Ref: e.ref(), Title: v.Title, Date: date, At: e.face.At, Score: score}
 }
 
 // guess is the name typed on most of the group's videos, not yet given to
@@ -260,7 +270,7 @@ func (s *Service) Restore(states []State) error {
 var errGone = usererr.Error("Some of these faces are gone: the video was scanned again or removed. Reload the page.")
 
 func (e *entry) state() State {
-	return State{Ref{e.video.v.ID, e.n}, e.face.Person, slices.Clone(e.face.Not), e.face.Ignored}
+	return State{e.ref(), e.face.Person, slices.Clone(e.face.Not), e.face.Ignored}
 }
 
 func (e *entry) set(st State) {
@@ -271,8 +281,15 @@ func (e *entry) set(st State) {
 // each video's people in line, saves faces.json and updates the index. The
 // videos are saved together: one by one, a large group waits minutes on
 // some disks. A video whose people can't be updated is left as it was;
-// it's the other videos' states that come back, for undo.
+// it's the other videos' states that come back, for undo. If any face is
+// gone, or was numbered by an older scan, nothing is decided: its number
+// may be another face's now.
 func (s *Service) change(refs []Ref, decide func(*Face, State), to ...State) ([]State, error) {
+	for _, r := range refs {
+		if !s.idx.current(r) {
+			return nil, errGone
+		}
+	}
 	byVideo := map[string][]int{}
 	target := map[Ref]State{}
 	for i, r := range refs {
@@ -309,17 +326,9 @@ func (s *Service) change(refs []Ref, decide func(*Face, State), to ...State) ([]
 	videos := map[string]*decided{}
 	for id, ns := range byVideo {
 		iv := s.idx.videos[id]
-		if iv == nil {
-			report(errGone)
-			continue
-		}
 		d := &decided{iv: iv, had: iv.names(), file: iv.file}
 		d.file.Added = slices.Clone(iv.file.Added)
 		for _, n := range ns {
-			if n < 0 || n >= len(iv.entries) {
-				report(errGone)
-				continue
-			}
 			if e := iv.entries[n]; !slices.Contains(d.changed, e) {
 				d.changed = append(d.changed, e)
 				d.olds = append(d.olds, e.state())
@@ -330,7 +339,7 @@ func (s *Service) change(refs []Ref, decide func(*Face, State), to ...State) ([]
 		}
 		for _, e := range d.changed {
 			s.idx.remove(e)
-			decide(e.face, target[Ref{id, e.n}])
+			decide(e.face, target[e.ref()])
 		}
 		for _, e := range d.changed { // only once all are decided: cannotBe looks at the others
 			s.idx.insert(e)

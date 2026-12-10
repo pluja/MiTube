@@ -27,13 +27,15 @@ describe('page URLs', () => {
 });
 
 describe('faces', () => {
-  const face = { video: '2026-08-02_beach day', n: 3 };
+  const face = { video: '2026-08-02_beach day', n: 3, scan: '9f2c41d07ab3e815' };
 
-  it('faceUrl is the picture of one face found in a video', () => {
-    assert.equal(faceUrl(face), '/media/faces/2026-08-02_beach%20day/3');
+  it('faceUrl is the picture of one face found in a video, by its scan', () => {
+    assert.equal(faceUrl(face), '/media/faces/2026-08-02_beach%20day/3?scan=9f2c41d07ab3e815');
+    assert.equal(faceUrl({ ...face, scan: '' }), '/media/faces/2026-08-02_beach%20day/3?scan=');
   });
 
-  it('faceKey tells faces apart across videos', () => {
-    assert.equal(faceKey(face), '2026-08-02_beach day/3');
+  it('faceKey tells faces apart across videos and scans', () => {
+    assert.equal(faceKey(face), '2026-08-02_beach day/9f2c41d07ab3e815/3');
+    assert.notEqual(faceKey(face), faceKey({ ...face, scan: '04be7a1c55d2f9e0' }));
   });
 });

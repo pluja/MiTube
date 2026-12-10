@@ -54,7 +54,7 @@ func TestOnScreenAtTheStartAndTheEnd(t *testing.T) {
 	s.mu.Lock()
 	s.idx.put(v, f, true)
 	s.mu.Unlock()
-	if _, err := s.Name([]Ref{{"2001-01-01_party", 0}}, "Ana"); err != nil {
+	if _, err := s.Name([]Ref{{"2001-01-01_party", 0, f.Scan}}, "Ana"); err != nil {
 		t.Fatal(err)
 	}
 	cast := s.Appearances("2001-01-01_party")

@@ -7,6 +7,7 @@ import "cmp"
 type Portrait struct {
 	Video string
 	N     int
+	Scan  string // of the video's faces: a picture's URL changes with it
 }
 
 // Portraits are found by name, whatever its case.
@@ -29,7 +30,7 @@ func (s *Service) Portraits() Portraits {
 				best = candidate
 			}
 		}
-		portraits[name] = Portrait{Video: best.video.v.ID, N: best.n}
+		portraits[name] = Portrait{Video: best.video.v.ID, N: best.n, Scan: best.video.file.Scan}
 	}
 	return portraits
 }

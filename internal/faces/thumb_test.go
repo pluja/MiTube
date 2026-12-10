@@ -98,8 +98,8 @@ func TestLikenessesPickTheClearestFace(t *testing.T) {
 		iv.entries[i].face.From, iv.entries[i].face.To = span.From, span.To
 	}
 	iv.entries[0].quality, iv.entries[1].quality = 1, 5 // the second is Maya's clearest
-	s.Name([]Ref{{"2001-01-01_a", 0}, {"2001-01-01_a", 1}}, "Maya")
-	s.Name([]Ref{{"2001-01-01_a", 2}}, "Leo")
+	s.Name([]Ref{{"2001-01-01_a", 0, ""}, {"2001-01-01_a", 1, ""}}, "Maya")
+	s.Name([]Ref{{"2001-01-01_a", 2, ""}}, "Leo")
 
 	got := s.Likenesses("2001-01-01_a")
 	if len(got) != 2 || got[0].Name != "Maya" || got[0].Seconds != 30 || got[1].Name != "Leo" || got[1].Seconds != 3 {

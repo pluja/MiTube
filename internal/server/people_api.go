@@ -38,7 +38,8 @@ func (s *Server) personView(p people.Person, videos, filmed int, u *auth.User, p
 	case p.Photo != "":
 		pv.Photo = fmt.Sprintf("/media/person/%s/photo?v=%d", url.PathEscape(p.Name), p.Updated.UnixMilli())
 	case hasPortrait:
-		pv.Photo = fmt.Sprintf("/media/person/%s/photo?v=%s-%d", url.PathEscape(p.Name), url.QueryEscape(portrait.Video), portrait.N)
+		pv.Photo = fmt.Sprintf("/media/person/%s/photo?v=%s-%s-%d", url.PathEscape(p.Name), url.QueryEscape(portrait.Video),
+			url.QueryEscape(portrait.Scan), portrait.N)
 		pv.PhotoFromFaces = true
 	}
 	return pv
