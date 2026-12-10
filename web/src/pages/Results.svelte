@@ -19,8 +19,13 @@
     { key: 'source', facet: 'sources', label: 'Source', any: 'Any source' },
   ];
 
+  const ORDERS = [{ value: 'newest', label: 'Newest first' }, { value: 'oldest', label: 'Oldest first' }];
+
   const params = $derived(Object.fromEntries(query()));
   const q = $derived(params.q ?? '');
+  // With nothing searched, the best match is the newest: no need to offer it twice.
+  const orders = $derived(q ? ORDERS : ORDERS.slice(1));
+  const order = $derived(!q && params.order === 'newest' ? '' : params.order ?? '');
   const filtered = $derived(Object.keys(params).some((k) => k !== 'q'));
   let total = $state(0);
   let facets = $state({});
@@ -52,8 +57,8 @@
         <ChipSelect label={f.label} any={f.any} value={params[f.key] ?? ''} {options} onchange={(v) => set({ [f.key]: v })} />
       {/if}
     {/each}
-    <ChipSelect label={q ? 'Best match' : 'Newest first'} name="Sort order" any={q ? 'Best match' : 'Newest first'} value={params.order ?? ''}
-      options={[{ value: 'oldest', label: 'Oldest first' }]} onchange={(v) => set({ order: v })} />
+    <ChipSelect label={q ? 'Best match' : 'Newest first'} name="Sort order" any={q ? 'Best match' : 'Newest first'} value={order}
+      options={orders} onchange={(v) => set({ order: v })} />
     {#if filtered}<Chip href={clear}>Clear filters</Chip>{/if}
   </ChipBar>
 
