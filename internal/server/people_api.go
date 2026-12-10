@@ -161,12 +161,11 @@ func (s *Server) personPhoto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	portrait, ok := s.faces.Portraits().Of(name)
-	video, found := s.lib.Get(portrait.Video)
-	if !ok || !found {
+	if _, found := s.lib.Get(portrait.Video); !ok || !found {
 		http.NotFound(w, r)
 		return
 	}
-	picture, err := faces.Thumb(video.Dir(), portrait.N)
+	picture, err := s.faces.Picture(faces.Ref{Video: portrait.Video, N: portrait.N, Scan: portrait.Scan})
 	if err != nil {
 		http.NotFound(w, r)
 		return

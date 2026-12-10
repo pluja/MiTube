@@ -111,10 +111,8 @@ type Likeness struct {
 func (s *Service) Likenesses(id string) []Likeness {
 	cast := s.Appearances(id)
 	s.mu.Lock()
-	var dir string
 	clearest := map[string]*entry{}
 	if iv := s.idx.videos[id]; iv != nil {
-		dir = iv.v.Dir()
 		for _, e := range iv.entries {
 			k := fold(e.face.Person)
 			if best := clearest[k]; e.face.Person != "" && (best == nil || clearer(e, best)) {
@@ -122,16 +120,16 @@ func (s *Service) Likenesses(id string) []Likeness {
 			}
 		}
 	}
-	n := make(map[string]int, len(clearest))
+	refs := make(map[string]Ref, len(clearest))
 	for k, e := range clearest {
-		n[k] = e.n
+		refs[k] = e.ref()
 	}
 	s.mu.Unlock()
 
 	out := make([]Likeness, len(cast))
 	for i, a := range cast {
 		out[i] = Likeness{Name: a.Name, Seconds: onScreen(a.Spans)}
-		pic, err := Thumb(dir, n[fold(a.Name)])
+		pic, err := s.Picture(refs[fold(a.Name)])
 		if err != nil {
 			log.Printf("faces: %s: %s's face: %v", id, a.Name, err)
 			continue
