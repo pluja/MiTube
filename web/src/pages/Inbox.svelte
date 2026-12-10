@@ -7,6 +7,7 @@
   import EmptyState from '../ui/EmptyState.svelte';
   import InboxCard from '../parts/InboxCard.svelte';
   import SourceDialog from '../parts/SourceDialog.svelte';
+  import DuplicatesReview from '../parts/DuplicatesReview.svelte';
   import { api, inboxVideoSrc } from '../lib/api.js';
   import { isAdmin } from '../lib/session.svelte.js';
   import { store, libraryChanged } from '../lib/store.svelte.js';
@@ -129,6 +130,8 @@
         </ul>
       </section>
     {/if}
+
+    <DuplicatesReview onpreview={(v) => (preview = v)} />
 
     {#snippet toTasks(kind, todo)}
       {#if making(kind)}They're being done now: <a href={tasksUrl()}>see the Tasks page</a>.{:else}<a href={tasksUrl(kind)}>{todo} on the Tasks page</a>.{/if}

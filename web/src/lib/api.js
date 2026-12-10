@@ -122,6 +122,8 @@ export const api = {
   importVideo: (id) => req('POST', `/api/admin/videos/${enc(id)}/import`),
   setSource: (name, settings) => req('PUT', `/api/admin/sources/${enc(name)}`, settings),
   splitFolder: (path) => req('POST', '/api/admin/inbox/split', { path }),
+  /** { groups: [{ sha256, videos: [{ id, title, path, size, source, waiting, thumb }] }], total }, biggest first. */
+  duplicates: (params = {}) => req('GET', `/api/admin/inbox/duplicates?${qs(params)}`),
 };
 
 // XHR rather than fetch: fetch can't report upload progress.
