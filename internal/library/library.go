@@ -98,6 +98,7 @@ type Library struct {
 
 	uploading  sync.Map // upload IDs with a chunk in flight
 	uploadSums sync.Map // upload ID → *runningSum
+	importing  sync.Map // source video IDs being copied into the library
 }
 
 func Open(root string, opt Options) (*Library, error) {

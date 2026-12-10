@@ -296,15 +296,25 @@ func (l *Library) Held(id string) (Video, bool) {
 // Import copies a source video into the library, leaving the source file
 // where it is. Comments are moved along by the caller.
 func (l *Library) Import(id string) (Video, error) {
-	v, ok := l.Find(id)
-	if !ok || v.Source == "" || v.Decision == Imported {
-		return Video{}, ErrNotFound
+	if _, busy := l.importing.LoadOrStore(id, true); busy {
+		return Video{}, usererr.Error("This video is already being imported.")
+	}
+	defer l.importing.Delete(id)
+	v, err := l.importable(id)
+	if err != nil {
+		return Video{}, err
 	}
 	if err := os.MkdirAll(l.uploadDir(), 0o755); err != nil {
 		return Video{}, err
 	}
 	tmp := filepath.Join(l.uploadDir(), "import-"+v.ID+filepath.Ext(v.Video))
 	sum, err := copyFile(v.VideoFile(), tmp)
+	if err == nil {
+		// The copy takes a while, and the video may have been titled or
+		// edited meanwhile: its details come along as they are now, as its
+		// history.json and faces.json do.
+		v, err = l.importable(id)
+	}
 	if err == nil && v.Checksum.SHA256 != "" && sum.SHA256 != v.Checksum.SHA256 {
 		err = changedSince(v.Checksum) // a damaged file isn't one to archive
 	}
@@ -348,6 +358,14 @@ func (l *Library) Import(id string) (Video, error) {
 		log.Printf("library: %s is imported, but couldn't be marked so: %v", v.ID, err)
 	}
 	return got, nil
+}
+
+func (l *Library) importable(id string) (Video, error) {
+	v, ok := l.Find(id)
+	if !ok || v.Source == "" || v.Decision == Imported {
+		return Video{}, ErrNotFound
+	}
+	return v, nil
 }
 
 // copyFile takes the checksum of what it copies, so the copy needn't be
