@@ -321,6 +321,19 @@ func (m *Manager) controllable(id, how string) (*Run, error) {
 	return r, nil
 }
 
+// unavailable says why runs of a kind can't go on, as MiTube is set up
+// now; empty if they can.
+func (m *Manager) unavailable(kind string) string {
+	k := m.kind(kind)
+	switch {
+	case k == nil:
+		return "MiTube no longer knows this task."
+	case !k.Available:
+		return k.Unavailable
+	}
+	return ""
+}
+
 // Retry puts the run's failed items back in line, and the run back among
 // the unfinished ones if it had finished.
 func (m *Manager) Retry(id string) (RunView, error) {
@@ -343,6 +356,10 @@ func (m *Manager) Retry(id string) (RunView, error) {
 	case len(r.Failed) == 0:
 		m.mu.Unlock()
 		return RunView{}, usererr.Error("Nothing failed.")
+	}
+	if why := m.unavailable(r.Kind); why != "" {
+		m.mu.Unlock()
+		return RunView{}, usererr.Error(why)
 	}
 	ids := make([]string, len(r.Failed))
 	for i, f := range r.Failed {

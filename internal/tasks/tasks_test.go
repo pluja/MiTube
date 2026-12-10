@@ -378,6 +378,53 @@ func TestRemovedVideoIsNotDone(t *testing.T) {
 	}
 }
 
+// Runs of a task no longer available, as after a restart with copies
+// turned off, stop, saying why, and aren't retried.
+func TestUnavailableRunsStop(t *testing.T) {
+	root, file := t.TempDir(), filepath.Join(t.TempDir(), "tasks.json")
+	const id = "2001-01-01_a"
+	readyVideos(t, root, id)
+	now := time.Now().UTC()
+	unfinished := func(run, kind, state string) *Run {
+		return &Run{RunInfo: RunInfo{ID: run, Kind: kind, State: state, Total: 1, Started: now}, LeftIDs: []string{id}}
+	}
+	failed := func(run, kind string) *Run {
+		return &Run{RunInfo: RunInfo{ID: run, Kind: kind, State: done, Total: 1, Started: now, Finished: now},
+			Failed: []Failure{{ID: id, Error: "ffmpeg: no video"}}}
+	}
+	writeJSON(t, file, stored{Settings: defaults,
+		Runs:    []*Run{unfinished("run_small", "library.small", running), unfinished("run_paused", "library.web", paused)},
+		History: []*Run{failed("run_web", "library.web"), failed("run_gone", "library.gone")}})
+	lib, err := library.Open(root, library.Options{Transcode: false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lib.Scan(); err != nil {
+		t.Fatal(err)
+	}
+	m := start(t, lib, file)
+	defer m.Close()
+
+	const off = "Making copies is turned off (MITUBE_TRANSCODE=off)."
+	if runs := m.Live().Runs; len(runs) != 0 {
+		t.Errorf("unfinished: %+v", runs)
+	}
+	stopped := map[string]RunView{}
+	for _, r := range m.Overview().History {
+		stopped[r.ID] = r
+	}
+	for _, run := range []string{"run_small", "run_paused"} {
+		if got := stopped[run]; got.State != cancelled || got.Error != off {
+			t.Errorf("%s: %+v", run, got)
+		}
+	}
+	for run, why := range map[string]string{"run_web": off, "run_gone": "MiTube no longer knows this task."} {
+		if _, err := m.Retry(run); err == nil || err.Error() != why {
+			t.Errorf("retrying %s: %v", run, err)
+		}
+	}
+}
+
 func TestPausedRunStaysPaused(t *testing.T) {
 	root, file := t.TempDir(), filepath.Join(t.TempDir(), "tasks.json")
 	fakeVideos(t, root, "2001-01-01_a", "2002-01-01_b")

@@ -14,6 +14,7 @@ import (
 
 	"mitube/internal/jobs"
 	"mitube/internal/lowpriority"
+	"mitube/internal/usererr"
 )
 
 // Codecs every current browser plays (Chrome, Firefox, Safari, Edge).
@@ -105,9 +106,14 @@ func (l *Library) RetryTranscode(id string) {
 	}
 }
 
+var errCopiesOff = usererr.Error("Making copies is turned off (MITUBE_TRANSCODE=off).")
+
 // The copies are made one at a time each, so a big import doesn't swamp a
 // small home server.
 func (l *Library) makeWebCopyJob(id string) (any, error) {
+	if !l.opt.Transcode {
+		return nil, errCopiesOff
+	}
 	v, ok := l.Get(id)
 	if !ok {
 		return nil, nil
@@ -123,6 +129,9 @@ func (l *Library) makeWebCopyJob(id string) (any, error) {
 }
 
 func (l *Library) makeLiteJob(id string) (any, error) {
+	if !l.opt.Transcode {
+		return nil, errCopiesOff
+	}
 	v, ok := l.Get(id)
 	if !ok {
 		return nil, nil

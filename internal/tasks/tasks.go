@@ -113,9 +113,10 @@ func (m *Manager) Start(svc Services) {
 	m.ctl.Lock()
 	m.mu.Lock()
 	for _, r := range slices.Clone(m.state.Runs) {
+		why := m.unavailable(r.Kind)
 		switch {
-		case m.kind(r.Kind) == nil:
-			r.Error = "MiTube no longer knows this task."
+		case why != "":
+			r.Error = why
 			m.finish(r, cancelled)
 		case r.State != paused:
 			r.State = queued

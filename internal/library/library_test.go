@@ -319,6 +319,29 @@ func TestSmallCopyForBigVideos(t *testing.T) {
 	}
 }
 
+// With copies turned off, none is made, however its work was queued.
+func TestNoCopiesWhenTurnedOff(t *testing.T) {
+	root := t.TempDir()
+	const id = "2025-01-01_big"
+	dir := filepath.Join(root, id)
+	os.MkdirAll(dir, 0o755)
+	makeClip(t, filepath.Join(dir, "video.mp4"), "-vf", "scale=1920:1080", "-c:v", "libx264", "-c:a", "aac")
+	lib := scanned(t, root, Options{Transcode: false})
+	for _, queue := range []string{WebCopyQueue, SmallCopyQueue} {
+		q := lib.Jobs().Queue(queue)
+		q.AddForRun(id, "run_1")
+		q.Wait()
+		if st := q.Status(id); st == nil || st.Error != "Making copies is turned off (MITUBE_TRANSCODE=off)." {
+			t.Errorf("%s: %+v", queue, st)
+		}
+	}
+	for _, file := range []string{WebFile, LiteFile} {
+		if _, err := os.Stat(filepath.Join(dir, file)); err == nil {
+			t.Errorf("%s was made", file)
+		}
+	}
+}
+
 // The copies MiTube makes next to a video are not videos of their own.
 func TestCopiesAreNotVideos(t *testing.T) {
 	dir := t.TempDir()
