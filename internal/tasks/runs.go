@@ -119,7 +119,8 @@ func (m *Manager) Begin(req Request, by Admin) (RunView, error) {
 	r := &Run{
 		RunInfo: RunInfo{ID: randid.New("run_"), Kind: sel.kind.ID, Title: sel.title(), Scope: sel.scope,
 			OnlyMissing: sel.onlyMissing, Options: sel.options, By: by, Started: time.Now().UTC(), State: queued, Total: len(sel.ids)},
-		LeftIDs: sel.ids, left: make(map[string]bool, len(sel.ids)),
+		// A save tidies LeftIDs in place, while sel.ids is still being queued.
+		LeftIDs: slices.Clone(sel.ids), left: make(map[string]bool, len(sel.ids)),
 	}
 	for _, id := range sel.ids {
 		r.left[id] = true

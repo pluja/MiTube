@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"net/http"
@@ -235,6 +236,47 @@ func TestFingerprintThenCheckForDamage(t *testing.T) {
 		if metaOf(id) != before[id] {
 			t.Errorf("the check changed %s's meta.json", id)
 		}
+	}
+}
+
+// readyVideos are folders with all MiTube makes by itself already there,
+// so reading the library queues no work for them.
+func readyVideos(t *testing.T, root string, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		dir := filepath.Join(root, name)
+		os.MkdirAll(dir, 0o755)
+		for _, file := range []string{"video.mp4", library.ThumbFile, library.StoryboardFile} {
+			os.WriteFile(filepath.Join(dir, file), []byte(name+" "+file), 0o644)
+		}
+		writeJSON(t, filepath.Join(dir, library.MetaFile), map[string]any{"title": name, "date": name[:10],
+			"video": "video.mp4", "duration": 10, "videoCodec": "h264", "probed": 99})
+	}
+}
+
+// Every item of a run is put in line, however quickly the first ones are
+// done and its progress saved meanwhile.
+func TestEveryItemIsQueued(t *testing.T) {
+	root := t.TempDir()
+	var ids []string
+	for i := range 300 {
+		ids = append(ids, fmt.Sprintf("2001-01-01_clip-%03d", i))
+	}
+	readyVideos(t, root, ids...)
+	lib := openLibrary(t, root)
+	m, err := Open(filepath.Join(t.TempDir(), "tasks.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.saveDelay = 0
+	m.Start(services(t, lib, ai.Endpoint{}, ai.Endpoint{}))
+	defer m.Close()
+	run, err := m.Begin(Request{Kind: "library.fingerprint", Scope: Scope{Type: "all"}}, alex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := finished(t, m, run.ID); got.Done != len(ids) || got.FailedCount != 0 {
+		t.Errorf("run: %d done, %d failed: %+v", got.Done, got.FailedCount, got.Failed)
 	}
 }
 
