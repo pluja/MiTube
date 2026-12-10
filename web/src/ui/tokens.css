@@ -13,6 +13,10 @@
   --brand: #f0503c;
   --brand-2: #ff8a3d;
   --good: #2ba640;
+  --warn: #f2a60c;
+  --good-text: #1b7a2e;
+  --warn-text: #8a5a00;
+  --bad-text: #b3261e;
   --focus: #065fd4;
   --scrim: rgb(0 0 0 / 0.5);
   --badge-bg: rgb(0 0 0 / 0.8);
@@ -60,6 +64,9 @@
   --text-2: #aaaaaa;
   --border: #3f3f3f;
   --border-strong: #535353;
+  --good-text: #6fdc85;
+  --warn-text: #ffc95c;
+  --bad-text: #ff8f80;
   --focus: #3ea6ff;
   --shadow: 0 4px 32px rgb(0 0 0 / 0.5);
 }
