@@ -24,13 +24,14 @@ func (s *Service) RequestForRun(id, run string, mode Mode) {
 }
 
 // write makes the video's suggestion for the task runs it's queued for. It
-// goes straight into the video only if each of them asks for that.
+// goes straight into the video only if each of them asks for that; the runs
+// are read once the AI has answered, as more may join while it looks.
 func (s *Service) write(id string) error {
-	runs := s.applying.Runs(id)
 	sug, err := s.suggest(id)
 	if err != nil {
 		return err
 	}
+	runs := s.applying.Runs(id)
 	if s.appliesDirectly(runs) {
 		return s.apply(id, sug, runs)
 	}
