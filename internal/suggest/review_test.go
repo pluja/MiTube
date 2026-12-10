@@ -294,3 +294,22 @@ func TestTidyTags(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// Accepted untouched, a suggestion is the AI's, however its model wrote
+// it: lines ending in CRLF, a title cut short after a space.
+func TestAcceptedAsItIsStaysTheAIs(t *testing.T) {
+	long := strings.Repeat("a", library.MaxTitle-1) + " and more"
+	sug, err := tidy(Suggestion{Title: long, Description: "Two kites tangle.\r\nThen they fall.", Tags: []string{"Kite"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := Pending{Title: sug.Title, Description: sug.Description, Tags: sug.Tags}.reviewed(Edits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for field, rewritten := range r.rewritten {
+		if rewritten {
+			t.Errorf("%s counts as the reviewer's: %q", field, map[string]string{"title": sug.Title, "description": sug.Description}[field])
+		}
+	}
+}

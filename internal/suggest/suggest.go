@@ -164,10 +164,17 @@ func (s *Service) suggest(id string) (Suggestion, error) {
 	if err := ai.JSONIn(answer, &sug); err != nil {
 		return Suggestion{}, err
 	}
-	sug.Title = tidyTitle(sug.Title)
-	sug.Description = strings.TrimSpace(sug.Description)
-	sug.Tags = tidyTags(sug.Tags)
-	return sug, nil
+	return tidy(sug)
+}
+
+// tidy makes a model's suggestion what the edit form would keep of it, so
+// that taking it as it is never counts as rewriting it.
+func tidy(sug Suggestion) (Suggestion, error) {
+	kept := library.Details{Title: tidyTitle(sug.Title), Description: sug.Description, Tags: tidyTags(sug.Tags)}
+	if err := kept.Clean(); err != nil {
+		return Suggestion{}, err
+	}
+	return Suggestion{Title: kept.Title, Description: kept.Description, Tags: kept.Tags}, nil
 }
 
 const (
