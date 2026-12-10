@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -183,8 +184,14 @@ func (l *Library) updateMetas(ids []string, by func(field string) Author, fn fun
 		id string
 		m  Meta
 	}
-	var changes, same []change
-	var groups [][]atomicfile.File // by change: its meta.json, then its history.json
+	type edit struct {
+		change
+		dir      string
+		after    []byte // meta.json
+		recorded []Change
+	}
+	var edits []edit
+	var same []change
 	for _, id := range slices.Compact(slices.Sorted(slices.Values(ids))) {
 		l.mu.RLock()
 		v := l.lookup(id)
@@ -212,23 +219,38 @@ func (l *Library) updateMetas(ids []string, by func(field string) Author, fn fun
 		if err == nil && by != nil {
 			recorded, err = changesBetween(was, m, by)
 		}
-		var history atomicfile.File
-		if err == nil && len(recorded) > 0 {
-			history, err = historyWith(dir, recorded)
-		}
 		switch {
 		case err != nil:
 			failed[id] = err
 		case bytes.Equal(before, after):
 			same = append(same, change{id, m})
 		default:
-			changes = append(changes, change{id, m})
-			group := []atomicfile.File{{Path: filepath.Join(dir, MetaFile), Data: after, Perm: 0o644}}
-			if len(recorded) > 0 {
-				group = append(group, history)
-			}
-			groups = append(groups, group)
+			edits = append(edits, edit{change{id, m}, dir, after, recorded})
 		}
+	}
+	// The history.json files are read under metaMu, so no edit comes between
+	// a read and its write, and side by side: one after another, a large
+	// batch waits seconds on a cold or network disk.
+	histories := make([]atomicfile.File, len(edits))
+	historyErrs := make([]error, len(edits))
+	inParallel(len(edits), func(i int) {
+		if e := edits[i]; len(e.recorded) > 0 {
+			histories[i], historyErrs[i] = historyWith(e.dir, e.recorded)
+		}
+	})
+	var changes []change
+	var groups [][]atomicfile.File // by change: its meta.json, then its history.json
+	for i, e := range edits {
+		if err := historyErrs[i]; err != nil {
+			failed[e.id] = err
+			continue
+		}
+		changes = append(changes, e.change)
+		group := []atomicfile.File{{Path: filepath.Join(e.dir, MetaFile), Data: e.after, Perm: 0o644}}
+		if len(e.recorded) > 0 {
+			group = append(group, histories[i])
+		}
+		groups = append(groups, group)
 	}
 	written, errs := atomicfile.WriteGroups(groups)
 	var saved []change
@@ -267,6 +289,25 @@ func (l *Library) updateMetas(ids []string, by func(field string) Author, fn fun
 		}
 	}
 	return updated, failed
+}
+
+// diskReaders: enough reads at once for a disk to order them as it likes.
+const diskReaders = 16
+
+// inParallel runs do for each i below n, diskReaders at a time.
+func inParallel(n int, do func(i int)) {
+	slots := make(chan struct{}, diskReaders)
+	var wg sync.WaitGroup
+	for i := range n {
+		slots <- struct{}{}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			do(i)
+			<-slots
+		}()
+	}
+	wg.Wait()
 }
 
 // applyMeta puts meta just saved on the video, and says whether that put
