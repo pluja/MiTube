@@ -119,7 +119,7 @@ func main() {
 	guestTok, _ := must.Get2(st.CreateGuestLink(alex, auth.NewGuestLink{VideoID: "2025-12-24_christmas-eve", Label: "Aunt Sue",
 		Pin: "123456", TTL: 30 * 24 * time.Hour}))
 
-	remakeSeekPreviews(lib, tasks.Admin{ID: alex.ID, Name: alex.Name})
+	runTasks(lib, tasks.Admin{ID: alex.ID, Name: alex.Name})
 
 	if *bulk > 0 {
 		bulkCopies(lib, *bulk)
@@ -129,8 +129,8 @@ func main() {
 Seeded %s, %s and %s.
 
   make dev-seed            then open the address Vite prints
-  Inbox (admin):           a phone dump to split, 4 videos from "Camera roll" to review
-  Tasks (admin):           a finished run in History
+  Inbox (admin):           a phone dump to split, 4 videos from "Camera roll" to review, possible duplicates
+  Tasks (admin):           finished runs in History
   Accounts:                Alex (admin), Maya, Leo, Grandma: password %q
   Guest link (PIN 123456): /g/%s
 
@@ -199,17 +199,24 @@ func cameraRoll() {
 	}
 }
 
-// Runs a task the way the Tasks page does, so its History has something to show.
-func remakeSeekPreviews(lib *library.Library, by tasks.Admin) {
+// Runs tasks the way the Tasks page does, so its History has something to
+// show. The fingerprints find the clips the Crete trip and the camera roll
+// share with the rest: the Inbox's possible duplicates.
+func runTasks(lib *library.Library, by tasks.Admin) {
 	m := must.Get(tasks.Open(filepath.Join(*dataDir, "tasks.json")))
 	m.Start(tasks.Services{Library: lib, Subtitles: subtitles.New(lib, ai.Endpoint{}, nil),
 		Suggest: suggest.New(lib, ai.Endpoint{}, "en", nil, nil), Faces: faces.New(lib, ai.Endpoint{}, nil),
 		Pictures: picsearch.Off(lib), Rescan: lib.Scan, OnChange: func() {}})
 	onlyMissing := false
-	must.Get(m.Begin(tasks.Request{Kind: "library.storyboards", Scope: tasks.Scope{Type: "person", Value: "Leo"}, OnlyMissing: &onlyMissing}, by))
-	for deadline := time.Now().Add(2 * time.Minute); len(m.Live().Runs) > 0; time.Sleep(100 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			log.Fatal("the seek previews task never finished")
+	for _, req := range []tasks.Request{
+		{Kind: "library.storyboards", Scope: tasks.Scope{Type: "person", Value: "Leo"}, OnlyMissing: &onlyMissing},
+		{Kind: "library.fingerprint", Scope: tasks.Scope{Type: "all"}},
+	} {
+		must.Get(m.Begin(req, by))
+		for deadline := time.Now().Add(2 * time.Minute); len(m.Live().Runs) > 0; time.Sleep(100 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				log.Fatalf("the task %s never finished", req.Kind)
+			}
 		}
 	}
 	must.Ok(m.Close())
@@ -230,7 +237,8 @@ func bulkCopies(lib *library.Library, n int) {
 			os.Link(src.ThumbFile(), filepath.Join(dir, library.ThumbFile))
 		}
 		m := src.Meta
-		m.Title, m.Date, m.Description, m.Web = fmt.Sprintf("Bulk clip %d", i), date, "", ""
+		// Not fingerprinted: copies of a few clips would fill the Inbox's duplicates.
+		m.Title, m.Date, m.Description, m.Web, m.Checksum = fmt.Sprintf("Bulk clip %d", i), date, "", "", library.Checksum{}
 		m.Tags = []string{tags[i%len(tags)], tags[(i/3)%len(tags)]}
 		m.People = []string{names[i%len(names)], names[(i/5)%len(names)]}
 		must.Ok(atomicfile.WriteJSON(filepath.Join(dir, library.MetaFile), m, 0o644))
