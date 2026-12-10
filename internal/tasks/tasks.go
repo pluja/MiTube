@@ -52,6 +52,7 @@ type Manager struct {
 	saving *time.Timer // a save of progress, soon
 
 	saveMu      sync.Mutex // one write of the file at a time, newest last
+	settingsMu  sync.Mutex // one change of settings at a time, so the last stored is the one applied
 	stop        chan struct{}
 	settingsSet chan struct{}
 }

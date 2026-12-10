@@ -71,10 +71,12 @@ func (m *Manager) SetSettings(s Settings) (Settings, error) {
 	if err := s.check(); err != nil {
 		return Settings{}, err
 	}
+	m.settingsMu.Lock()
 	m.mu.Lock()
 	m.state.Settings = s
 	m.mu.Unlock()
 	m.apply(s)
+	m.settingsMu.Unlock()
 	select {
 	case m.settingsSet <- struct{}{}:
 	default:
