@@ -1491,6 +1491,23 @@ func expectVideo(t *testing.T, events <-chan liveEvent, id string) []liveEvent {
 	return readUntil(t, events, "video event for "+id, func(e liveEvent) bool { return isAbout(e, id) })
 }
 
+// expectEnd reads events until the stream ends, and returns those read.
+func expectEnd(t *testing.T, events <-chan liveEvent) []liveEvent {
+	t.Helper()
+	var seen []liveEvent
+	for timeout := time.After(10 * time.Second); ; {
+		select {
+		case e, ok := <-events:
+			if !ok {
+				return seen
+			}
+			seen = append(seen, e)
+		case <-timeout:
+			t.Fatalf("the stream goes on; saw %v", seen)
+		}
+	}
+}
+
 func isAbout(e liveEvent, video string) bool {
 	var data struct{ ID string }
 	json.Unmarshal([]byte(e.data), &data)
@@ -1519,6 +1536,28 @@ func TestLiveEvents(t *testing.T) {
 	seen := expectEvent(t, family, "library")
 	if slices.ContainsFunc(seen, func(e liveEvent) bool { return e.name == "tasks" || e.name == "inbox" }) {
 		t.Errorf("family members were told admins' news: %v", seen)
+	}
+}
+
+// A stream ends with its session: once its person is removed, or signs
+// out, it's told nothing more.
+func TestLiveStreamEndsWithItsSession(t *testing.T) {
+	srv, st := setupServer(t)
+	admin, removed := adminAndFamilyOn(t, srv, st)
+	signedOut := joinAs(t, srv, admin, "Mia")
+	_, removedEvents := stream(t, removed, srv.URL)
+	_, signedOutEvents := stream(t, signedOut, srv.URL)
+	if code, res := admin.do("DELETE", "/api/admin/users/"+accountID(t, admin, "Leo"), nil); code != 204 {
+		t.Fatalf("remove: %d %v", code, res)
+	}
+	if code, _ := signedOut.do("POST", "/api/auth/logout", nil); code != 204 {
+		t.Fatalf("sign out: %d", code)
+	}
+	admin.do("PATCH", "/api/admin/videos/2026-01-01_shared", map[string]any{"title": "Beach day", "date": "2026-01-01"})
+	for who, events := range map[string]<-chan liveEvent{"removed": removedEvents, "signed out": signedOutEvents} {
+		if seen := expectEnd(t, events); len(seen) > 0 {
+			t.Errorf("%s: told %v", who, seen)
+		}
 	}
 }
 

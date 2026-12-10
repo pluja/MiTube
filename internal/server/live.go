@@ -33,7 +33,7 @@ type hub struct {
 }
 
 type listener struct {
-	admin bool
+	admin bool // as its session last said; only the stream's goroutine reads it again
 	wake  chan struct{}
 
 	mu   sync.Mutex
@@ -171,8 +171,14 @@ func (s *Server) liveEvents(w http.ResponseWriter, r *http.Request, u *auth.User
 			throttle = nil
 			continue
 		case <-beat.C:
+			if !s.stillSignedIn(r, l) {
+				return
+			}
 			_, err = io.WriteString(w, ": still here\n\n")
 		case <-wake:
+			if !s.stillSignedIn(r, l) {
+				return
+			}
 			err = s.tellNews(w, l, &inbox)
 			throttle = time.After(liveThrottle)
 		}
@@ -180,6 +186,15 @@ func (s *Server) liveEvents(w http.ResponseWriter, r *http.Request, u *auth.User
 			return
 		}
 	}
+}
+
+// stillSignedIn reads the stream's session again: a person removed or
+// signed out since is told nothing more, and one no longer an admin only
+// what family members are.
+func (s *Server) stillSignedIn(r *http.Request, l *listener) bool {
+	u := s.currentUser(r)
+	l.admin = u.IsAdmin()
+	return u != nil
 }
 
 // tellNews writes what l hasn't been told: inbox only when its counts
