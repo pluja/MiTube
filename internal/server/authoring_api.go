@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"log"
 	"net/http"
 	"strconv"
 
@@ -78,6 +79,9 @@ func (s *Server) trashVideo(w http.ResponseWriter, r *http.Request, _ *auth.User
 		return
 	}
 	s.social.Forget(v.Dir())
+	if err := s.suggest.Forget(v.ID); err != nil {
+		log.Printf("suggest: forgetting %s's suggestion: %v", v.ID, err)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

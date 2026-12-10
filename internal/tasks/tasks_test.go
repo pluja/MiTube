@@ -56,15 +56,24 @@ func openLibrary(t *testing.T, root string) *library.Library {
 }
 
 // services use the AI services given; an empty endpoint is none.
-func services(lib *library.Library, transcription, recognition ai.Endpoint) Services {
+func services(t *testing.T, lib *library.Library, transcription, recognition ai.Endpoint) Services {
 	return Services{Library: lib, Rescan: lib.Scan, OnChange: func() {},
-		Subtitles: subtitles.New(lib, transcription, nil), Suggest: suggest.New(lib, ai.Endpoint{}, "en", nil, nil),
+		Subtitles: subtitles.New(lib, transcription, nil), Suggest: suggest.New(lib, ai.Endpoint{}, "en", nil, nil, waitingIn(t)),
 		Faces: faces.New(lib, recognition, nil), Pictures: picsearch.Off(lib)}
+}
+
+func waitingIn(t *testing.T) *suggest.Waiting {
+	t.Helper()
+	w, err := suggest.OpenWaiting(filepath.Join(t.TempDir(), "suggestions.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return w
 }
 
 func start(t *testing.T, lib *library.Library, file string) *Manager {
 	t.Helper()
-	return startWith(t, file, services(lib, ai.Endpoint{}, ai.Endpoint{}))
+	return startWith(t, file, services(t, lib, ai.Endpoint{}, ai.Endpoint{}))
 }
 
 func startWith(t *testing.T, file string, svc Services) *Manager {
@@ -343,7 +352,7 @@ func TestRescanningFaces(t *testing.T) {
 	}
 	fakeVideos(t, root, "2003-01-01_unscanned")
 	lib := openLibrary(t, root)
-	m := startWith(t, file, services(lib, ai.Endpoint{}, immich(t)))
+	m := startWith(t, file, services(t, lib, ai.Endpoint{}, immich(t)))
 
 	again := false
 	for _, c := range []struct {
@@ -498,7 +507,7 @@ func TestRedoingSubtitles(t *testing.T) {
 	withSound(t, root, "2002-01-01_unsubtitled")
 	lib := openLibrary(t, root)
 	service, endpoint := fakeWhisper(t)
-	m := startWith(t, file, services(lib, endpoint, ai.Endpoint{}))
+	m := startWith(t, file, services(t, lib, endpoint, ai.Endpoint{}))
 
 	all := Options{Which: "all"}
 	for _, c := range []struct {
@@ -600,7 +609,7 @@ func TestNewFoldersAreNoticed(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.minute = 20 * time.Millisecond
-	m.Start(services(lib, ai.Endpoint{}, ai.Endpoint{}))
+	m.Start(services(t, lib, ai.Endpoint{}, ai.Endpoint{}))
 	defer m.Close()
 	time.Sleep(50 * time.Millisecond)
 
@@ -645,6 +654,57 @@ func TestRequestsAreChecked(t *testing.T) {
 	}
 }
 
+// Suggesting is for made-up titles and missing descriptions, redoing for
+// what an AI wrote; either way the suggestions wait for review unless the
+// run says to apply them.
+func TestTitleKinds(t *testing.T) {
+	root := t.TempDir()
+	for name, details := range map[string]map[string]any{
+		"2001-01-01_made-up":      {"title": "1 January 2001", "autoTitle": true},
+		"2001-01-02_undescribed":  {"title": "Sports day"},
+		"2001-01-03_written":      {"title": "Sack race", "description": "Ana wins."},
+		"2001-01-04_ai-titled":    {"title": "Kites over the dunes", "autoTitle": true, "titleModel": "m", "description": "Ben's kite."},
+		"2001-01-05_ai-described": {"title": "Kite day", "description": "Two kites.", "descriptionModel": "m"},
+	} {
+		dir := filepath.Join(root, name)
+		os.MkdirAll(dir, 0o755)
+		os.WriteFile(filepath.Join(dir, "video.mp4"), []byte("x"), 0o644)
+		details["date"], details["video"], details["duration"], details["probed"] = name[:10], "video.mp4", 10, 99
+		writeJSON(t, filepath.Join(dir, library.MetaFile), details)
+	}
+	lib := openLibrary(t, root)
+	lib.Jobs().Pause()
+	svc := services(t, lib, ai.Endpoint{}, ai.Endpoint{})
+	svc.Suggest = suggest.New(lib, ai.Endpoint{URL: "http://127.0.0.1:1/v1", Model: "m"}, "en", nil, nil, waitingIn(t))
+	m := startWith(t, filepath.Join(t.TempDir(), "tasks.json"), svc)
+	defer m.Close()
+
+	all := Scope{Type: "all"}
+	for kind, want := range map[string]int{"titles.untitled": 2, "titles.redo": 2} {
+		if e, err := m.Estimate(Request{Kind: kind, Scope: all}); err != nil || e.Videos != want {
+			t.Errorf("%s: %+v %v, want %d videos", kind, e, err, want)
+		}
+	}
+	if _, err := m.Begin(Request{Kind: "titles.untitled", Scope: all, Options: Options{Mode: "later"}}, alex); err == nil || err.Error() != "Pick what to do with the suggestions." {
+		t.Errorf("a mode that isn't one: %v", err)
+	}
+	for _, c := range []struct{ mode, wantMode, wantTitle string }{
+		{"", "review", "Suggest titles and descriptions · All videos · for review"},
+		{"apply", "apply", "Suggest titles and descriptions · All videos · applied directly"},
+	} {
+		run, err := m.Begin(Request{Kind: "titles.untitled", Scope: all, Options: Options{Mode: c.mode}}, alex)
+		if err != nil || run.Options.Mode != c.wantMode || run.Title != c.wantTitle {
+			t.Errorf("mode %q: %+v %v", c.mode, run.RunInfo, err)
+		}
+		m.Cancel(run.ID)
+	}
+	for _, k := range m.Catalog() {
+		if strings.HasPrefix(k.ID, "titles.") && (len(k.Options) != 1 || k.Options[0].Choices[0].Value != "review" || k.Options[0].Choices[1].Value != "apply") {
+			t.Errorf("%s offers %+v", k.ID, k.Options)
+		}
+	}
+}
+
 func TestIndexPicturesNeedsAModel(t *testing.T) {
 	root := t.TempDir()
 	for _, name := range []string{"2001-01-01_a", "2002-01-01_b"} {
@@ -684,7 +744,7 @@ func TestIndexPicturesNeedsAModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.Start(Services{Library: lib, Rescan: lib.Scan, OnChange: func() {},
-		Subtitles: subtitles.New(lib, ai.Endpoint{}, nil), Suggest: suggest.New(lib, ai.Endpoint{}, "en", nil, nil),
+		Subtitles: subtitles.New(lib, ai.Endpoint{}, nil), Suggest: suggest.New(lib, ai.Endpoint{}, "en", nil, nil, waitingIn(t)),
 		Faces: faces.New(lib, ai.Endpoint{}, nil), Pictures: pictures})
 	defer m.Close()
 	if k := kindOf(m); !k.Available || k.SendsTo != "ml.example:3003" || k.OnlyMissing != missingChoice || len(k.Scopes) != 4 {

@@ -3,7 +3,9 @@
 // said, and what MiTube already knows: when (and which occasion), where and
 // who.
 //
-// Batch runs replace only titles MiTube or an AI made up.
+// A task run's suggestions wait in the Inbox for review, or are applied
+// directly, but only to titles MiTube or an AI made up and to descriptions
+// that are missing or an AI's.
 package suggest
 
 import (
@@ -12,7 +14,9 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync"
 	"time"
+	"unicode/utf8"
 
 	"mitube/internal/ai"
 	"mitube/internal/calendar"
@@ -36,7 +40,11 @@ type Service struct {
 	faces     func(id string) []faces.Likeness // who is on screen; nil without faces
 	birthdays func() map[string]string         // name → YYYY-MM-DD; nil without
 	jobs      *jobs.Queue                      // one video: the suggestion is the result
-	applying  *jobs.Queue                      // many videos, from the Tasks page: applied to made-up titles
+	applying  *jobs.Queue                      // many videos, from the Tasks page
+	waiting   *Waiting                         // task runs' suggestions for review
+
+	mu    sync.Mutex
+	modes map[string]Mode // by task run
 }
 
 // Its queues' names on the library's scheduler.
@@ -46,10 +54,10 @@ const (
 )
 
 // lang is the language to write in, one of calendar.Languages.
-func New(lib *library.Library, api ai.Endpoint, lang string, faces func(id string) []faces.Likeness, birthdays func() map[string]string) *Service {
-	s := &Service{lib: lib, api: api, lang: lang, faces: faces, birthdays: birthdays}
+func New(lib *library.Library, api ai.Endpoint, lang string, faces func(id string) []faces.Likeness, birthdays func() map[string]string, waiting *Waiting) *Service {
+	s := &Service{lib: lib, api: api, lang: lang, faces: faces, birthdays: birthdays, waiting: waiting, modes: map[string]Mode{}}
 	s.jobs = lib.Jobs().New(SuggestQueue, jobs.Light, func(id string) (any, error) { return s.suggest(id) })
-	s.applying = lib.Jobs().New(ApplyQueue, jobs.Light, func(id string) (any, error) { return nil, s.apply(id) })
+	s.applying = lib.Jobs().New(ApplyQueue, jobs.Light, func(id string) (any, error) { return nil, s.write(id) })
 	return s
 }
 
@@ -84,9 +92,15 @@ func (s *Service) Untitled() []string {
 	return s.where(func(v library.Video) bool { return v.AutoTitle && v.TitleModel == "" })
 }
 
-// AITitled are the videos whose title an AI wrote and nobody has changed.
-func (s *Service) AITitled() []string {
-	return s.where(func(v library.Video) bool { return v.AutoTitle && v.TitleModel != "" })
+// Unwritten are the videos with a title MiTube made up, or no description.
+func (s *Service) Unwritten() []string {
+	return s.where(func(v library.Video) bool { return v.AutoTitle && v.TitleModel == "" || v.Description == "" })
+}
+
+// AIWritten are the videos whose title or description an AI wrote and
+// nobody has changed.
+func (s *Service) AIWritten() []string {
+	return s.where(func(v library.Video) bool { return v.AutoTitle && v.TitleModel != "" || v.DescriptionModel != "" })
 }
 
 func (s *Service) where(keep func(library.Video) bool) []string {
@@ -98,26 +112,6 @@ func (s *Service) where(keep func(library.Video) bool) []string {
 		}
 	}
 	return ids
-}
-
-// Only titles MiTube or an AI made up are replaced; a description is only
-// added where there's none, as nothing tells an AI's from someone's.
-func (s *Service) apply(id string) error {
-	sug, err := s.suggest(id)
-	if err != nil {
-		return err
-	}
-	_, err = s.lib.EditMeta(id, library.ByAI(s.api.Model, s.applying.Runs(id)), func(m *library.Meta) error {
-		if !m.AutoTitle || sug.Title == "" { // someone named it meanwhile
-			return nil
-		}
-		m.Title, m.TitleModel = sug.Title, s.api.Model
-		if m.Description == "" {
-			m.Description = sug.Description
-		}
-		return nil
-	})
-	return err
 }
 
 // From archivists' advice on naming home movies (a title names a video, it
@@ -172,9 +166,7 @@ func (s *Service) suggest(id string) (Suggestion, error) {
 	}
 	sug.Title = tidyTitle(sug.Title)
 	sug.Description = strings.TrimSpace(sug.Description)
-	if len(sug.Tags) > 5 {
-		sug.Tags = sug.Tags[:5]
-	}
+	sug.Tags = tidyTags(sug.Tags)
 	return sug, nil
 }
 
@@ -290,6 +282,22 @@ func tidyTitle(t string) string {
 	return t
 }
 
+// mostTags a model may suggest for a video.
+const mostTags = 5
+
+// tidyTags makes a model's tags ones the edit form would keep: lowercase,
+// without "#", each once, none too long.
+func tidyTags(tags []string) []string {
+	var out []string
+	for _, tag := range tags {
+		tag = strings.ToLower(strings.Join(strings.Fields(strings.TrimPrefix(strings.TrimSpace(tag), "#")), " "))
+		if tag != "" && utf8.RuneCountInString(tag) <= library.MaxListedLength && !slices.Contains(out, tag) && len(out) < mostTags {
+			out = append(out, tag)
+		}
+	}
+	return out
+}
+
 func facts(v library.Video, lang string, people []person, sameDay []string) string {
 	var b strings.Builder
 	b.WriteString("Facts:\n")
@@ -324,7 +332,9 @@ func facts(v library.Video, lang string, people []person, sameDay []string) stri
 	default:
 		line("Its title, written by someone in the family", v.Title)
 	}
-	line("Its description", v.Description)
+	if v.DescriptionModel == "" { // an AI's would only be repeated too
+		line("Its description", v.Description)
+	}
 	line("Place", v.Place)
 	names := make([]string, len(people))
 	for i, p := range people {

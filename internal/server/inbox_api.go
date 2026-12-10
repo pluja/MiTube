@@ -37,21 +37,22 @@ type inboxCounts struct {
 	Hidden       int `json:"hidden"`
 	NoSubtitles  int `json:"noSubtitles"` // videos with sound
 	Untitled     int `json:"untitled"`    // titles MiTube made up
-	AITitled     int `json:"aiTitled"`
+	AIWritten    int `json:"aiWritten"`   // titles or descriptions
 	UnnamedFaces int `json:"unnamedFaces"`
-	Duplicates   int `json:"duplicates"` // files there more than once
+	Duplicates   int `json:"duplicates"`  // files there more than once
+	Suggestions  int `json:"suggestions"` // the AI's, waiting for review, whether it's set up or not
 }
 
 func (s *Server) inboxCounts() inboxCounts {
 	_, waiting := s.lib.Inbox(false, 0, 0)
 	_, hidden := s.lib.Inbox(true, 0, 0)
 	_, duplicates := s.lib.FindDuplicates(0, 0)
-	c := inboxCounts{Loose: len(s.lib.Loose()), Waiting: waiting, Hidden: hidden, Duplicates: duplicates}
+	c := inboxCounts{Loose: len(s.lib.Loose()), Waiting: waiting, Hidden: hidden, Duplicates: duplicates, Suggestions: s.suggest.ReviewCount()}
 	if s.subtitles.Enabled() {
 		c.NoSubtitles = len(s.subtitles.Missing())
 	}
 	if s.suggest.Enabled() {
-		c.Untitled, c.AITitled = len(s.suggest.Untitled()), len(s.suggest.AITitled())
+		c.Untitled, c.AIWritten = len(s.suggest.Untitled()), len(s.suggest.AIWritten())
 	}
 	if s.faces.Enabled() {
 		o := s.faces.Overview()

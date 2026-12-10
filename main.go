@@ -136,9 +136,10 @@ func serve() {
 	faceService := faces.New(lib, faceAPI, ppl.Birthdays)
 	searchAPI := must(searchEndpoint(faceAPI.URL, os.Getenv("MITUBE_SEARCH_MODEL")))
 	pictures := must(picsearch.New(lib, searchAPI, filepath.Join(*dataDir, "search")))
+	waiting := must(suggest.OpenWaiting(filepath.Join(*dataDir, "suggestions.json")))
 	deps := server.Deps{Library: lib, Auth: st, Social: social.NewStore(), Progress: prog, Playlists: pls, People: ppl,
 		Subtitles: subtitles.New(lib, speech, languages), Faces: faceService, Pictures: pictures, Web: web.Dist(),
-		Suggest: suggest.New(lib, vision, lib.Language(), faceService.Likenesses, ppl.Birthdays),
+		Suggest: suggest.New(lib, vision, lib.Language(), faceService.Likenesses, ppl.Birthdays, waiting),
 		Tasks:   must(tasks.Open(filepath.Join(*dataDir, "tasks.json")))}
 	h := server.New(deps, server.Options{TrustProxy: os.Getenv("MITUBE_TRUST_PROXY") == "1"})
 	// Serve right away; a big library on a slow disk can take minutes to scan.

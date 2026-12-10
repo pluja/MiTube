@@ -59,6 +59,7 @@ func main() {
 	creteTrip()
 	phoneDump()
 	cameraRoll()
+	cameraNamedClip()
 
 	// The server makes web copies when it starts.
 	lib := must.Get(library.Open(*libDir, library.Options{Sources: *srcDir, Data: *dataDir}))
@@ -119,7 +120,10 @@ func main() {
 	guestTok, _ := must.Get2(st.CreateGuestLink(alex, auth.NewGuestLink{VideoID: "2025-12-24_christmas-eve", Label: "Aunt Sue",
 		Pin: "123456", TTL: 30 * 24 * time.Hour}))
 
-	runTasks(lib, tasks.Admin{ID: alex.ID, Name: alex.Name})
+	waiting := must.Get(suggest.OpenWaiting(filepath.Join(*dataDir, "suggestions.json")))
+	suggestionsToReview(lib, waiting, library.ByPerson(maya.ID, maya.Name))
+
+	runTasks(lib, waiting, tasks.Admin{ID: alex.ID, Name: alex.Name})
 
 	if *bulk > 0 {
 		bulkCopies(lib, *bulk)
@@ -129,7 +133,8 @@ func main() {
 Seeded %s, %s and %s.
 
   make dev-seed            then open the address Vite prints
-  Inbox (admin):           a phone dump to split, 4 videos from "Camera roll" to review, possible duplicates
+  Inbox (admin):           a phone dump to split, 4 videos from "Camera roll" to review, possible duplicates,
+                           4 AI suggestions to review (no AI service needed)
   Tasks (admin):           finished runs in History
   Accounts:                Alex (admin), Maya, Leo, Grandma: password %q
   Guest link (PIN 123456): /g/%s
@@ -199,13 +204,44 @@ func cameraRoll() {
 	}
 }
 
+// A clip named as the camera named it, so MiTube makes its title up.
+func cameraNamedClip() {
+	clips, _ := filepath.Glob(filepath.Join(*libDir, "*", "*", "*.mp4"))
+	dir := filepath.Join(*libDir, "2024", "IMG_3307")
+	must.Ok(os.MkdirAll(dir, 0o755))
+	must.Ok(os.Link(clips[0], filepath.Join(dir, "IMG_3307.mp4")))
+}
+
+// Suggestions as a titles task leaves them for review in the Inbox. by
+// writes a description for one video meanwhile, so its review shows that.
+func suggestionsToReview(lib *library.Library, waiting *suggest.Waiting, by library.Author) {
+	offer := func(id string, sug suggest.Suggestion) {
+		v, ok := lib.Get(id)
+		if !ok {
+			log.Fatalf("no video %s to suggest a title for", id)
+		}
+		must.Ok(waiting.Offer(v, sug, "qwen2.5vl:7b", nil))
+	}
+	offer("IMG_3307", suggest.Suggestion{Title: "Jumping into the leaf pile", Tags: []string{"autumn", "garden"},
+		Description: "Leo runs at the big pile of leaves and disappears into it. Maya throws an armful after him."})
+	offer("2024-07-20_lake-weekend", suggest.Suggestion{Title: "Jumping off the jetty", Tags: []string{"lake", "swimming"},
+		Description: "Everyone takes a turn jumping off the wooden jetty into the lake."})
+	offer("2023-05-05_maya-turns-five", suggest.Suggestion{Title: "Maya's 5th birthday cake", Tags: []string{"birthday", "cake"},
+		Description: "Maya blows out five candles while everyone sings."})
+	offer("2026-08-03_boat-trip", suggest.Suggestion{Title: "Boat trip to Balos", Tags: []string{"boat", "sea"},
+		Description: "Turquoise water all the way to the lagoon."})
+	boat, _ := lib.Get("2026-08-03_boat-trip")
+	must.Get(lib.SetDetails(boat.ID, library.Details{Title: boat.Title, Description: "Dolphins on the way back!", Date: boat.Date,
+		Tags: boat.Tags, People: boat.People, Authors: boat.Authors}, by))
+}
+
 // Runs tasks the way the Tasks page does, so its History has something to
 // show. The fingerprints find the clips the Crete trip and the camera roll
 // share with the rest: the Inbox's possible duplicates.
-func runTasks(lib *library.Library, by tasks.Admin) {
+func runTasks(lib *library.Library, waiting *suggest.Waiting, by tasks.Admin) {
 	m := must.Get(tasks.Open(filepath.Join(*dataDir, "tasks.json")))
 	m.Start(tasks.Services{Library: lib, Subtitles: subtitles.New(lib, ai.Endpoint{}, nil),
-		Suggest: suggest.New(lib, ai.Endpoint{}, "en", nil, nil), Faces: faces.New(lib, ai.Endpoint{}, nil),
+		Suggest: suggest.New(lib, ai.Endpoint{}, "en", nil, nil, waiting), Faces: faces.New(lib, ai.Endpoint{}, nil),
 		Pictures: picsearch.Off(lib), Rescan: lib.Scan, OnChange: func() {}})
 	onlyMissing := false
 	for _, req := range []tasks.Request{

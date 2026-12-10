@@ -148,16 +148,16 @@ func (m *Manager) catalog() []*kind {
 			queue: subtitles.QueueName, byLength: true, byAudio: true,
 			add:   func(id, run string, o Options) error { return subs.RequestForRun(id, o.Language, run) },
 			needs: always(subtitles.Redoable), narrow: whichSubtitles, options: redoOptions(subs), note: emptiedSubtitlesNote},
-		{Kind: noTitles(Kind{ID: "titles.untitled", Group: "Titles", Title: "Title untitled videos",
-			Description: "Have the AI write a title, and a description where there's none, for videos whose title MiTube made up from a file name or date.",
-			Scopes:      everyScope, OnlyMissing: missingAlways, SendsTo: titles.Host()}),
-			queue: suggest.ApplyQueue, add: m.addTo(suggest.ApplyQueue),
-			needs: among(titles.Untitled)},
-		{Kind: noTitles(Kind{ID: "titles.redo", Group: "Titles", Title: "Redo AI titles",
-			Description: "Have the AI write again the titles it wrote that nobody has changed since.",
-			Scopes:      everyScope, OnlyMissing: missingNever, SendsTo: titles.Host()}),
-			queue: suggest.ApplyQueue, add: m.addTo(suggest.ApplyQueue),
-			needs: among(titles.AITitled)},
+		{Kind: noTitles(Kind{ID: "titles.untitled", Group: "Titles", Title: "Suggest titles and descriptions",
+			Description: "Have the AI write a title for videos whose title MiTube made up from a file name or date, and a description for those with none. What someone wrote stays as it is.",
+			Scopes:      everyScope, OnlyMissing: missingAlways, Options: []Option{titleModeOption()}, SendsTo: titles.Host()}),
+			queue: suggest.ApplyQueue, add: m.addTitles, options: titleMode,
+			needs: among(titles.Unwritten)},
+		{Kind: noTitles(Kind{ID: "titles.redo", Group: "Titles", Title: "Redo AI titles and descriptions",
+			Description: "Have the AI write again the titles and descriptions it wrote that nobody has changed since.",
+			Scopes:      everyScope, OnlyMissing: missingNever, Options: []Option{titleModeOption()}, SendsTo: titles.Host()}),
+			queue: suggest.ApplyQueue, add: m.addTitles, options: titleMode,
+			needs: among(titles.AIWritten)},
 		{Kind: unless(m.svc.Pictures.Enabled(), "No picture search model is set up (MITUBE_SEARCH_MODEL).")(Kind{
 			ID: "search.pictures", Group: "Search", Title: "Index pictures",
 			Description: "Look at frames of each video, so that searching for what's in them finds it: the sea, a red bus, snow, in any language. New videos are indexed by themselves.",
@@ -313,6 +313,7 @@ func (k *kind) scope(s Scope) (Scope, error) {
 type Options struct {
 	Language string `json:"language,omitempty"` // subtitles: the videos' language; empty lets the service tell
 	Which    string `json:"which,omitempty"`    // subtitles to redo: older | all
+	Mode     string `json:"mode,omitempty"`     // AI titles: review | apply
 }
 
 // Request asks for a run, or for an estimate of one.
@@ -388,6 +389,9 @@ func (sel selection) title() string {
 	}
 	if sel.options.Which == olderSubtitles {
 		parts = append(parts, "made before "+cleanerDay())
+	}
+	if how := titleModeWords[suggest.Mode(sel.options.Mode)]; how != "" {
+		parts = append(parts, how)
 	}
 	if sel.options.Language != "" {
 		parts = append(parts, languageName(sel.options.Language))

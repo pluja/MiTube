@@ -34,6 +34,17 @@ func TestFactsShowMadeUpTitles(t *testing.T) {
 	}
 }
 
+func TestFactsLeaveOutAnAIsDescription(t *testing.T) {
+	theirs := library.Video{Meta: library.Meta{Description: "Ana wins the sack race.", Date: "2004-06-01"}}
+	if f := facts(theirs, "en", nil, nil); !strings.Contains(f, "- Its description: Ana wins the sack race.\n") {
+		t.Errorf("someone's description missing:\n%s", f)
+	}
+	ai := library.Video{Meta: library.Meta{Description: "Kids race in the sun.", DescriptionModel: "some-model", Date: "2004-06-01"}}
+	if f := facts(ai, "en", nil, nil); strings.Contains(f, "Kids race") {
+		t.Errorf("an AI's description was sent back:\n%s", f)
+	}
+}
+
 func TestFactsSayWhoIsInItAndHowMuch(t *testing.T) {
 	v := library.Video{Path: "1996/1996-12-25_christmas", Meta: library.Meta{Video: "Christmas 96.mp4", Date: "1996-12-25",
 		Duration: 600, People: []string{"Ben", "Clara", "ana"}, Authors: []string{"Dad"}}}

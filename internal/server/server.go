@@ -43,8 +43,8 @@ type Deps struct {
 	Progress  *progress.Store
 	Playlists *playlists.Store
 	People    *people.Store
+	Suggest   *suggest.Service   // its suggestions are reviewed even without its AI
 	Subtitles *subtitles.Service // optional AI: each works only if configured
-	Suggest   *suggest.Service
 	Faces     *faces.Service
 	Pictures  *picsearch.Service
 	Tasks     *tasks.Manager // opened, not started
@@ -90,9 +90,6 @@ func New(d Deps, opt Options) *Server {
 	if s.subtitles == nil {
 		s.subtitles = subtitles.New(d.Library, ai.Endpoint{}, nil)
 	}
-	if s.suggest == nil {
-		s.suggest = suggest.New(d.Library, ai.Endpoint{}, "en", nil, nil)
-	}
 	if s.faces == nil {
 		s.faces = faces.New(d.Library, ai.Endpoint{}, nil)
 	}
@@ -101,6 +98,7 @@ func New(d Deps, opt Options) *Server {
 	}
 	s.lib.Watch(s.live)
 	s.lib.Jobs().Watch(s.live.jobChanged)
+	s.suggest.WatchReviews(s.live.inboxChanged)
 	s.tasks.Start(tasks.Services{Library: s.lib, Subtitles: s.subtitles, Suggest: s.suggest, Faces: s.faces,
 		Pictures: s.pictures, Rescan: s.Scan, OnChange: s.live.tasksChanged})
 	m := s.mux
@@ -189,6 +187,10 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("POST /api/admin/inbox/split", s.admin(s.splitFolder))
 	m.HandleFunc("POST /api/admin/inbox/decide", s.admin(s.decide))
 	m.HandleFunc("GET /api/admin/inbox/duplicates", s.admin(s.duplicates))
+	m.HandleFunc("GET /api/admin/inbox/suggestions", s.admin(s.listSuggestions))
+	m.HandleFunc("POST /api/admin/inbox/suggestions/accept", s.admin(s.acceptSuggestions))
+	m.HandleFunc("POST /api/admin/inbox/suggestions/{id}/accept", s.admin(s.acceptSuggestion))
+	m.HandleFunc("POST /api/admin/inbox/suggestions/{id}/reject", s.admin(s.rejectSuggestion))
 	m.HandleFunc("PUT /api/admin/sources/{name}", s.admin(s.setSource))
 
 	// No s.user wrapper: guests may reach some media, so each handler checks access.

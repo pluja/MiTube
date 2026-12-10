@@ -96,6 +96,9 @@ func setupServerWith(t *testing.T, opt library.Options, configure ...func(*Deps)
 	for _, f := range configure {
 		f(&d)
 	}
+	if d.Suggest == nil {
+		d.Suggest = suggest.New(lib, ai.Endpoint{}, "en", nil, nil, waitingIn(t, data))
+	}
 	h := New(d, Options{})
 	h.Scan()
 	lib.Wait()
@@ -108,6 +111,16 @@ func setupServerWith(t *testing.T, opt library.Options, configure ...func(*Deps)
 		}
 	})
 	return srv, st
+}
+
+// waitingIn is the suggestions waiting for review in the data folder dir.
+func waitingIn(t *testing.T, dir string) *suggest.Waiting {
+	t.Helper()
+	w, err := suggest.OpenWaiting(filepath.Join(dir, "suggestions.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return w
 }
 
 func TestGuestLinkSecurity(t *testing.T) {
@@ -1107,14 +1120,8 @@ func TestAITitles(t *testing.T) {
 	defer fake.Close()
 
 	srv, st := setupServerWith(t, library.Options{}, func(d *Deps) {
-		for _, dir := range []string{"2025/IMG_0001", "2025/2025-05-05_maya-turns-five"} { // a made-up title, and a real one
-			os.MkdirAll(filepath.Join(d.Library.Root, dir), 0o755)
-			if out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=duration=2", "-c:v", "libx264", "-pix_fmt", "yuv420p",
-				"-metadata", "creation_time=2025-05-05T12:00:00Z", filepath.Join(d.Library.Root, dir, "video.mp4")).CombinedOutput(); err != nil {
-				t.Fatalf("ffmpeg: %v %s", err, out)
-			}
-		}
-		d.Suggest = suggest.New(d.Library, ai.Endpoint{URL: fake.URL + "/v1", Model: "qwen2.5vl:7b"}, "en", nil, nil)
+		clipsIn(t, d.Library.Root, "2025/IMG_0001", "2025/2025-05-05_maya-turns-five") // a made-up title, and a real one
+		d.Suggest = suggest.New(d.Library, ai.Endpoint{URL: fake.URL + "/v1", Model: "qwen2.5vl:7b"}, "en", nil, nil, waitingIn(t, t.TempDir()))
 	})
 	admin, fam := adminAndFamilyOn(t, srv, st)
 
@@ -1142,27 +1149,44 @@ func TestAITitles(t *testing.T) {
 		t.Error("a suggestion must not change the video")
 	}
 
-	// All videos: only the made-up title is replaced.
-	untitled := map[string]any{"kind": "titles.untitled", "scope": map[string]string{"type": "all"}}
-	if run := runTask(t, admin, untitled); run["total"] != 1.0 || run["done"] != 1.0 {
+	// Applied directly: only the made-up title is replaced, and the video
+	// someone named only gets a description. Tags are only ever offered for
+	// review.
+	year := map[string]string{"type": "year", "value": "2025"}
+	apply := map[string]string{"mode": "apply"}
+	untitled := map[string]any{"kind": "titles.untitled", "scope": year, "options": apply}
+	if run := runTask(t, admin, untitled); run["total"] != 2.0 || run["done"] != 2.0 {
 		t.Fatalf("title all: %v", run)
 	}
 	_, r := fam.do("GET", "/api/videos/IMG_0001", nil)
 	v := r["video"].(map[string]any)
-	if v["title"] != "Maya blows out the candles" || v["description"] != "A cake, a song, and a lot of smoke." || v["titleModel"] != "qwen2.5vl:7b" {
+	if v["title"] != "Maya blows out the candles" || v["description"] != "A cake, a song, and a lot of smoke." || v["titleModel"] != "qwen2.5vl:7b" ||
+		v["descriptionModel"] != "qwen2.5vl:7b" || v["tags"] != nil {
 		t.Errorf("AI-titled video: %v", v)
 	}
+	_, r = fam.do("GET", "/api/videos/2025-05-05_maya-turns-five", nil)
+	if v := r["video"].(map[string]any); v["title"] != "Maya turns five" || v["titleModel"] != nil || v["descriptionModel"] != "qwen2.5vl:7b" || v["tags"] != nil {
+		t.Errorf("a video someone named: %v", v)
+	}
+	if _, waiting := admin.do("GET", "/api/admin/inbox/suggestions", nil); waiting["total"] != 0.0 {
+		t.Errorf("applied suggestions waiting for review: %v", waiting)
+	}
 
-	// Titles an AI wrote can be written again; the one someone wrote is left.
+	// What an AI wrote can be written again, but not once someone changed it.
 	if code, e := admin.do("POST", "/api/admin/tasks/estimate", untitled); code != 200 || e["videos"] != 0.0 {
 		t.Errorf("made-up titles left after titling: %d %v", code, e)
 	}
-	redo := map[string]any{"kind": "titles.redo", "scope": map[string]string{"type": "all"}}
+	admin.do("PATCH", "/api/admin/videos/2025-05-05_maya-turns-five", map[string]any{"title": "Maya turns five", "description": "Her fifth birthday.", "date": "2025-05-05"})
+	redo := map[string]any{"kind": "titles.redo", "scope": year, "options": apply}
 	if code, _ := fam.do("POST", "/api/admin/tasks", redo); code != 403 {
 		t.Errorf("family redoes AI titles: %d", code)
 	}
 	if run := runTask(t, admin, redo); run["total"] != 1.0 || run["done"] != 1.0 {
 		t.Errorf("redo AI titles: %v", run)
+	}
+	_, r = fam.do("GET", "/api/videos/2025-05-05_maya-turns-five", nil)
+	if v := r["video"].(map[string]any); v["description"] != "Her fifth birthday." || v["descriptionModel"] != nil {
+		t.Errorf("redone over what someone wrote: %v", v)
 	}
 }
 
@@ -1170,26 +1194,17 @@ func TestUndoAITitlesRun(t *testing.T) {
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		t.Skip("ffmpeg not installed")
 	}
-	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		answer := `{"title": "Kite flying in the park", "description": "The kite climbs, then dives.", "tags": ["kite"]}`
-		json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": answer}}}})
-	}))
-	defer fake.Close()
+	fake := fakeModel(t, `{"title": "Kite flying in the park", "description": "The kite climbs, then dives.", "tags": ["kite"]}`)
 	srv, st := setupServerWith(t, library.Options{}, func(d *Deps) {
-		for _, dir := range []string{"2025/IMG_0001", "2025/IMG_0002"} {
-			os.MkdirAll(filepath.Join(d.Library.Root, dir), 0o755)
-			if out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=duration=2", "-c:v", "libx264", "-pix_fmt", "yuv420p",
-				"-metadata", "creation_time=2025-05-05T12:00:00Z", filepath.Join(d.Library.Root, dir, "video.mp4")).CombinedOutput(); err != nil {
-				t.Fatalf("ffmpeg: %v %s", err, out)
-			}
-		}
-		d.Suggest = suggest.New(d.Library, ai.Endpoint{URL: fake.URL + "/v1", Model: "qwen2.5vl:7b"}, "en", nil, nil)
+		clipsIn(t, d.Library.Root, "2025/IMG_0001", "2025/IMG_0002")
+		d.Suggest = suggest.New(d.Library, ai.Endpoint{URL: fake.URL + "/v1", Model: "qwen2.5vl:7b"}, "en", nil, nil, waitingIn(t, t.TempDir()))
 	})
 	admin, _ := adminAndFamilyOn(t, srv, st)
 	_, before := admin.do("GET", "/api/videos/IMG_0001", nil)
 	madeUp := before["video"].(map[string]any)["title"]
 
-	code, run := admin.do("POST", "/api/admin/tasks", map[string]any{"kind": "titles.untitled", "scope": map[string]string{"type": "all"}})
+	year := map[string]string{"type": "year", "value": "2025"}
+	code, run := admin.do("POST", "/api/admin/tasks", map[string]any{"kind": "titles.untitled", "scope": year, "options": map[string]string{"mode": "apply"}})
 	if code != 200 || run["total"] != 2.0 {
 		t.Fatalf("start: %d %v", code, run)
 	}
@@ -1218,11 +1233,50 @@ func TestUndoAITitlesRun(t *testing.T) {
 	if v := after["video"].(map[string]any); v["title"] != madeUp || v["description"] != nil || v["autoTitle"] != true || v["titleModel"] != nil {
 		t.Errorf("after undo: %v", v)
 	}
-	if _, o := admin.do("POST", "/api/admin/tasks/estimate", map[string]any{"kind": "titles.untitled", "scope": map[string]string{"type": "all"}}); o["videos"] != 1.0 {
-		t.Errorf("the undone video is made-up again, for the next run: %v", o)
+	// One's title is made up again, the other has no description again.
+	if _, o := admin.do("POST", "/api/admin/tasks/estimate", map[string]any{"kind": "titles.untitled", "scope": year}); o["videos"] != 2.0 {
+		t.Errorf("the undone videos, for the next run: %v", o)
 	}
 	if code, _ := admin.do("POST", "/api/admin/tasks/runs/run_nonsense/undo", nil); code != 404 {
 		t.Errorf("undoing a run that never was: %d", code)
+	}
+}
+
+func TestSuggestionReviewIsAdminOnly(t *testing.T) {
+	waiting := waitingIn(t, t.TempDir())
+	var lib *library.Library
+	srv, st := setupServerWith(t, library.Options{}, func(d *Deps) {
+		lib, d.Suggest = d.Library, suggest.New(d.Library, ai.Endpoint{}, "en", nil, nil, waiting)
+	})
+	admin, fam := adminAndFamilyOn(t, srv, st)
+	shared, _ := lib.Get("2026-01-01_shared")
+	if err := waiting.Offer(shared, suggest.Suggestion{Title: "Beach day", Description: "Waves.", Tags: []string{"beach"}}, "qwen2.5vl:7b", nil); err != nil {
+		t.Fatal(err)
+	}
+	_, list := admin.do("GET", "/api/admin/inbox/suggestions", nil)
+	if list["total"] != 1.0 {
+		t.Fatalf("waiting: %v", list)
+	}
+	id := list["suggestions"].([]any)[0].(map[string]any)["id"].(string)
+
+	routes := []struct{ method, path string }{
+		{"GET", "/api/admin/inbox/suggestions"},
+		{"POST", "/api/admin/inbox/suggestions/" + id + "/accept"},
+		{"POST", "/api/admin/inbox/suggestions/" + id + "/reject"},
+		{"POST", "/api/admin/inbox/suggestions/accept"},
+	}
+	for who, c := range map[string]*client{"family": fam, "guest": guestOn(t, srv, admin), "anonymous": newClient(t, srv.URL)} {
+		for _, r := range routes {
+			if code, _ := c.do(r.method, r.path, map[string]any{"ids": []string{id}, "title": "Mine now"}); code != 403 && code != 401 {
+				t.Errorf("%s: %s %s: %d", who, r.method, r.path, code)
+			}
+		}
+	}
+	if _, v := fam.do("GET", "/api/videos/2026-01-01_shared", nil); v["video"].(map[string]any)["title"] != "2026-01-01_shared" {
+		t.Errorf("a suggestion was accepted: %v", v["video"])
+	}
+	if _, list := admin.do("GET", "/api/admin/inbox/suggestions", nil); list["total"] != 1.0 {
+		t.Errorf("a suggestion was rejected: %v", list)
 	}
 }
 
