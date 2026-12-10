@@ -10,6 +10,7 @@
   import VideoHistory from '../parts/VideoHistory.svelte';
   import { untrack } from 'svelte';
   import { api, videoSrc, subtitlesLang } from '../lib/api.js';
+  import { oneAtATime } from '../lib/fetching.js';
   import { isAdmin, session } from '../lib/session.svelte.js';
   import { navigate, watchUrl, editUrl, faceKey, faceUrl } from '../lib/router.svelte.js';
   import { libraryChanged, store } from '../lib/store.svelte.js';
@@ -50,12 +51,12 @@
   let faces = $state(null); // { faces, scanned }
   let naming = $state(null); // a one-face group for FaceReview
   const shownFaces = $derived((faces?.faces ?? []).filter((f) => !f.ignored));
-  $effect(() => { id; store.version; if (session.features.faces) untrack(syncFaces); });
-
-  async function syncFaces() {
+  // One at a time, so a slow answer never overwrites a newer one.
+  const syncFaces = oneAtATime(async () => {
     faces = await api.videoFaces(id).catch(() => faces);
     await syncVideo();
-  }
+  });
+  $effect(() => { id; store.version; if (session.features.faces) untrack(syncFaces); });
 
   // Naming a face, an AI run or the Inbox change the video on the server:
   // carry that into the form without losing what's being typed there.
