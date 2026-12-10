@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -1172,6 +1174,53 @@ func TestTasksAreAdminOnly(t *testing.T) {
 	}
 	if _, res := admin.do("GET", "/api/admin/tasks", nil); res["paused"] != false {
 		t.Errorf("nobody paused anything: %v", res["paused"])
+	}
+}
+
+func TestChecksumsAreAdminOnly(t *testing.T) {
+	srv, st := setupServer(t)
+	admin, fam := adminAndFamilyOn(t, srv, st)
+	guest, anonymous := guestOn(t, srv, admin), newClient(t, srv.URL)
+	for _, r := range []struct{ method, path string }{
+		{"GET", "/api/admin/videos/2026-01-01_shared/checksum"},
+		{"POST", "/api/admin/videos/2026-01-01_shared/checksum/accept"},
+		{"GET", "/api/admin/inbox/duplicates"},
+	} {
+		for _, c := range []struct {
+			who  string
+			c    *client
+			want int
+		}{{"family", fam, 403}, {"guest", guest, 401}, {"anonymous", anonymous, 401}} {
+			if code, _ := c.c.do(r.method, r.path, nil); code != c.want {
+				t.Errorf("%s %s %s: %d, want %d", c.who, r.method, r.path, code, c.want)
+			}
+		}
+	}
+	if _, res := admin.do("GET", "/api/admin/videos/2026-01-01_shared/checksum", nil); res["checksum"] != nil || res["status"] != nil {
+		t.Errorf("after the refused accepts: %v", res)
+	}
+
+	// The two test videos are the same file.
+	sum := sha256.Sum256([]byte("not really a video"))
+	for _, id := range []string{"2026-01-01_shared", "2026-01-02_private"} {
+		if code, res := admin.do("POST", "/api/admin/videos/"+id+"/checksum/accept", nil); code != 200 || res["status"] == nil {
+			t.Fatalf("accept %s: %d %v", id, code, res)
+		}
+		var res map[string]any
+		for deadline := time.Now().Add(10 * time.Second); res["checksum"] == nil && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+			_, res = admin.do("GET", "/api/admin/videos/"+id+"/checksum", nil)
+		}
+		if got, _ := res["checksum"].(map[string]any); got["sha256"] != hex.EncodeToString(sum[:]) {
+			t.Fatalf("%s's checksum: %v", id, res)
+		}
+	}
+	code, res := admin.do("GET", "/api/admin/inbox/duplicates", nil)
+	groups, _ := res["groups"].([]any)
+	if code != 200 || res["total"] != 1.0 || len(groups) != 1 || len(groups[0].(map[string]any)["videos"].([]any)) != 2 {
+		t.Errorf("duplicates: %d %v", code, res)
+	}
+	if code, _ := admin.do("POST", "/api/admin/videos/nonsense/checksum/accept", nil); code != 404 {
+		t.Errorf("accepting a video that isn't: %d", code)
 	}
 }
 

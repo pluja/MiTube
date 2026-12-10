@@ -171,6 +171,8 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("GET /api/admin/faces/review", s.admin(s.facesReview))
 	m.HandleFunc("POST /api/admin/faces/decide", s.admin(s.decideFaces))
 	m.HandleFunc("GET /api/admin/videos/{id}/faces", s.admin(s.videoFaces))
+	m.HandleFunc("GET /api/admin/videos/{id}/checksum", s.admin(s.checksumStatus))
+	m.HandleFunc("POST /api/admin/videos/{id}/checksum/accept", s.admin(s.acceptFile))
 
 	m.HandleFunc("GET /api/admin/tasks", s.admin(s.tasksOverview))
 	m.HandleFunc("POST /api/admin/tasks", s.admin(s.startTask))
@@ -184,6 +186,7 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("GET /api/admin/inbox", s.admin(s.inbox))
 	m.HandleFunc("POST /api/admin/inbox/split", s.admin(s.splitFolder))
 	m.HandleFunc("POST /api/admin/inbox/decide", s.admin(s.decide))
+	m.HandleFunc("GET /api/admin/inbox/duplicates", s.admin(s.duplicates))
 	m.HandleFunc("PUT /api/admin/sources/{name}", s.admin(s.setSource))
 
 	// No s.user wrapper: guests may reach some media, so each handler checks access.

@@ -13,8 +13,8 @@ func (s *Server) inbox(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	offset, limit := page(r, 60, 60)
 	items, total := s.lib.Inbox(r.URL.Query().Get("hidden") == "1", offset, limit)
 	_, hidden := s.lib.Inbox(true, 0, 0)
-	for i := range items { // held videos are only reachable through the inbox routes
-		items[i].Thumb = strings.Replace(items[i].Thumb, "/media/", "/media/inbox/", 1)
+	for i := range items {
+		items[i].Thumb = inboxThumb(items[i].Thumb)
 	}
 	writeJSON(w, map[string]any{
 		"loose":   nonNil(s.lib.Loose()),
@@ -24,6 +24,10 @@ func (s *Server) inbox(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 		"hidden":  hidden,
 	})
 }
+
+// inboxThumb is the URL of a held video's thumbnail: held videos are only
+// reachable through the inbox routes.
+func inboxThumb(url string) string { return strings.Replace(url, "/media/", "/media/inbox/", 1) }
 
 // inboxCounts are the numbers the Inbox shows; those of a service that
 // isn't set up are 0.
@@ -35,12 +39,14 @@ type inboxCounts struct {
 	Untitled     int `json:"untitled"`    // titles MiTube made up
 	AITitled     int `json:"aiTitled"`
 	UnnamedFaces int `json:"unnamedFaces"`
+	Duplicates   int `json:"duplicates"` // files there more than once
 }
 
 func (s *Server) inboxCounts() inboxCounts {
 	_, waiting := s.lib.Inbox(false, 0, 0)
 	_, hidden := s.lib.Inbox(true, 0, 0)
-	c := inboxCounts{Loose: len(s.lib.Loose()), Waiting: waiting, Hidden: hidden}
+	_, duplicates := s.lib.FindDuplicates(0, 0)
+	c := inboxCounts{Loose: len(s.lib.Loose()), Waiting: waiting, Hidden: hidden, Duplicates: duplicates}
 	if s.subtitles.Enabled() {
 		c.NoSubtitles = len(s.subtitles.Missing())
 	}
