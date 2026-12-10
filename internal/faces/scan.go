@@ -1,7 +1,6 @@
 package faces
 
 import (
-	"bufio"
 	"bytes"
 	"cmp"
 	"context"
@@ -12,18 +11,13 @@ import (
 	"hash/fnv"
 	"image"
 	"image/jpeg"
-	"io"
 	"maps"
 	"math"
-	"os/exec"
 	"slices"
 	"strconv"
-	"strings"
-	"time"
 
 	"mitube/internal/ai"
 	"mitube/internal/library"
-	"mitube/internal/lowpriority"
 	"mitube/internal/randid"
 )
 
@@ -170,38 +164,11 @@ func scan(ctx context.Context, api ai.Endpoint, v library.Video) (f File, thumbs
 }
 
 func scanWith(ctx context.Context, api ai.Endpoint, file, vf string, length float64) (File, []*image.RGBA, error) {
-	ctx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
-	watchdog := time.AfterFunc(library.StallLimit, func() { cancel(library.ErrStalled) })
-	defer watchdog.Stop()
-	cmd := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-i", file,
-		"-an", "-sn", "-dn", "-vf", vf, "-f", "image2pipe", "-c:v", "ppm", "-")
-	out, err := cmd.StdoutPipe()
-	if err != nil {
-		return File{}, nil, err
-	}
-	var stderr strings.Builder
-	cmd.Stderr = &stderr
-	if err := lowpriority.Start(cmd); err != nil {
-		return File{}, nil, err
-	}
-
 	var tracks []*track
 	dims := 0 // every vector must be as long as the first
-	r := bufio.NewReaderSize(out, 1<<20)
 	var last uint64
 	looked := -1 // the last frame sent to the service
-	var failed error
-	for i := 0; failed == nil; i++ {
-		frame, err := readPPM(r)
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			failed = fmt.Errorf("reading frames: %w", err)
-			break
-		}
-		watchdog.Reset(library.StallLimit)
+	err := library.EachFrame(ctx, file, vf, func(i int, frame *image.RGBA) error {
 		// Long gaps between keyframes repeat the same picture, and whoever
 		// is in it is still on screen.
 		h := fnv.New64a()
@@ -212,41 +179,31 @@ func scanWith(ctx context.Context, api ai.Endpoint, file, vf string, length floa
 					t.frames[i] = true
 				}
 			}
-			continue
+			return nil
 		}
 		last, looked = h.Sum64(), i
 		var buf bytes.Buffer
 		jpeg.Encode(&buf, frame, &jpeg.Options{Quality: 90})
 		found, err := detect(ctx, api, buf.Bytes())
 		if err != nil {
-			failed = err
-			break
+			return err
 		}
 		for _, d := range found {
 			if dims == 0 {
 				dims = len(d.vector)
 			}
 			if len(d.vector) != dims {
-				failed = fmt.Errorf("%w: face signatures of different lengths from %s", errService, api.Host())
-				break
+				return fmt.Errorf("%w: face signatures of different lengths from %s", errService, api.Host())
 			}
 			if b, ok := d.box.inside(frame.Bounds()); ok && b.side() >= minSide {
 				d.box = b
 				follow(&tracks, d, i, frame)
 			}
 		}
-	}
-	if failed != nil {
-		cmd.Process.Kill()
-	}
-	waited := cmd.Wait()
-	switch {
-	case ctx.Err() != nil: // stopped, so whatever failed after is no news
-		return File{}, nil, context.Cause(ctx)
-	case failed != nil:
-		return File{}, nil, failed
-	case waited != nil:
-		return File{}, nil, fmt.Errorf("ffmpeg: %v: %s", waited, library.LastLine(stderr.String()))
+		return nil
+	})
+	if err != nil {
+		return File{}, nil, err
 	}
 
 	kept := slices.DeleteFunc(merge(tracks), func(t *track) bool { return t.seen < minSeen && t.side < bigSide })
@@ -333,27 +290,4 @@ func overlap(a, b *track) bool {
 		}
 	}
 	return false
-}
-
-// readPPM reads one P6 image, as ffmpeg writes them.
-func readPPM(r *bufio.Reader) (*image.RGBA, error) {
-	var w, h, maxval int
-	if _, err := fmt.Fscanf(r, "P6\n%d %d\n%d", &w, &h, &maxval); err != nil {
-		if err == io.ErrUnexpectedEOF {
-			err = io.EOF
-		}
-		return nil, err
-	}
-	if _, err := r.ReadByte(); err != nil || maxval != 255 || w <= 0 || h <= 0 || w*h > 1<<24 {
-		return nil, fmt.Errorf("unexpected frame %dx%d/%d", w, h, maxval)
-	}
-	rgb := make([]byte, w*h*3)
-	if _, err := io.ReadFull(r, rgb); err != nil {
-		return nil, err
-	}
-	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	for i, j := 0, 0; i < len(rgb); i, j = i+3, j+4 {
-		img.Pix[j], img.Pix[j+1], img.Pix[j+2], img.Pix[j+3] = rgb[i], rgb[i+1], rgb[i+2], 255
-	}
-	return img, nil
 }
