@@ -25,6 +25,9 @@ const MaxTitle = 200
 // MaxListed is how many tags, or people, a video may have.
 const MaxListed = 30
 
+// MaxListedLength is the longest tag or name, in letters.
+const MaxListedLength = 40
+
 type Details struct {
 	Title        string   `json:"title"`
 	Description  string   `json:"description"`
@@ -91,8 +94,8 @@ func cleanList(in []string, what string) ([]string, error) {
 		if s == "" || ContainsFold(out, s) {
 			continue
 		}
-		if utf8.RuneCountInString(s) > 40 {
-			return nil, usererr.Error(fmt.Sprintf("Keep each %s under 40 characters.", what))
+		if utf8.RuneCountInString(s) > MaxListedLength {
+			return nil, usererr.Error(fmt.Sprintf("Keep each %s under %d characters.", what, MaxListedLength))
 		}
 		out = append(out, s)
 	}
@@ -158,13 +161,20 @@ func (l *Library) EditMeta(id string, by Author, fn func(*Meta) error) (Video, e
 
 // EditMetas is UpdateMetas for videos' details, recorded as EditMeta does.
 func (l *Library) EditMetas(ids []string, by Author, fn func(id string, m *Meta) error) (updated map[string]Video, failed map[string]error) {
-	return l.updateMetas(ids, &by, fn)
+	return l.updateMetas(ids, by.everyField, fn)
+}
+
+// EditMetaAs is EditMeta where who made a change depends on its field:
+// "title", "description", "tags"…
+func (l *Library) EditMetaAs(id string, by func(field string) Author, fn func(*Meta) error) (Video, error) {
+	updated, failed := l.updateMetas([]string{id}, by, func(_ string, m *Meta) error { return fn(m) })
+	return updated[id], failed[id]
 }
 
 // updateMetas adds what changes in the details to history.json as made by
-// by, unless by is nil. The history.json files are saved with the
+// who by says, unless by is nil. The history.json files are saved with the
 // meta.json files, after them.
-func (l *Library) updateMetas(ids []string, by *Author, fn func(id string, m *Meta) error) (updated map[string]Video, failed map[string]error) {
+func (l *Library) updateMetas(ids []string, by func(field string) Author, fn func(id string, m *Meta) error) (updated map[string]Video, failed map[string]error) {
 	l.metaMu.Lock()
 	defer l.metaMu.Unlock()
 	updated, failed = map[string]Video{}, map[string]error{}
@@ -199,7 +209,7 @@ func (l *Library) updateMetas(ids []string, by *Author, fn func(id string, m *Me
 		}
 		var recorded []Change
 		if err == nil && by != nil {
-			recorded, err = changesBetween(was, m, *by)
+			recorded, err = changesBetween(was, m, by)
 		}
 		var history atomicfile.File
 		if err == nil && len(recorded) > 0 {
@@ -296,6 +306,9 @@ func (l *Library) SetDetails(id string, d Details, by Author) (Video, error) {
 	return l.EditMeta(id, by, func(m *Meta) error {
 		if d.Title != m.Title {
 			m.AutoTitle, m.TitleModel = false, "" // someone named it: MiTube leaves it alone now
+		}
+		if d.Description != m.Description {
+			m.DescriptionModel = ""
 		}
 		if d.Date != m.Date {
 			m.DateGuessed = false

@@ -222,11 +222,72 @@ func TestHistoryComesAlongWhenImported(t *testing.T) {
 	if _, err := lib.SetDetails(src.ID, Details{Title: "Kites on the beach", Date: src.Date}, someone); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := lib.EditMeta(src.ID, ByAI("qwen2.5vl:7b", nil), func(m *Meta) error {
+		m.Description, m.DescriptionModel = "Two kites tangle in the wind.", "qwen2.5vl:7b"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	got, err := lib.Import(src.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h := historyOf(t, lib, got.ID); len(h) != 1 || value[string](t, h[0].New, "title") != "Kites on the beach" {
+	if h := historyOf(t, lib, got.ID); len(h) != 2 || value[string](t, h[1].New, "title") != "Kites on the beach" || !h[0].Restorable {
 		t.Errorf("imported video's history: %+v", h)
+	}
+	if got.DescriptionModel != "qwen2.5vl:7b" {
+		t.Errorf("the AI's description became nobody's: %+v", got.Meta)
+	}
+}
+
+// A description is the AI's until someone changes it; saving the form
+// with it as it was keeps it the AI's.
+func TestEditedDescriptionsArePeoples(t *testing.T) {
+	lib := scanned(t, writeMetas(t, map[string]string{"a": "2001-01-01"}), Options{})
+	if _, err := lib.EditMeta("a", ByAI("qwen2.5vl:7b", nil), func(m *Meta) error {
+		m.Description, m.DescriptionModel = "Frost on the fields.", "qwen2.5vl:7b"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	v, err := lib.SetDetails("a", Details{Title: "Frosty morning", Description: "Frost on the fields.", Date: "2001-01-01"}, someone)
+	if err != nil || v.DescriptionModel != "qwen2.5vl:7b" {
+		t.Fatalf("a new title only: %v %+v", err, v.Meta)
+	}
+	v, err = lib.SetDetails("a", Details{Title: "Frosty morning", Description: "Frost on the fields, and Leo's sledge.", Date: "2001-01-01"}, someone)
+	if err != nil || v.DescriptionModel != "" {
+		t.Fatalf("a description someone changed: %v %+v", err, v.Meta)
+	}
+	changed := historyOf(t, lib, "a")[0]
+	if changed.Field != "description" || value[string](t, changed.Old, "descriptionModel") != "qwen2.5vl:7b" || changed.New["descriptionModel"] != nil {
+		t.Errorf("the change: %+v", changed)
+	}
+	if v, err := lib.Restore("a", changed.ID, someone); err != nil || v.Description != "Frost on the fields." || v.DescriptionModel != "qwen2.5vl:7b" {
+		t.Errorf("restored: %v %+v", err, v.Meta)
+	}
+}
+
+func TestEachFieldItsAuthor(t *testing.T) {
+	lib := scanned(t, writeMetas(t, map[string]string{"a": "2001-01-01"}), Options{})
+	ai := ByAI("qwen2.5vl:7b", []string{"run_1"})
+	authors := map[string]Author{"title": ai.AcceptedBy(someone), "description": someone}
+	if _, err := lib.EditMetaAs("a", func(field string) Author { return authors[field] }, func(m *Meta) error {
+		m.Title, m.AutoTitle, m.TitleModel = "Sledging", true, "qwen2.5vl:7b"
+		m.Description = "Leo's first run."
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h := historyOf(t, lib, "a")
+	byField := map[string]Author{}
+	for _, e := range h {
+		byField[e.Field] = e.By
+	}
+	if title := byField["title"]; len(h) != 2 || title.Kind != "ai" || title.Model != "qwen2.5vl:7b" || !slices.Equal(title.Runs, []string{"run_1"}) ||
+		title.Account != "u_alex" || title.Name != "Alex" {
+		t.Errorf("the title, accepted: %+v", h)
+	}
+	if description := byField["description"]; description.Kind != "person" || description.Name != "Alex" {
+		t.Errorf("the description, written: %+v", description)
 	}
 }

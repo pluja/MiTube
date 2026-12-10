@@ -18,9 +18,10 @@ import (
 
 // Author is who changes a video's details.
 type Author struct {
-	Kind    string   `json:"kind"`              // person | ai | mitube
-	Account string   `json:"account,omitempty"` // a person's account ID
-	Name    string   `json:"name,omitempty"`    // a person's name at the time
+	Kind string `json:"kind"` // person | ai | mitube
+	// The person who made the change or, for an AI's, who accepted it.
+	Account string   `json:"account,omitempty"` // their account ID
+	Name    string   `json:"name,omitempty"`    // their name at the time
 	Model   string   `json:"model,omitempty"`   // the AI model
 	Runs    []string `json:"runs,omitempty"`    // the task runs the change was made for
 }
@@ -31,6 +32,15 @@ func ByPerson(account, name string) Author {
 
 func ByAI(model string, runs []string) Author { return Author{Kind: "ai", Model: model, Runs: runs} }
 
+// AcceptedBy is the AI's change as a person accepted it, on review.
+func (a Author) AcceptedBy(person Author) Author {
+	a.Account, a.Name = person.Account, person.Name
+	return a
+}
+
+// everyField says a made the changes to every field.
+func (a Author) everyField(string) Author { return a }
+
 // ByMiTube is for what MiTube changes by itself in a video it had read
 // before: a date the camera recorded, a made-up title made up again, the
 // people whose faces were named.
@@ -38,8 +48,8 @@ func ByMiTube() Author { return Author{Kind: "mitube"} }
 
 // Change is one detail of a video changed. Old and New are that field as
 // meta.json writes it, with the keys that say where it came from: a
-// title's autoTitle and titleModel, a date's dateGuessed. Old is nil for
-// the details a video was added with.
+// title's autoTitle and titleModel, a description's descriptionModel, a
+// date's dateGuessed. Old is nil for the details a video was added with.
 type Change struct {
 	ID    string    `json:"id"`
 	At    time.Time `json:"at"`
@@ -69,7 +79,7 @@ type field struct {
 
 var fields = []field{
 	{[]string{"title", "autoTitle", "titleModel"}, json.RawMessage(`""`), "The title"},
-	{[]string{"description"}, json.RawMessage(`""`), "The description"},
+	{[]string{"description", "descriptionModel"}, json.RawMessage(`""`), "The description"},
 	{[]string{"date", "dateGuessed"}, json.RawMessage(`""`), "The date"},
 	{[]string{"tags"}, json.RawMessage(`[]`), "The tags"},
 	{[]string{"people"}, json.RawMessage(`[]`), "The people in it"},
@@ -107,8 +117,9 @@ func metaKeys(m Meta) (map[string]json.RawMessage, error) {
 	return keys, json.Unmarshal(b, &keys)
 }
 
-// changesBetween are the details that differ between before and after.
-func changesBetween(before, after Meta, by Author) ([]Change, error) {
+// changesBetween are the details that differ between before and after,
+// each made by who by says changed that field.
+func changesBetween(before, after Meta, by func(field string) Author) ([]Change, error) {
 	then, err := metaKeys(before)
 	if err != nil {
 		return nil, err
@@ -121,7 +132,7 @@ func changesBetween(before, after Meta, by Author) ([]Change, error) {
 	var out []Change
 	for _, f := range fields {
 		if old, changed := f.value(then), f.value(now); !old.equal(changed) {
-			out = append(out, Change{ID: randid.New("h_"), At: at, By: by, Field: f.name(), Old: old, New: changed})
+			out = append(out, Change{ID: randid.New("h_"), At: at, By: by(f.name()), Field: f.name(), Old: old, New: changed})
 		}
 	}
 	return out, nil
@@ -167,7 +178,7 @@ func historyWith(dir string, cs []Change) (atomicfile.File, error) {
 func recordAdded(dir string, given Details, m Meta, by Author) error {
 	var typed Meta
 	given.apply(&typed)
-	cs, err := changesBetween(Meta{}, typed, by)
+	cs, err := changesBetween(Meta{}, typed, by.everyField)
 	if err != nil {
 		return err
 	}
