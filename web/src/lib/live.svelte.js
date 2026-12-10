@@ -4,6 +4,7 @@
 import { api } from './api.js';
 import { session } from './session.svelte.js';
 import { libraryChanged, loadLibraryInfo } from './store.svelte.js';
+import { oneAtATime } from './fetching.js';
 
 // For admins, as the server last told them: tasks { runs, queues, paused }
 // and the Inbox's counts { loose, waiting, hidden, noSubtitles, … }.
@@ -14,10 +15,12 @@ const videoWatchers = new Set();
 
 /**
  * Calls onchange whenever the video's details, files or background work
- * change. Returns the stop function, so it can be an $effect's return value.
+ * change. While the promise it returns is pending, news waits and then
+ * comes as one call (`oneAtATime`), so its fetches answer in order. Returns
+ * the stop function, so it can be an $effect's return value.
  */
 export function watchVideo(id, onchange) {
-  const watcher = { id, onchange };
+  const watcher = { id, onchange: oneAtATime(onchange) };
   videoWatchers.add(watcher);
   return () => videoWatchers.delete(watcher);
 }

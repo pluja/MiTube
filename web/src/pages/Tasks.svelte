@@ -27,11 +27,17 @@
   const groupIcons = { Library: 'library', Faces: 'person', Subtitles: 'captions', Titles: 'edit', Search: 'search' };
   const kindOf = (run) => overview.catalog.find((k) => k.id === run.kind);
 
+  // The overview fetched, shown unless a later ask overtook it; null if it failed.
+  let asked = 0;
   async function load() {
+    const mine = ++asked;
     try {
-      overview = await api.tasks();
+      const answer = await api.tasks();
+      if (mine === asked) overview = answer;
+      return answer;
     } catch (e) {
-      showToast(e.message);
+      if (mine === asked) showToast(e.message);
+      return null;
     }
   }
   $effect(() => { if (isAdmin()) load(); });
@@ -47,11 +53,12 @@
   }
   $effect(() => { live.tasks; untrack(noticeFinished); });
   async function tellFinished(ids) {
-    await load();
-    if (!overview) return;
+    for (const id of ids) unfinished.delete(id); // told once, however often the stream ticks before the answer
+    const answer = await load();
+    if (!answer) return;
     // One the stream hasn't shown yet is still unfinished: keep watching for it.
-    for (const id of ids) if (!overview.runs.some((r) => r.id === id)) unfinished.delete(id);
-    const runs = overview.history.filter((r) => ids.includes(r.id));
+    for (const id of ids) if (answer.runs.some((r) => r.id === id)) unfinished.add(id);
+    const runs = answer.history.filter((r) => ids.includes(r.id));
     if (runs.length === 1) showToast(`${runs[0].title}: ${outcome(runs[0]).text}`);
     else if (runs.length) showToast(`${runs.length} tasks finished`);
   }

@@ -57,14 +57,21 @@
   });
 
   // Handing the player the web copy keeps the playback position.
-  $effect(() => {
-    if (!data?.video.transcode) return;
-    return watchVideo(id, () => api.video(id).then(({ video: v }) => {
+  const converting = $derived(!!data?.video.transcode);
+  $effect(() => { if (converting) return watchVideo(id, refreshVideo); });
+  let failing = false; // told once, not at each step of the conversion
+  async function refreshVideo() {
+    try {
+      const { video: v } = await api.video(id);
+      failing = false;
       if (v.id !== data?.video.id) return;
       data.video = v;
       if (v.web && player.video?.id === v.id) player.video = v;
-    }, (e) => showToast(e.message)));
-  });
+    } catch (e) {
+      if (!failing) showToast(e.message);
+      failing = true;
+    }
+  }
 
   // The player reports the new count once this visit is counted as a view.
   $effect(() => {

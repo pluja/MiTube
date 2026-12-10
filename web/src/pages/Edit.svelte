@@ -45,10 +45,7 @@
   });
 
   // Work on it in the background (a web copy, subtitles, faces) changes it as it goes.
-  $effect(() => watchVideo(id, () => {
-    syncVideo();
-    if (session.features.subtitles) loadSubs();
-  }));
+  $effect(() => watchVideo(id, () => Promise.all([syncVideo(), session.features.subtitles && loadSubs()])));
 
   let faces = $state(null); // { faces, scanned }
   let naming = $state(null); // a one-face group for FaceReview
