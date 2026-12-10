@@ -425,6 +425,35 @@ func TestUnavailableRunsStop(t *testing.T) {
 	}
 }
 
+// A failure tried again from its queue, once its run has finished, counts
+// for the run as it ends.
+func TestQueueRetryCountsForAFinishedRun(t *testing.T) {
+	root := t.TempDir()
+	ids := []string{"2001-01-01_a", "2002-01-01_b"}
+	readyVideos(t, root, ids...)
+	lib := openLibrary(t, root)
+	m := start(t, lib, filepath.Join(t.TempDir(), "tasks.json"))
+	defer m.Close()
+	video := filepath.Join(root, ids[0], "video.mp4")
+	os.Rename(video, video+".away")
+	run, err := m.Begin(Request{Kind: "library.fingerprint", Scope: Scope{Type: "all"}}, alex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := finished(t, m, run.ID); got.Done != 1 || got.FailedCount != 1 {
+		t.Fatalf("run: %+v", got)
+	}
+
+	os.Rename(video+".away", video)
+	if err := m.RetryQueue(library.ChecksumQueue); err != nil {
+		t.Fatal(err)
+	}
+	lib.Wait()
+	if got := finished(t, m, run.ID); got.Done != 2 || got.FailedCount != 0 {
+		t.Errorf("after the queue's retry: %+v", got)
+	}
+}
+
 func TestPausedRunStaysPaused(t *testing.T) {
 	root, file := t.TempDir(), filepath.Join(t.TempDir(), "tasks.json")
 	fakeVideos(t, root, "2001-01-01_a", "2002-01-01_b")

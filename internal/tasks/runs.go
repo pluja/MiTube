@@ -189,6 +189,7 @@ func (m *Manager) noticed(c jobs.Change) {
 	for _, id := range c.Runs {
 		r := m.unfinished(id)
 		if r == nil {
+			counted = m.recountFinished(id, c) || counted
 			continue
 		}
 		if r.State == queued {
@@ -198,14 +199,7 @@ func (m *Manager) noticed(c jobs.Change) {
 			continue
 		}
 		counted = true
-		if c.State == "failed" {
-			r.Failed = append(r.Failed, Failure{ID: c.ID, Error: c.Error})
-		} else {
-			r.Done++
-			if note := m.kind(r.Kind).noteOn(c.Result); note != "" {
-				r.Notes = append(r.Notes, Note{ID: c.ID, Note: note})
-			}
-		}
+		m.count(r, c)
 		if len(r.left) == 0 {
 			m.finish(r, done)
 			finished = true
@@ -221,6 +215,29 @@ func (m *Manager) noticed(c jobs.Change) {
 	if counted || finished {
 		m.svc.OnChange()
 	}
+}
+
+// count adds an item finished to its run's tally. Caller holds mu.
+func (m *Manager) count(r *Run, c jobs.Change) {
+	if c.State == "failed" {
+		r.Failed = append(r.Failed, Failure{ID: c.ID, Error: c.Error})
+		return
+	}
+	r.Done++
+	if note := m.kind(r.Kind).noteOn(c.Result); note != "" {
+		r.Notes = append(r.Notes, Note{ID: c.ID, Note: note})
+	}
+}
+
+// recountFinished counts an item that failed in a finished run and was
+// tried again from its queue. Caller holds mu.
+func (m *Manager) recountFinished(id string, c jobs.Change) bool {
+	i := slices.IndexFunc(m.state.History, func(r *Run) bool { return r.ID == id })
+	if i < 0 || c.State == "working" || !m.state.History[i].take(c.ID) {
+		return false
+	}
+	m.count(m.state.History[i], c)
+	return true
 }
 
 // finish moves a run to the history. Caller holds mu.
