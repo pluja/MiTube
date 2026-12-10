@@ -213,7 +213,8 @@
               <div class="row">
                 <Button icon="edit" onclick={suggest}>Suggest title, description and tags</Button>
                 <span class="hint">Frames, the faces it knows, what's said and what MiTube knows go to <b>{session.features.aiTitlesHost}</b>.
-                  {#if video.titleModel}The current title is by {video.titleModel}.{/if}</span>
+                  {#if video.titleModel}The current title is by {video.titleModel}.{/if}
+                  {#if video.descriptionModel}The current description is by {video.descriptionModel}.{/if}</span>
               </div>
             {/if}
           </div>

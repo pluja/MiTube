@@ -105,6 +105,17 @@ export const api = {
   requestSubtitles: (id, language) => req('POST', `/api/admin/videos/${enc(id)}/subtitles`, language ? { language } : undefined),
   suggestion: (id) => req('GET', `/api/admin/videos/${enc(id)}/suggest`),
   requestSuggestion: (id) => req('POST', `/api/admin/videos/${enc(id)}/suggest`),
+  /**
+   * Task runs' suggestions waiting for review, oldest first: { suggestions: [{ id, video, title, description, tags,
+   * model, at, changed }], total }. An empty title or description isn't the AI's to change; changed: what someone
+   * changed since ('title', 'description'), which can't be accepted as the AI wrote it.
+   */
+  suggestions: (params = {}) => req('GET', `/api/admin/inbox/suggestions?${qs(params)}`),
+  /** edits: { title, description, tags } the reviewer wrote instead, or none; answers the video. */
+  acceptSuggestion: (id, edits) => req('POST', `/api/admin/inbox/suggestions/${enc(id)}/accept`, edits),
+  /** Accepts each as the AI wrote it; answers { accepted, skipped: [{ id, title, reason }] }. */
+  acceptSuggestions: (ids) => req('POST', '/api/admin/inbox/suggestions/accept', { ids }),
+  rejectSuggestion: (id) => req('POST', `/api/admin/inbox/suggestions/${enc(id)}/reject`),
   tasks: () => req('GET', '/api/admin/tasks'),
   /** request: { kind, scope: { type, value }, onlyMissing, options }, as for startTask. */
   estimateTask: (request) => req('POST', '/api/admin/tasks/estimate', request),

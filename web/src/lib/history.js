@@ -5,10 +5,10 @@ const labels = {
   people: 'People', authors: 'Filmed by', downloadable: 'Family can download',
 };
 
-/** A person's name, "AI · model" or "MiTube". */
+/** A person's name, "AI · model" (with who accepted it, on review) or "MiTube". */
 export function changedBy(by) {
   if (by.kind === 'person') return by.name;
-  if (by.kind === 'ai') return `AI · ${by.model}`;
+  if (by.kind === 'ai') return `AI · ${by.model}${by.name ? `, accepted by ${by.name}` : ''}`;
   return 'MiTube';
 }
 

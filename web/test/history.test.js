@@ -9,6 +9,10 @@ describe('changedBy', () => {
     assert.equal(changedBy({ kind: 'ai', model: 'qwen2.5vl:7b', runs: ['run_1'] }), 'AI · qwen2.5vl:7b');
     assert.equal(changedBy({ kind: 'mitube' }), 'MiTube');
   });
+
+  it('names who accepted the AI\'s change, on review', () => {
+    assert.equal(changedBy({ kind: 'ai', model: 'qwen2.5vl:7b', account: 'u_1', name: 'Alex' }), 'AI · qwen2.5vl:7b, accepted by Alex');
+  });
 });
 
 describe('changeText', () => {

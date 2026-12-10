@@ -16,7 +16,7 @@
   const current = $derived(route.path + route.search);
   const decades = $derived([...new Set(store.facets.years.map((y) => y.value.slice(0, 3)))]
     .map((d) => ({ label: `${d}0s`, href: `/results?from=${d}0-01-01&to=${d}9-12-31` })));
-  const inboxCount = $derived(live.inbox ? live.inbox.loose + live.inbox.waiting + live.inbox.duplicates : 0);
+  const inboxCount = $derived(live.inbox ? live.inbox.loose + live.inbox.waiting + live.inbox.duplicates + live.inbox.suggestions : 0);
 </script>
 
 {#snippet item(href, label, icon, avatar = false, count = 0)}

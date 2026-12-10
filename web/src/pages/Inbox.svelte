@@ -8,6 +8,7 @@
   import InboxCard from '../parts/InboxCard.svelte';
   import SourceDialog from '../parts/SourceDialog.svelte';
   import DuplicatesReview from '../parts/DuplicatesReview.svelte';
+  import SuggestionReview from '../parts/SuggestionReview.svelte';
   import { api, inboxVideoSrc } from '../lib/api.js';
   import { isAdmin } from '../lib/session.svelte.js';
   import { store, libraryChanged } from '../lib/store.svelte.js';
@@ -101,7 +102,7 @@
           <p class="muted">No hidden videos.</p>
         {/if}
       </section>
-    {:else if !data.loose.length}
+    {:else if !data.loose.length && !counts?.suggestions}
       <EmptyState icon="inbox" title="Nothing waiting">New videos from your sources show up here.</EmptyState>
     {/if}
     {#if data.hidden || showHidden}
@@ -131,6 +132,7 @@
       </section>
     {/if}
 
+    <SuggestionReview />
     <DuplicatesReview onpreview={(v) => (preview = v)} />
 
     {#snippet toTasks(kind, todo)}
