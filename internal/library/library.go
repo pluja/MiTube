@@ -24,7 +24,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"mitube/internal/atomicfile"
@@ -83,7 +82,7 @@ type Library struct {
 	scanMu   sync.Mutex                // one scan at a time
 	metaMu   sync.Mutex                // one UpdateMeta at a time, without holding mu while it writes
 	touched  map[string]bool           // changed since the running scan began; nil between scans
-	scanned  atomic.Bool               // the first scan has finished
+	loaded   chan struct{}             // closed once the first scan has finished
 	watcher  Watcher                   // guarded by mu
 
 	jobs        *jobs.Scheduler
@@ -112,7 +111,8 @@ func Open(root string, opt Options) (*Library, error) {
 	if !slices.Contains(calendar.Languages, opt.Language) {
 		opt.Language = "en"
 	}
-	l := &Library{Root: abs, opt: opt, byID: map[string]*Video{}, held: map[string]*Video{}, jobs: jobs.NewScheduler()}
+	l := &Library{Root: abs, opt: opt, byID: map[string]*Video{}, held: map[string]*Video{}, jobs: jobs.NewScheduler(),
+		loaded: make(chan struct{})}
 	l.probes = l.jobs.New(ProbeQueue, jobs.Light, l.probeJob)
 	l.webCopies = l.jobs.New(WebCopyQueue, jobs.Heavy, l.makeWebCopyJob)
 	l.lites = l.jobs.New(SmallCopyQueue, jobs.Heavy, l.makeLiteJob)
@@ -160,7 +160,7 @@ func (l *Library) videoChanged(id string) {
 func (l *Library) Scan() error {
 	l.scanMu.Lock()
 	defer l.scanMu.Unlock()
-	defer l.scanned.Store(true)
+	defer l.markLoaded()
 	start := time.Now()
 	l.mu.Lock()
 	l.touched = map[string]bool{}
@@ -227,7 +227,24 @@ func (l *Library) keepChanges(read []*Video) []*Video {
 
 func (l *Library) Language() string { return l.opt.Language }
 
-func (l *Library) Loading() bool { return !l.scanned.Load() }
+func (l *Library) Loading() bool {
+	select {
+	case <-l.loaded:
+		return false
+	default:
+		return true
+	}
+}
+
+// Loaded is closed once the first scan has finished.
+func (l *Library) Loaded() <-chan struct{} { return l.loaded }
+
+// markLoaded: caller holds scanMu.
+func (l *Library) markLoaded() {
+	if l.Loading() {
+		close(l.loaded)
+	}
+}
 
 type scanResult struct {
 	videos  []*Video

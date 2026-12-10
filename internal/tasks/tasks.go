@@ -44,7 +44,8 @@ type Manager struct {
 	minute    time.Duration // the unit of the new-file check's setting
 	saveDelay time.Duration // progress is saved at most this often
 
-	ctl sync.Mutex // one change to runs at a time; taken before mu, never while holding it
+	ctl         sync.Mutex // one change to runs at a time; taken before mu, never while holding it
+	libraryRead bool       // run items may go in line; guarded by ctl
 
 	mu     sync.Mutex
 	state  stored
@@ -100,8 +101,9 @@ func Open(file string) (*Manager, error) {
 	return m, nil
 }
 
-// Start puts the settings to use, goes on with the unfinished runs (a
-// paused one stays paused) and starts looking for new files.
+// Start puts the settings to use, goes on with the unfinished runs once
+// the library has been read (a paused one stays paused) and starts
+// looking for new files.
 func (m *Manager) Start(svc Services) {
 	m.svc, m.jobs = svc, svc.Library.Jobs()
 	m.kinds = m.catalog()
@@ -110,7 +112,6 @@ func (m *Manager) Start(svc Services) {
 
 	m.ctl.Lock()
 	m.mu.Lock()
-	var resume []*Run
 	for _, r := range slices.Clone(m.state.Runs) {
 		switch {
 		case m.kind(r.Kind) == nil:
@@ -118,19 +119,46 @@ func (m *Manager) Start(svc Services) {
 			m.finish(r, cancelled)
 		case r.State != paused:
 			r.State = queued
-			resume = append(resume, r)
 		}
 	}
-	left := make([][]string, len(resume))
-	for i, r := range resume {
-		left[i] = r.leftIDs()
-	}
 	m.mu.Unlock()
-	for i, r := range resume {
-		m.queue(r, left[i])
-	}
 	m.ctl.Unlock()
 	go m.watchFolders()
+	if svc.Library.Loading() {
+		go m.queueOnceRead()
+		return
+	}
+	m.queueUnfinished()
+}
+
+// queueOnceRead waits for the library's first reading: until then it
+// knows none of the runs' videos, and their work would find nothing to do.
+func (m *Manager) queueOnceRead() {
+	select {
+	case <-m.stop:
+	case <-m.svc.Library.Loaded():
+		m.queueUnfinished()
+	}
+}
+
+// queueUnfinished puts the items of the runs not paused in line, and those
+// of runs started, resumed or retried from now on as they come.
+func (m *Manager) queueUnfinished() {
+	m.ctl.Lock()
+	defer m.ctl.Unlock()
+	m.libraryRead = true
+	m.mu.Lock()
+	var runs []*Run
+	var left [][]string
+	for _, r := range m.state.Runs {
+		if r.State != paused {
+			runs, left = append(runs, r), append(left, r.leftIDs())
+		}
+	}
+	m.mu.Unlock()
+	for i, r := range runs {
+		m.queue(r, left[i])
+	}
 }
 
 // Close stops looking for new files and saves how the runs are going.
@@ -215,11 +243,7 @@ func (r Rate) perVideo(videos int) int {
 	return int(float64(videos) * r.Seconds / float64(r.Videos))
 }
 
-func (m *Manager) measure(c jobs.Change) {
-	v, ok := m.svc.Library.Find(c.ID)
-	if !ok {
-		return
-	}
+func (m *Manager) measure(c jobs.Change, v library.Video) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r := m.state.Measured[c.Queue]

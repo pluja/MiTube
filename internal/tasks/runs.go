@@ -134,9 +134,13 @@ func (m *Manager) Begin(req Request, by Admin) (RunView, error) {
 	return m.titled(view), nil
 }
 
-// queue puts a run's items in line. Its ID, kind and options never change,
-// so they're read without mu; caller holds ctl.
+// queue puts a run's items in line, once the library has been read: until
+// then they wait among the run's left. Its ID, kind and options never
+// change, so they're read without mu; caller holds ctl.
 func (m *Manager) queue(r *Run, ids []string) {
+	if !m.libraryRead {
+		return
+	}
 	k := m.kind(r.Kind)
 	if k.direct != nil {
 		go m.runDirect(r, k.direct)
@@ -167,10 +171,15 @@ func (m *Manager) runDirect(r *Run, do func() error) {
 	m.changed()
 }
 
-// noticed counts items finished for the runs they're in.
+// noticed counts items finished for the runs they're in. Work on a video
+// the library no longer knows found nothing to do: it was removed.
 func (m *Manager) noticed(c jobs.Change) {
 	if c.State == "done" {
-		m.measure(c)
+		if v, ok := m.svc.Library.Find(c.ID); ok {
+			m.measure(c, v)
+		} else {
+			c.State, c.Error = "failed", "This video is no longer in the library."
+		}
 	}
 	if len(c.Runs) == 0 || c.State != "working" && c.State != "done" && c.State != "failed" {
 		return

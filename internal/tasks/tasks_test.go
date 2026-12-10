@@ -313,6 +313,71 @@ func TestRunGoesOnAfterARestart(t *testing.T) {
 	}
 }
 
+// After a restart, a run goes on once the library has been read, however
+// long that takes: until then it knows none of the run's videos.
+func TestRunGoesOnOnceTheLibraryIsRead(t *testing.T) {
+	root, file := t.TempDir(), filepath.Join(t.TempDir(), "tasks.json")
+	ids := []string{"2001-01-01_a", "2002-01-01_b", "2003-01-01_c"}
+	readyVideos(t, root, ids...)
+	lib := openLibrary(t, root)
+	m := start(t, lib, file)
+	all := Scope{Type: "all"}
+	run, err := m.Begin(Request{Kind: "library.fingerprint", Scope: all}, alex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	finished(t, m, run.ID)
+	os.WriteFile(filepath.Join(root, ids[0], "video.mp4"), []byte("damaged"), 0o644)
+	lib.Jobs().Pause()
+	if run, err = m.Begin(Request{Kind: "library.check", Scope: all}, alex); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// In main's order: the tasks start, then the library is read.
+	lib, err = library.Open(root, library.Options{Transcode: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := start(t, lib, file)
+	defer again.Close()
+	lib.Wait() // the reading can take minutes, while the queues are free
+	if err := lib.Scan(); err != nil {
+		t.Fatal(err)
+	}
+	got := finished(t, again, run.ID)
+	if got.Done != 2 || got.FailedCount != 1 || got.Failed[0].ID != ids[0] {
+		t.Errorf("check after the restart: %+v", got)
+	}
+}
+
+// A video removed while a run waits to do it isn't counted as done.
+func TestRemovedVideoIsNotDone(t *testing.T) {
+	root := t.TempDir()
+	ids := []string{"2001-01-01_a", "2002-01-01_b"}
+	readyVideos(t, root, ids...)
+	lib := openLibrary(t, root)
+	lib.Jobs().Pause()
+	m := start(t, lib, filepath.Join(t.TempDir(), "tasks.json"))
+	defer m.Close()
+	run, err := m.Begin(Request{Kind: "library.fingerprint", Scope: Scope{Type: "all"}}, alex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.RemoveAll(filepath.Join(root, ids[0]))
+	if err := lib.Scan(); err != nil {
+		t.Fatal(err)
+	}
+	lib.Jobs().Resume()
+	got := finished(t, m, run.ID)
+	if got.Done != 1 || got.FailedCount != 1 || got.Failed[0].ID != ids[0] ||
+		got.Failed[0].Error != "This video is no longer in the library." {
+		t.Errorf("run: %+v", got)
+	}
+}
+
 func TestPausedRunStaysPaused(t *testing.T) {
 	root, file := t.TempDir(), filepath.Join(t.TempDir(), "tasks.json")
 	fakeVideos(t, root, "2001-01-01_a", "2002-01-01_b")
