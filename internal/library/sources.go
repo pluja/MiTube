@@ -316,7 +316,7 @@ func (l *Library) Import(id string) (Video, error) {
 	file := filepath.Base(v.Video)
 	// Everything the source has made comes along before the video is shown,
 	// or the thumbnail and web copy would be made all over again.
-	got, err := l.placeVideo(tmp, "", file, file, d, v.DateGuessed, func(dir string, m *Meta) {
+	got, err := l.placeVideo(tmp, "", file, file, d, v.DateGuessed, func(dir string, m *Meta) error {
 		m.AutoTitle, m.Checksum = v.AutoTitle, sum
 		if b, err := os.ReadFile(v.ThumbFile()); err == nil {
 			atomicfile.Write(filepath.Join(dir, ThumbFile), b, 0o644)
@@ -336,6 +336,8 @@ func (l *Library) Import(id string) (Video, error) {
 		move(FacesFile)
 		move(FacesImage)
 		move(StoryboardFile)
+		move(HistoryFile)
+		return nil
 	}, jobs.PriorityWaiting)
 	if err != nil {
 		os.Remove(tmp)

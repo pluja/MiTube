@@ -257,6 +257,17 @@ func (q *Queue) Priority(id string) Priority {
 	return PriorityUpkeep
 }
 
+// Runs are the task runs the item waiting or being worked on counts for,
+// so what it changes can say so.
+func (q *Queue) Runs(id string) []string {
+	q.s.mu.Lock()
+	defer q.s.mu.Unlock()
+	if it := q.items[id]; it != nil && it.active() {
+		return slices.Clone(it.runs)
+	}
+	return nil
+}
+
 func (q *Queue) Forget(id string) {
 	q.s.mu.Lock()
 	defer q.s.mu.Unlock()

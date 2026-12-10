@@ -101,11 +101,14 @@ func main() {
 	comment("2025-12-24_christmas-eve", grandma, "Best paper hats yet.", 300*time.Hour)
 	comment("2026-03-14_maya-first-bike-ride", leo, "I want a bike too", 2*time.Hour)
 
-	must.Get(lib.UpdateMeta("2026-08-02_crete-beach-day", func(m *library.Meta) error {
-		m.Description = "Sand everywhere, a jellyfish scare, and Leo refusing to leave the water.\n\n0:00 Arrival\n0:08 Swimming\n0:16 Ice cream"
-		m.Downloadable = true
-		return nil
-	}))
+	// Two saves on the edit page, so its History has something in it.
+	crete, _ := lib.Get("2026-08-02_crete-beach-day")
+	edit := library.Details{Title: "Our first day at the beach in Crete", Description: crete.Description, Date: crete.Date,
+		Tags: crete.Tags, People: crete.People, Authors: crete.Authors}
+	must.Get(lib.SetDetails(crete.ID, edit, library.ByPerson(alex.ID, alex.Name)))
+	edit.Description = "Sand everywhere, a jellyfish scare, and Leo refusing to leave the water.\n\n0:00 Arrival\n0:08 Swimming\n0:16 Ice cream"
+	edit.Downloadable = true
+	must.Get(lib.SetDetails(crete.ID, edit, library.ByPerson(alex.ID, alex.Name)))
 
 	guestTok, _ := must.Get2(st.CreateGuestLink(alex, auth.NewGuestLink{VideoID: "2025-12-24_christmas-eve", Label: "Aunt Sue",
 		Pin: "123456", TTL: 30 * 24 * time.Hour}))

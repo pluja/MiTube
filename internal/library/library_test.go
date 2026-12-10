@@ -70,14 +70,14 @@ func TestChunkedUploadAndFinish(t *testing.T) {
 	if !errors.Is(err, ErrOffset) || got.Offset != int64(half) {
 		t.Fatalf("stale chunk: err=%v offset=%d", err, got.Offset)
 	}
-	if _, err := lib.FinishUpload(u.ID, Details{}, true); err == nil {
+	if _, err := lib.FinishUpload(u.ID, Details{}, true, someone); err == nil {
 		t.Fatal("finishing an incomplete upload should fail")
 	}
 	if _, err := lib.UploadChunk(u.ID, int64(half), bytes.NewReader(data[half:])); err != nil {
 		t.Fatal(err)
 	}
 
-	v, err := lib.FinishUpload(u.ID, Details{Title: "Maya's 5th birthday!", Date: "2026-01-01", Tags: []string{"#Birthday", "birthday"}}, true)
+	v, err := lib.FinishUpload(u.ID, Details{Title: "Maya's 5th birthday!", Date: "2026-01-01", Tags: []string{"#Birthday", "birthday"}}, true, someone)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestChunkedUploadAndFinish(t *testing.T) {
 
 	u2, _ := lib.StartUpload("again.mp4", int64(len(data)))
 	lib.UploadChunk(u2.ID, 0, bytes.NewReader(data))
-	v2, err := lib.FinishUpload(u2.ID, Details{Title: "Maya's 5th birthday!"}, true)
+	v2, err := lib.FinishUpload(u2.ID, Details{Title: "Maya's 5th birthday!"}, true, someone)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestChunkedUploadAndFinish(t *testing.T) {
 	}
 
 	e, err := lib.SetDetails(v.ID, Details{Title: "Maya turns five", Date: "2024-05-06",
-		People: []string{"Maya", " maya "}, Authors: []string{"Dad", "Aunt  Rosa", "dad"}})
+		People: []string{"Maya", " maya "}, Authors: []string{"Dad", "Aunt  Rosa", "dad"}}, someone)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestRejectsNonVideo(t *testing.T) {
 	}
 	u, _ := lib.StartUpload("fake.mp4", 5)
 	lib.UploadChunk(u.ID, 0, strings.NewReader("hello"))
-	if _, err := lib.FinishUpload(u.ID, Details{}, true); err == nil {
+	if _, err := lib.FinishUpload(u.ID, Details{}, true, someone); err == nil {
 		t.Fatal("accepted a fake video")
 	}
 	if _, err := lib.UploadStatus("../../etc/passwd"); err == nil {
@@ -810,7 +810,7 @@ func TestGeneratedTitles(t *testing.T) {
 			t.Errorf("%s: %q, want %q", id, v.Title, want)
 		}
 	}
-	v, _ := lib.SetDetails("IMG_0002", Details{Title: "Presents!", Date: "2010-12-24"})
+	v, _ := lib.SetDetails("IMG_0002", Details{Title: "Presents!", Date: "2010-12-24"}, someone)
 	if v.AutoTitle {
 		t.Error("an edited title must not stay automatic")
 	}
@@ -825,7 +825,7 @@ func TestGeneratedTitles(t *testing.T) {
 	if v, _ := lib.Get("reel_07"); v.Title != "Reel 07" || !v.AutoTitle || !v.DateGuessed {
 		t.Errorf("reel: %q (auto %v, date guessed %v), want an automatic \"Reel 07\" with a guessed date", v.Title, v.AutoTitle, v.DateGuessed)
 	}
-	if v, _ := lib.SetDetails("reel_07", Details{Title: "Reel 07", Date: "1941-06-14"}); v.DateGuessed {
+	if v, _ := lib.SetDetails("reel_07", Details{Title: "Reel 07", Date: "1941-06-14"}, someone); v.DateGuessed {
 		t.Error("a date someone gave is not a guess")
 	}
 }

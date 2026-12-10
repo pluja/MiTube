@@ -111,7 +111,7 @@ func TestSearchRanksWhereAndHowItMatches(t *testing.T) {
 
 func TestSearchFollowsEdits(t *testing.T) {
 	lib := searchLibrary(t, map[string]Meta{"kite": {Title: "Picnic", Date: "2010-04-03"}}, nil)
-	if _, err := lib.SetDetails("kite", Details{Title: "Flying a kite", Date: "2010-04-03", People: []string{"Bruno"}}); err != nil {
+	if _, err := lib.SetDetails("kite", Details{Title: "Flying a kite", Date: "2010-04-03", People: []string{"Bruno"}}, someone); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := lib.SetSubtitles("kite", "en", []Cue{{Start: 0, End: 1, Text: "Higher, higher!"}}); err != nil {

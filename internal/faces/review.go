@@ -347,7 +347,7 @@ func (s *Service) change(refs []Ref, decide func(*Face, State), to ...State) ([]
 		videos[id] = d
 	}
 
-	updated, failed := s.lib.UpdateMetas(slices.Collect(maps.Keys(videos)), func(id string, m *library.Meta) error {
+	updated, failed := s.lib.EditMetas(slices.Collect(maps.Keys(videos)), library.ByMiTube(), func(id string, m *library.Meta) error {
 		d := videos[id]
 		var err error
 		d.added, d.removed, err = people(d.iv, d.had, m)
@@ -388,7 +388,7 @@ func (s *Service) change(refs []Ref, decide func(*Face, State), to ...State) ([]
 			unsaved[d.iv.v.ID] = d
 		}
 		saved = saved[:written]
-		updated, failed := s.lib.UpdateMetas(slices.Collect(maps.Keys(unsaved)), func(id string, m *library.Meta) error {
+		updated, failed := s.lib.EditMetas(slices.Collect(maps.Keys(unsaved)), library.ByMiTube(), func(id string, m *library.Meta) error {
 			d := unsaved[id]
 			m.People = slices.DeleteFunc(m.People, func(p string) bool { return hasName(d.added, p) })
 			for _, name := range d.removed {

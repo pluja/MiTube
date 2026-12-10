@@ -110,6 +110,17 @@ func TestNamingFindsThemElsewhere(t *testing.T) {
 	}
 }
 
+func TestNamingIsInTheVideosHistory(t *testing.T) {
+	s, lib := newLibrary(t, map[string][]vector{"2001-01-01_a": {face(0, 0)}}, nil)
+	if _, err := s.Name([]Ref{{"2001-01-01_a", 0, ""}}, "Maya"); err != nil {
+		t.Fatal(err)
+	}
+	h, err := lib.History("2001-01-01_a")
+	if err != nil || len(h) != 1 || h[0].Field != "people" || h[0].By.Kind != "mitube" {
+		t.Errorf("history after naming a face: %+v, %v", h, err)
+	}
+}
+
 func TestGuessFromTags(t *testing.T) {
 	s, _ := newLibrary(t, map[string][]vector{
 		"2001-01-01_a": {face(2, 0)},

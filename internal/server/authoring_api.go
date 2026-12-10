@@ -47,7 +47,7 @@ func (s *Server) cancelUpload(w http.ResponseWriter, r *http.Request, _ *auth.Us
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Server) finishUpload(w http.ResponseWriter, r *http.Request, _ *auth.User) {
+func (s *Server) finishUpload(w http.ResponseWriter, r *http.Request, u *auth.User) {
 	var body struct {
 		library.Details
 		DateAuto bool `json:"dateAuto"`
@@ -55,16 +55,16 @@ func (s *Server) finishUpload(w http.ResponseWriter, r *http.Request, _ *auth.Us
 	if !readJSON(w, r, &body) {
 		return
 	}
-	v, err := s.lib.FinishUpload(r.PathValue("id"), body.Details, body.DateAuto)
+	v, err := s.lib.FinishUpload(r.PathValue("id"), body.Details, body.DateAuto, library.ByPerson(u.ID, u.Name))
 	reply(w, v, err)
 }
 
-func (s *Server) editVideo(w http.ResponseWriter, r *http.Request, _ *auth.User) {
+func (s *Server) editVideo(w http.ResponseWriter, r *http.Request, u *auth.User) {
 	var d library.Details
 	if !readJSON(w, r, &d) {
 		return
 	}
-	v, err := s.lib.SetDetails(r.PathValue("id"), d)
+	v, err := s.lib.SetDetails(r.PathValue("id"), d, library.ByPerson(u.ID, u.Name))
 	reply(w, v, err)
 }
 

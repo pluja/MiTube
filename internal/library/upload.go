@@ -164,8 +164,9 @@ func (l *Library) CancelUpload(id string) {
 }
 
 // FinishUpload: with dateAuto, the date is only the browser's guess (the
-// file's age), so the filming date the camera recorded wins over it.
-func (l *Library) FinishUpload(id string, d Details, dateAuto bool) (Video, error) {
+// file's age), so the filming date the camera recorded wins over it. The
+// details by gave start the video's history.
+func (l *Library) FinishUpload(id string, d Details, dateAuto bool, by Author) (Video, error) {
 	// Not while a chunk is being written: the file would move from under
 	// it, and its checksum be taken half-way.
 	if _, busy := l.uploading.LoadOrStore(id, true); busy {
@@ -179,13 +180,22 @@ func (l *Library) FinishUpload(id string, d Details, dateAuto bool) (Video, erro
 	if u.Offset != u.Size {
 		return Video{}, usererr.Error("The upload isn't complete yet.")
 	}
+	if err := d.Clean(); err != nil {
+		return Video{}, err
+	}
+	given := d
+	if dateAuto {
+		given.Date = ""
+	}
 	var sum Checksum // none: the new video is read again for one
 	if s, ok := l.uploadSums.Load(id); ok && s.(*runningSum).size == u.Size {
 		sum = checksumFrom(s.(*runningSum), u.Size)
 	}
 	part, state, _ := l.uploadPaths(id)
-	v, err := l.placeVideo(part, "", "video"+strings.ToLower(filepath.Ext(u.Name)), u.Name, d, dateAuto,
-		func(_ string, m *Meta) { m.Checksum = sum }, jobs.PriorityWaiting)
+	v, err := l.placeVideo(part, "", "video"+strings.ToLower(filepath.Ext(u.Name)), u.Name, d, dateAuto, func(dir string, m *Meta) error {
+		m.Checksum = sum
+		return recordAdded(dir, given, *m, by)
+	}, jobs.PriorityWaiting)
 	if err == nil {
 		os.Remove(state)
 		l.uploadSums.Delete(id)
@@ -198,7 +208,7 @@ func (l *Library) FinishUpload(id string, d Details, dateAuto bool) (Video, erro
 // title. With guessed, d.Date is only the file's age. adjust, if given,
 // sees the new folder and its meta before the video is shown, so what it
 // adds is there from the start. urgency is how urgent the work on it is.
-func (l *Library) placeVideo(src, parent, file, name string, d Details, guessed bool, adjust func(dir string, m *Meta), urgency jobs.Priority) (Video, error) {
+func (l *Library) placeVideo(src, parent, file, name string, d Details, guessed bool, adjust func(dir string, m *Meta) error, urgency jobs.Priority) (Video, error) {
 	if err := d.Clean(); err != nil {
 		return Video{}, err
 	}
@@ -248,7 +258,9 @@ func (l *Library) placeVideo(src, parent, file, name string, d Details, guessed 
 	d.apply(&m)
 	m.AutoTitle, m.DateGuessed = auto, guessed
 	if adjust != nil {
-		adjust(dir, &m)
+		if err := adjust(dir, &m); err != nil {
+			return Video{}, err
+		}
 	}
 	if err := writeMeta(dir, &m); err != nil {
 		return Video{}, err

@@ -132,7 +132,7 @@ func (s *Service) apply(id string) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.lib.UpdateMeta(id, func(m *library.Meta) error {
+	_, err = s.lib.EditMeta(id, library.ByAI(s.api.Model, s.batch.Runs(id)), func(m *library.Meta) error {
 		if !m.AutoTitle || sug.Title == "" { // someone named it meanwhile
 			return nil
 		}

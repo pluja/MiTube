@@ -6,6 +6,7 @@
 //	library/2025/2025-07-14_crete-beach/
 //	    video.mp4    the original, never modified
 //	    meta.json    human-readable metadata (title, description, date, tags…)
+//	    history.json who changed the details, when, and from what
 //	    thumb.jpg    poster image (generated if missing)
 //	    web.mp4      browser-friendly copy, only when the original won't play
 //	                 everywhere (e.g. iPhone HEVC); can always be re-created
@@ -40,6 +41,8 @@ const (
 	// The faces found in the video, and their pictures side by side.
 	FacesFile  = "faces.json"
 	FacesImage = "faces.jpg"
+	// Who changed the video's details, when, and from what.
+	HistoryFile = "history.json"
 )
 
 // The library's job queues, by name.

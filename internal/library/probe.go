@@ -212,8 +212,8 @@ func SaveImage(r io.Reader, dest, vf string) error {
 	return os.Rename(tmp, dest)
 }
 
-// probeJob only touches the fields it owns, through UpdateMeta, so it can't
-// undo an edit or a finished web copy made meanwhile.
+// probeJob only touches the fields it owns, through UpdateMeta or EditMeta,
+// so it can't undo an edit or a finished web copy made meanwhile.
 func (l *Library) probeJob(id string) (any, error) {
 	v, ok := l.Find(id)
 	if !ok {
@@ -223,11 +223,20 @@ func (l *Library) probeJob(id string) (any, error) {
 	if err != nil {
 		log.Printf("library: probe %s: %v", v.Path, err)
 	} else if needsProbe(v.Meta) {
-		if updated, err := l.UpdateMeta(id, func(m *Meta) error {
+		improve := func(m *Meta) error {
 			applyProbe(m, p)
 			l.refineTitle(&v, m)
 			return nil
-		}); err == nil {
+		}
+		var updated Video
+		if v.Probed == 0 { // a new video's first reading fills in its details; reading one again changes them
+			updated, err = l.UpdateMeta(id, improve)
+		} else {
+			updated, err = l.EditMeta(id, ByMiTube(), improve)
+		}
+		if err != nil {
+			log.Printf("library: saving what was read from %s: %v", v.Path, err)
+		} else {
 			v = updated
 		}
 	}

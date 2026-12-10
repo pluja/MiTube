@@ -169,7 +169,7 @@ func TestUploadsAreFingerprintedOnTheWay(t *testing.T) {
 	if _, err := lib.UploadChunk(u.ID, 1000, bytes.NewReader(data[1000:])); err != nil {
 		t.Fatal(err)
 	}
-	v, err := lib.FinishUpload(u.ID, Details{Title: "Picnic"}, true)
+	v, err := lib.FinishUpload(u.ID, Details{Title: "Picnic"}, true, someone)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestUploadsAreFingerprintedOnTheWay(t *testing.T) {
 	if _, err := restarted.UploadChunk(u2.ID, half, bytes.NewReader(data[half:])); err != nil {
 		t.Fatal(err)
 	}
-	v2, err := restarted.FinishUpload(u2.ID, Details{Title: "Picnic again"}, true)
+	v2, err := restarted.FinishUpload(u2.ID, Details{Title: "Picnic again"}, true, someone)
 	if err != nil {
 		t.Fatal(err)
 	}

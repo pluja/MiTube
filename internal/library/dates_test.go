@@ -162,7 +162,7 @@ func TestEditingAVagueDate(t *testing.T) {
 	lib := openLib(t, root, Options{})
 	lib.Scan()
 	d := Details{Title: "Garden", Date: "1985 - 1992"}
-	if _, err := lib.SetDetails("garden", d); err != nil {
+	if _, err := lib.SetDetails("garden", d, someone); err != nil {
 		t.Fatal(err)
 	}
 	var m Meta
@@ -170,7 +170,7 @@ func TestEditingAVagueDate(t *testing.T) {
 	if err := json.Unmarshal(b, &m); err != nil || m.Date != "1985/1992" || m.DateGuessed {
 		t.Errorf("meta.json after the edit: date %q, guessed %v (%v)", m.Date, m.DateGuessed, err)
 	}
-	if _, err := lib.SetDetails("garden", Details{Title: "Garden", Date: "some time ago"}); err == nil {
+	if _, err := lib.SetDetails("garden", Details{Title: "Garden", Date: "some time ago"}, someone); err == nil {
 		t.Error("an unreadable date was saved")
 	}
 }

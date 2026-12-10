@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -128,8 +129,11 @@ func (l *Library) AddFolder(dir string, p jobs.Priority) (Video, error) {
 	return got, nil
 }
 
-// UpdateMeta never renames the folder, so links, comments and guest links
-// keep working.
+// UpdateMeta changes what MiTube keeps about a video without adding it to
+// history.json: what it read from the file, the copies it made, a new
+// video's first details. Changes to the details go through EditMeta. It
+// never renames the folder, so links, comments and guest links keep
+// working.
 func (l *Library) UpdateMeta(id string, fn func(*Meta) error) (Video, error) {
 	updated, failed := l.UpdateMetas([]string{id}, func(_ string, m *Meta) error { return fn(m) })
 	return updated[id], failed[id]
@@ -142,6 +146,25 @@ func (l *Library) UpdateMeta(id string, fn func(*Meta) error) (Video, error) {
 // Updates run one at a time, so none undoes another; the library stays
 // readable while they're saved.
 func (l *Library) UpdateMetas(ids []string, fn func(id string, m *Meta) error) (updated map[string]Video, failed map[string]error) {
+	return l.updateMetas(ids, nil, fn)
+}
+
+// EditMeta is UpdateMeta for a video's details: what changes in them is
+// added to its history.json, as made by by.
+func (l *Library) EditMeta(id string, by Author, fn func(*Meta) error) (Video, error) {
+	updated, failed := l.EditMetas([]string{id}, by, func(_ string, m *Meta) error { return fn(m) })
+	return updated[id], failed[id]
+}
+
+// EditMetas is UpdateMetas for videos' details, recorded as EditMeta does.
+func (l *Library) EditMetas(ids []string, by Author, fn func(id string, m *Meta) error) (updated map[string]Video, failed map[string]error) {
+	return l.updateMetas(ids, &by, fn)
+}
+
+// updateMetas adds what changes in the details to history.json as made by
+// by, unless by is nil. The history.json files are saved with the
+// meta.json files, after them.
+func (l *Library) updateMetas(ids []string, by *Author, fn func(id string, m *Meta) error) (updated map[string]Video, failed map[string]error) {
 	l.metaMu.Lock()
 	defer l.metaMu.Unlock()
 	updated, failed = map[string]Video{}, map[string]error{}
@@ -150,21 +173,22 @@ func (l *Library) UpdateMetas(ids []string, fn func(id string, m *Meta) error) (
 		m  Meta
 	}
 	var changes, same []change
-	var files []atomicfile.File
+	var files, histories []atomicfile.File
 	for _, id := range slices.Compact(slices.Sorted(slices.Values(ids))) {
 		l.mu.RLock()
 		v := l.lookup(id)
-		var m Meta
+		var was Meta
 		var dir string
 		if v != nil {
-			m, dir = v.Meta, v.dir
-			m.Tags, m.People, m.Authors = slices.Clone(m.Tags), slices.Clone(m.People), slices.Clone(m.Authors)
+			was, dir = v.Meta, v.dir
 		}
 		l.mu.RUnlock()
 		if v == nil {
 			failed[id] = ErrNotFound
 			continue
 		}
+		m := was
+		m.Tags, m.People, m.Authors = slices.Clone(m.Tags), slices.Clone(m.People), slices.Clone(m.Authors)
 		before, err := atomicfile.JSON(&m)
 		if err == nil {
 			err = fn(id, &m)
@@ -172,6 +196,14 @@ func (l *Library) UpdateMetas(ids []string, fn func(id string, m *Meta) error) (
 		var after []byte
 		if err == nil {
 			after, err = atomicfile.JSON(&m)
+		}
+		var recorded []Change
+		if err == nil && by != nil {
+			recorded, err = changesBetween(was, m, *by)
+		}
+		var history atomicfile.File
+		if err == nil && len(recorded) > 0 {
+			history, err = historyWith(dir, recorded)
 		}
 		switch {
 		case err != nil:
@@ -181,9 +213,16 @@ func (l *Library) UpdateMetas(ids []string, fn func(id string, m *Meta) error) (
 		default:
 			changes = append(changes, change{id, m})
 			files = append(files, atomicfile.File{Path: filepath.Join(dir, MetaFile), Data: after, Perm: 0o644})
+			if len(recorded) > 0 {
+				histories = append(histories, history)
+			}
 		}
 	}
-	written, err := atomicfile.WriteAll(files)
+	written, err := atomicfile.WriteAll(append(files, histories...))
+	if err != nil && written >= len(files) {
+		log.Printf("library: details saved, but not all of their history: %v", err)
+	}
+	written = min(written, len(files))
 	for _, c := range changes[written:] {
 		failed[c.id] = err
 	}
@@ -244,7 +283,7 @@ func (l *Library) applyMeta(id string, m Meta) (nowShown bool) {
 	return isShown && !wasShown
 }
 
-func (l *Library) SetDetails(id string, d Details) (Video, error) {
+func (l *Library) SetDetails(id string, d Details, by Author) (Video, error) {
 	if err := d.Clean(); err != nil {
 		return Video{}, err
 	}
@@ -254,7 +293,7 @@ func (l *Library) SetDetails(id string, d Details) (Video, error) {
 	if d.Date == "" {
 		return Video{}, usererr.Error("Pick the date it was filmed.")
 	}
-	return l.UpdateMeta(id, func(m *Meta) error {
+	return l.EditMeta(id, by, func(m *Meta) error {
 		if d.Title != m.Title {
 			m.AutoTitle, m.TitleModel = false, "" // someone named it: MiTube leaves it alone now
 		}
