@@ -20,8 +20,3 @@ export function libraryChanged() {
   loadLibraryInfo();
   store.version++;
 }
-
-export async function rescan() {
-  await api.rescan();
-  libraryChanged();
-}

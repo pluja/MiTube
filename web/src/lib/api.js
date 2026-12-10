@@ -40,7 +40,6 @@ export const api = {
   video: (id) => req('GET', `/api/videos/${enc(id)}`),
   facets: (params = {}) => req('GET', `/api/facets?${qs(params)}`),
   faces: () => req('GET', '/api/admin/faces'),
-  findFaces: () => req('POST', '/api/admin/faces'),
   faceReview: () => req('GET', '/api/admin/faces/review'),
   videoFaces: (id) => req('GET', `/api/admin/videos/${enc(id)}/faces`),
   /** action: name | not | ignore; faces: [{ video, n, scan }]. Answers { before }: the states restoreFaces puts back. */
@@ -73,7 +72,6 @@ export const api = {
 
   openGuest: (token, pin) => req('POST', '/api/guest/open', { token, pin }),
 
-  rescan: () => req('POST', '/api/rescan'),
   users: () => req('GET', '/api/admin/users'),
   removeUser: (id) => req('DELETE', `/api/admin/users/${enc(id)}`),
   invites: () => req('GET', '/api/admin/invites'),
@@ -101,13 +99,8 @@ export const api = {
   subtitleStatus: (id) => req('GET', `/api/admin/videos/${enc(id)}/subtitles`),
   /** language: the one spoken in it, when the service got it wrong; empty lets it tell. */
   requestSubtitles: (id, language) => req('POST', `/api/admin/videos/${enc(id)}/subtitles`, language ? { language } : undefined),
-  subtitles: () => req('GET', '/api/admin/subtitles'),
-  requestAllSubtitles: () => req('POST', '/api/admin/subtitles'),
   suggestion: (id) => req('GET', `/api/admin/videos/${enc(id)}/suggest`),
   requestSuggestion: (id) => req('POST', `/api/admin/videos/${enc(id)}/suggest`),
-  suggestions: () => req('GET', '/api/admin/suggest'),
-  requestAllSuggestions: () => req('POST', '/api/admin/suggest'),
-  redoAllSuggestions: () => req('POST', '/api/admin/suggest/redo'),
   tasks: () => req('GET', '/api/admin/tasks'),
   /** request: { kind, scope: { type, value }, onlyMissing, options }, as for startTask. */
   estimateTask: (request) => req('POST', '/api/admin/tasks/estimate', request),

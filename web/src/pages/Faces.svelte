@@ -6,7 +6,7 @@
   import ProgressBar from '../ui/ProgressBar.svelte';
   import FaceReview from '../parts/FaceReview.svelte';
   import { api } from '../lib/api.js';
-  import { faceKey, faceUrl } from '../lib/router.svelte.js';
+  import { faceKey, faceUrl, tasksUrl } from '../lib/router.svelte.js';
   import { plural } from '../lib/format.js';
   import { showToast } from '../lib/toast.svelte.js';
   import { isAdmin, session } from '../lib/session.svelte.js';
@@ -44,7 +44,6 @@
     skipped = new Set([...skipped, open.key]);
     open = groups.find((g) => !skipped.has(g.key)) ?? null;
   }
-  const lookNow = () => api.findFaces().then(loadStatus, (e) => showToast(e.message));
 </script>
 
 {#if !isAdmin()}
@@ -78,7 +77,7 @@
       {#if status?.pending || status?.scanned < status?.videos}
         <EmptyState icon="person" title="Looking for faces…">
           Groups appear here as videos are scanned. It runs in the background: you can close this page.
-          {#if !status?.pending}<Button onclick={lookNow}>Look now</Button>{/if}
+          {#if !status?.pending}<Button href={tasksUrl('faces.scan')}>Find faces on the Tasks page</Button>{/if}
         </EmptyState>
       {:else}
         <EmptyState icon="check" title="Everyone's named">New videos are scanned as they arrive.</EmptyState>
