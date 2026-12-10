@@ -31,10 +31,11 @@ type index struct {
 }
 
 type indexed struct {
-	v       library.Video
-	file    File
-	scanned bool
-	entries []*entry
+	v          library.Video
+	file       File
+	scanned    bool
+	unreadable bool // faces.json is there but can't be read: it's left as it is
+	entries    []*entry
 }
 
 type entry struct {
@@ -86,6 +87,13 @@ func (x *index) put(v library.Video, f File, scanned bool) {
 	for _, e := range iv.entries { // only once all are there: cannotBe looks at the others
 		x.add(e)
 	}
+}
+
+// putUnreadable adds a video whose faces.json can't be read: scanned, as
+// far as anyone knows, but without faces.
+func (x *index) putUnreadable(v library.Video) {
+	x.put(v, File{}, true)
+	x.videos[v.ID].unreadable = true
 }
 
 func (x *index) drop(id string) {

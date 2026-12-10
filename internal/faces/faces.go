@@ -10,6 +10,7 @@ package faces
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -187,9 +188,9 @@ func (s *Service) settle() {
 func (s *Service) sync() {
 	all, _ := s.lib.List(library.Query{})
 	type found struct {
-		v       library.Video
-		f       File
-		scanned bool
+		v   library.Video
+		f   File
+		err error // reading faces.json
 	}
 	var fresh []found
 	s.mu.Lock()
@@ -215,7 +216,10 @@ func (s *Service) sync() {
 
 	for _, v := range unknown { // outside the lock: a cold disk is slow
 		f, err := readFile(v.Dir())
-		fresh = append(fresh, found{v, f, err == nil})
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("faces: %s: %s can't be read, so it's left as it is: %v", v.ID, library.FacesFile, err)
+		}
+		fresh = append(fresh, found{v, f, err})
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -223,11 +227,24 @@ func (s *Service) sync() {
 		if e := s.idx.videos[x.v.ID]; e != nil && e.v.Dir() == x.v.Dir() {
 			continue // scanned meanwhile
 		}
-		s.idx.put(x.v, x.f, x.scanned)
+		switch {
+		case x.err == nil:
+			s.idx.put(x.v, x.f, true)
+		case errors.Is(x.err, os.ErrNotExist):
+			s.idx.put(x.v, File{}, false)
+		default:
+			s.idx.putUnreadable(x.v)
+		}
 	}
 	if s.birthdays != nil {
 		s.idx.setBirthdays(s.birthdays())
 	}
+}
+
+// unreadableError is why a scan won't write over a faces.json it can't read:
+// every decision in it would be lost.
+func unreadableError(err error) error {
+	return usererr.Error(fmt.Sprintf("This video's %s can't be read (%v): mend it or move it away to scan the video again.", library.FacesFile, err))
 }
 
 func readFile(dir string) (File, error) {

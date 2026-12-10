@@ -54,6 +54,9 @@ func (s *Service) Status(id string) *jobs.Status { return s.jobs.Status(id) }
 func (s *Service) Rescan(id string) (Rescanned, error) {
 	s.sync()
 	s.forgetDeleted(id)
+	if err := s.rereadUnreadable(id); err != nil {
+		return Rescanned{}, err
+	}
 	v, model, ok := s.indexedVideo(id)
 	if !ok {
 		return Rescanned{}, library.ErrNotFound
@@ -100,6 +103,29 @@ func (s *Service) forgetDeleted(id string) {
 	if _, err := os.Stat(filepath.Join(iv.v.Dir(), library.FacesFile)); errors.Is(err, os.ErrNotExist) {
 		s.idx.put(iv.v, File{}, false)
 	}
+}
+
+// rereadUnreadable reads again a faces.json that couldn't be read, as
+// someone may have mended it since, and fails if it still can't be.
+func (s *Service) rereadUnreadable(id string) error {
+	s.mu.Lock()
+	iv := s.idx.videos[id]
+	if iv == nil || !iv.unreadable {
+		s.mu.Unlock()
+		return nil
+	}
+	dir := iv.v.Dir()
+	s.mu.Unlock()
+	f, err := readFile(dir)
+	if err != nil {
+		return unreadableError(err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.idx.videos[id] == iv {
+		s.idx.put(iv.v, f, true)
+	}
+	return nil
 }
 
 // indexedVideo is the video and the model its faces were found with.

@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"mitube/internal/library"
@@ -216,6 +217,43 @@ func TestRescanAfterDeletingFacesStartsAfresh(t *testing.T) {
 	}
 	if faces, _ := s.VideoFaces(id); len(faces) != 1 || faces[0].Person != "" {
 		t.Errorf("faces: %+v", faces)
+	}
+}
+
+// A faces.json that can't be read (a copy cut short, a newer format) isn't
+// one never written: scanning over it would lose every name in it. It's
+// left as it is until someone mends it or moves it away.
+func TestUnreadableFacesAreLeftAlone(t *testing.T) {
+	const id = "2001-01-01_party"
+	s, lib := newLibrary(t, map[string][]vector{id: {signature(0)}}, nil)
+	v, _ := lib.Get(id)
+	path := filepath.Join(v.Dir(), library.FacesFile)
+	whole, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, whole[:len(whole)/2], 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := s.missing(true); len(got) != 0 {
+		t.Errorf("to scan: %v", got)
+	}
+	if _, err := s.Rescan(id); err == nil || !strings.Contains(err.Error(), "faces.json can't be read") {
+		t.Errorf("rescan: %v", err)
+	}
+	if now, _ := os.ReadFile(path); !bytes.Equal(now, whole[:len(whole)/2]) {
+		t.Errorf("faces.json changed: %s", now)
+	}
+
+	if err := os.WriteFile(path, whole, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Rescan(id); err != nil && strings.Contains(err.Error(), "faces.json can't be read") {
+		t.Errorf("rescan once mended: %v", err)
+	}
+	if faces, scanned := s.VideoFaces(id); !scanned || len(faces) != 1 {
+		t.Errorf("faces once mended: %+v", faces)
 	}
 }
 
