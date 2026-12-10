@@ -8,6 +8,7 @@
   import Button from '../ui/Button.svelte';
   import ProgressBar from '../ui/ProgressBar.svelte';
   import RunFailures from './RunFailures.svelte';
+  import RunNotes from './RunNotes.svelte';
   import { relTime } from '../lib/format.js';
   import { runProgress, runShare, stateText } from '../lib/tasks.js';
 
@@ -25,6 +26,7 @@
       <span>{aboutVideos ? `${started} · ${runProgress(run)}` : started}</span>
       <ProgressBar value={aboutVideos ? runShare(run) : undefined} label={run.title} />
       <RunFailures {run} />
+      <RunNotes {run} />
     </div>
   {/snippet}
   <Badge tone={paused ? 'warn' : 'neutral'}>{stateText(run)}</Badge>

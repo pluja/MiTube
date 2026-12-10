@@ -1,7 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  busyQueues, estimateText, groupCatalog, outcome, queueText, runProgress, runShare, startsAtOnce, stateText, taskRequest,
+  busyQueues, estimateText, groupCatalog, onlyMissingChoice, outcome, queueText, runProgress, runShare, skippedText,
+  startsAtOnce, stateText, taskRequest,
 } from '../src/lib/tasks.js';
 
 const kind = (fields) => ({ id: 'library.web', group: 'Library', scopes: ['all', 'year', 'person', 'source'], onlyMissing: 'choice', options: [], ...fields });
@@ -42,6 +43,16 @@ describe('taskRequest', () => {
   });
 });
 
+describe('onlyMissingChoice', () => {
+  it('speaks of videos without them by default', () => {
+    assert.deepEqual(onlyMissingChoice(kind()), { label: 'Only videos without them yet', hint: 'Untick to make them again where they exist.' });
+  });
+
+  it("uses the kind's own words when it has them", () => {
+    assert.deepEqual(onlyMissingChoice(kind({ onlyMissingTitle: 'Only older scans' })), { label: 'Only older scans', hint: 'Untick for all of them.' });
+  });
+});
+
 describe('estimateText', () => {
   it('says how many videos and about how long', () => {
     assert.equal(estimateText({ videos: 412, seconds: 6 * 3600 }), '412 videos, about 6 hours');
@@ -58,6 +69,12 @@ describe('estimateText', () => {
 
   it('says when no video needs it', () => {
     assert.equal(estimateText({ videos: 0, seconds: 0 }), 'No videos need this.');
+  });
+
+  it('says how many videos are skipped, and nothing when none are', () => {
+    assert.equal(skippedText({ videos: 9, seconds: 0, skipped: 3 }), "Skips 3 videos it can't do yet.");
+    assert.equal(skippedText({ videos: 0, seconds: 0, skipped: 1 }), "Skips 1 video it can't do yet.");
+    assert.equal(skippedText({ videos: 9, seconds: 0 }), '');
   });
 });
 

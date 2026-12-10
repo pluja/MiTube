@@ -24,12 +24,21 @@ export function taskRequest(kind, { scope, value, onlyMissing, options }) {
   return request;
 }
 
+/** The label and hint of a kind's "only missing" choice, in its own words when it has them. */
+export function onlyMissingChoice(kind) {
+  if (kind.onlyMissingTitle) return { label: kind.onlyMissingTitle, hint: 'Untick for all of them.' };
+  return { label: 'Only videos without them yet', hint: 'Untick to make them again where they exist.' };
+}
+
 /** "412 videos, about 6 hours"; subtitles add how much sound there is. */
 export function estimateText({ videos, seconds, audioSeconds }) {
   if (!videos) return 'No videos need this.';
   const sound = audioSeconds ? ` with about ${roughly(audioSeconds)} of sound` : '';
   return `${plural(videos, 'video')}${sound}, ${seconds ? `about ${roughly(seconds)}` : 'not timed yet'}`;
 }
+
+/** "Skips 3 videos it can't do yet.", or nothing; the kind's description says why. */
+export const skippedText = ({ skipped }) => (skipped ? `Skips ${plural(skipped, 'video')} it can't do yet.` : '');
 
 const states = { queued: 'Waiting', running: 'Running', paused: 'Paused', cancelled: 'Cancelled', done: 'Done' };
 

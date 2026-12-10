@@ -24,7 +24,7 @@
   const queues = $derived(now ? busyQueues(now.queues) : []);
   const groups = $derived(overview ? groupCatalog(overview.catalog) : []);
   const quiet = $derived(overview?.settings.quietHours);
-  const groupIcons = { Library: 'library', Faces: 'person', Subtitles: 'captions', Titles: 'edit' };
+  const groupIcons = { Library: 'library', Faces: 'person', Subtitles: 'captions', Titles: 'edit', Search: 'search' };
 
   async function load() {
     try {

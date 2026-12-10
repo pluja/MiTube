@@ -11,7 +11,7 @@
   import Checkbox from '../ui/Checkbox.svelte';
   import { api } from '../lib/api.js';
   import { store } from '../lib/store.svelte.js';
-  import { estimateText, taskRequest } from '../lib/tasks.js';
+  import { estimateText, onlyMissingChoice, skippedText, taskRequest } from '../lib/tasks.js';
 
   let { kind, onclose, onstarted } = $props();
 
@@ -27,7 +27,7 @@
   let options = $state(untrack(() => Object.fromEntries(kind.options.map((o) => [o.id, o.choices[0]?.value ?? '']))));
   const request = $derived(taskRequest(kind, { scope, value: picked[scope], onlyMissing, options }));
 
-  let estimate = $state(null); // { videos, seconds, audioSeconds }
+  let estimate = $state(null); // { videos, seconds, audioSeconds, skipped }
   let error = $state('');
   let starting = $state(false);
 
@@ -62,13 +62,15 @@
       options={pickers[scope].map((f) => ({ value: f.value, label: `${f.value} (${f.count})` }))} />
   {/if}
   {#if kind.onlyMissing === 'choice'}
-    <Checkbox label="Only videos without them yet" hint="Untick to make them again where they exist." bind:checked={onlyMissing} />
+    {@const choice = onlyMissingChoice(kind)}
+    <Checkbox label={choice.label} hint={choice.hint} bind:checked={onlyMissing} />
   {/if}
   {#each kind.options as o (o.id)}
     <SelectField label={o.title} bind:value={options[o.id]} options={o.choices.map((c) => ({ value: c.value, label: c.title }))} />
   {/each}
   {#if kind.sendsTo}<p class="muted">Video data goes to <b>{kind.sendsTo}</b>.</p>{/if}
   <p class="estimate" aria-live="polite">{#if estimate}{estimateText(estimate)}{:else if !error}Counting…{/if}</p>
+  {#if estimate?.skipped}<p class="muted">{skippedText(estimate)}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#snippet actions()}
     <Button variant="ghost" onclick={onclose}>Cancel</Button>
