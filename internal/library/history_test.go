@@ -291,3 +291,40 @@ func TestEachFieldItsAuthor(t *testing.T) {
 		t.Errorf("the description, written: %+v", description)
 	}
 }
+
+// An AI's title comes along with its model, so the change stays
+// restorable, a run's undo finds it, and the video isn't titled again.
+func TestImportKeepsTheTitlesModel(t *testing.T) {
+	root, data, sources := t.TempDir(), t.TempDir(), t.TempDir()
+	os.MkdirAll(filepath.Join(sources, "NAS"), 0o755)
+	makeClip(t, filepath.Join(sources, "NAS", "kites.mp4"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac")
+	lib := scanned(t, root, Options{Sources: sources, Data: data})
+	lib.Wait()
+	waiting, _ := lib.Inbox(false, 0, 10)
+	if len(waiting) != 1 {
+		t.Fatalf("waiting: %d", len(waiting))
+	}
+	src := waiting[0]
+	if _, err := lib.EditMeta(src.ID, ByAI("qwen2.5vl:7b", []string{"run_1"}), func(m *Meta) error {
+		m.Title, m.TitleModel = "Kites on the beach", "qwen2.5vl:7b"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := lib.Import(src.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.TitleModel != "qwen2.5vl:7b" {
+		t.Errorf("imported title's model: %q", got.TitleModel)
+	}
+	if h := historyOf(t, lib, got.ID); len(h) == 0 || h[0].Field != "title" || !h[0].Restorable {
+		t.Errorf("imported video's history: %+v", h)
+	}
+	if undone := lib.UndoRun("run_1", someone); undone.Restored != 1 || len(undone.Skipped) != 0 {
+		t.Errorf("undone: %+v", undone)
+	}
+	if v, _ := lib.Get(got.ID); v.Title != src.Title || v.TitleModel != "" {
+		t.Errorf("after undo: %q by %q, want %q", v.Title, v.TitleModel, src.Title)
+	}
+}

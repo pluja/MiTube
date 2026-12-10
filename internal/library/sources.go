@@ -317,7 +317,7 @@ func (l *Library) Import(id string) (Video, error) {
 	// Everything the source has made comes along before the video is shown,
 	// or the thumbnail and web copy would be made all over again.
 	got, err := l.placeVideo(tmp, "", file, file, d, v.DateGuessed, func(dir string, m *Meta) error {
-		m.AutoTitle, m.Checksum = v.AutoTitle, sum
+		m.AutoTitle, m.TitleModel, m.Checksum = v.AutoTitle, v.TitleModel, sum
 		m.DescriptionModel = v.DescriptionModel
 		if b, err := os.ReadFile(v.ThumbFile()); err == nil {
 			atomicfile.Write(filepath.Join(dir, ThumbFile), b, 0o644)
