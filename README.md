@@ -205,6 +205,9 @@ file, so newer versions can re-read it once to fill in what they learned. When n
 video was filmed (a digitized film, say), `date` is the file's age and `"dateGuessed": true` says so:
 it's not used for titles, and a date from the camera or from you replaces it.
 `"downloadable": true` lets family members download the video (see below).
+`checksum` is the original's fingerprint: `sha256` (what `sha256sum video.mp4` prints), its `size`
+and when it was `taken`, so a file that changed or was damaged can be found (see
+[Checking files for damage](#checking-files-for-damage)).
 
 **Chapters**, the YouTube way: lines like `0:00 Arrival` in the description become chapters, as long as
 there are at least two and the first is `0:00`. Any timestamp in a description or comment is a link
@@ -236,7 +239,23 @@ data/
 
 **Backup** means copying the library folder (and `data/` if you want to keep accounts, or comments on
 videos from sources): `rsync -a library/ /mnt/backup/library/`, restic, Borg, or a USB drive.
-Everything stays readable without MiTube: standard video files, JPEGs and JSON.
+Everything stays readable without MiTube: standard video files, JPEGs and JSON. A backup copies a
+damaged file as faithfully as a good one, so keep older versions (restic and Borg do), and check
+your files for damage now and then, while a good copy still exists.
+
+### Checking files for damage
+
+Disks fail quietly. MiTube notes a fingerprint of each original (`checksum` in its `meta.json`), and
+can read the files again to see if they're still the same. Two tasks on the Tasks page do it:
+
+- **Fingerprint originals** reads the videos that have no fingerprint yet. New videos get theirs on
+  their own soon after they're added (an upload's is taken as it arrives), so this is for the
+  videos you had before. It reads every file once: let it run in the quiet hours.
+- **Check files for damage** reads the originals again and lists those that changed or are missing.
+  It changes nothing, and skips videos without a fingerprint. Restore a changed file from a backup,
+  or, if you replaced it on purpose, accept the new one.
+
+Reading files runs at a low priority, one file at a time, beside the copies MiTube makes.
 
 ## Adding and editing videos
 
@@ -628,6 +647,8 @@ accepts a guest session, but only for that guest's one video.
 | POST | `/api/admin/inbox/split` · `/api/admin/inbox/decide` | split a folder; publish / hide / put back source videos (admin) |
 | PUT | `/api/admin/sources/{name}` | a source's settings: auto, minimum length, folders (admin) |
 | POST | `/api/admin/videos/{id}/import` | copy a source video into the library (admin) |
+| GET | `/api/admin/videos/{id}/checksum` · POST `/api/admin/videos/{id}/checksum/accept` | the original's fingerprint, `{checksum, status}` (`null` until there is one; the reading's job status); accept the file as it is now: forget its fingerprint and take a new one (admin) |
+| GET | `/api/admin/inbox/duplicates?offset=&limit=` | files there more than once, biggest first: `{groups: [{sha256, videos: [{id, title, path, size, source, waiting, thumb}]}], total}`; hidden source videos don't count (admin) |
 | GET | `/media/{id}/video` · `/original` · `/thumb` · `/subtitles` | stream (web copy if any), original download, thumbnail, WebVTT subtitles |
 | GET/POST | `/api/admin/videos/{id}/subtitles` · `/api/admin/subtitles` | subtitles: status / make them for one video; how many are missing / make them for all (admin) |
 | GET/POST | `/api/admin/videos/{id}/suggest` · `/api/admin/suggest` | AI title: the suggestion / ask for one; how many titles are made up / title them all (admin) |
@@ -638,7 +659,7 @@ accepts a guest session, but only for that guest's one video.
 | GET | `/media/faces/{id}/{n}?scan=` | one face's picture, while `scan` is its video's latest (family only) |
 | GET | `/api/live` | server-sent events (family only): `library`, `video` `{id}`; for admins also `tasks` (runs and queues, at most once a second) and `inbox` (its counts) |
 | GET/POST | `/api/admin/tasks` | the Tasks page: kinds of task, runs, queues, history, settings / start a run `{kind, scope: {type, value}, onlyMissing, options}` (admin). A run lists its first 50 failures and notes, `[{id, title, note}]`, with `failedCount` and `noteCount` |
-| POST | `/api/admin/tasks/estimate` | how many videos a run would cover and about how long it takes (admin) |
+| POST | `/api/admin/tasks/estimate` | how many videos a run would cover and about how long it takes; `skipped`: how many it can't do yet (a check, those without a fingerprint) (admin) |
 | POST | `/api/admin/tasks/runs/{id}/pause` · `/resume` · `/cancel` · `/retry` | control one run (admin) |
 | POST | `/api/admin/tasks/queues/{name}/pause` · `/resume` · `/cancel` · `/retry` | control one queue; `/api/admin/tasks/pause` · `/resume` pause or resume them all (admin) |
 | PUT | `/api/admin/tasks/settings` | `{heavyJobs, quietHours: {from, to}, checkMinutes}` (admin) |
