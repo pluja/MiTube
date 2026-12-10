@@ -155,7 +155,7 @@ func (t *track) stretches(length float64) [][2]float64 {
 // scan finds the faces in a video and groups each person's sightings.
 // thumbs are the faces' pictures, in the same order.
 func scan(ctx context.Context, api ai.Endpoint, v library.Video) (f File, thumbs []*image.RGBA, err error) {
-	for _, vf := range library.FrameFilters(v, fmt.Sprintf("fps=1/%d,scale='min(1280,iw)':-2", every)) {
+	for _, vf := range library.FrameFilters(v, every, "scale='min(1280,iw)':-2") {
 		if f, thumbs, err = scanWith(ctx, api, v.PlayFile(), vf, v.Duration); err == nil || errors.Is(err, errService) {
 			break
 		}

@@ -1,11 +1,14 @@
 package library
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"image"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -46,5 +49,36 @@ func TestEachFrameStopsWhenFFmpegHangs(t *testing.T) {
 	err := EachFrame(context.Background(), "video.mp4", "null", func(int, *image.RGBA) error { return nil })
 	if !errors.Is(err, ErrStalled) {
 		t.Errorf("got %v, want ErrStalled", err)
+	}
+}
+
+// Frames are picked before they're squared or tone-mapped, which only
+// saves work: the pictures come out the same.
+func TestFrameFiltersPickFramesFirst(t *testing.T) {
+	dir := t.TempDir()
+	makeClip(t, filepath.Join(dir, "video.mp4"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-vf", "setsar=16/11")
+	v := Video{Meta: Meta{Video: "video.mp4"}, dir: dir}
+	filters := FrameFilters(v, 1, "scale=160:-2")
+	if len(filters) != 1 || !strings.HasPrefix(filters[0], "fps=1/1,") {
+		t.Fatalf("filters: %v", filters)
+	}
+	frames := func(vf string) [][]byte {
+		var out [][]byte
+		if err := EachFrame(context.Background(), v.PlayFile(), vf, func(_ int, frame *image.RGBA) error {
+			out = append(out, slices.Clone(frame.Pix))
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	got, want := frames(filters[0]), frames(squarePixels+"fps=1/1,scale=160:-2")
+	if len(got) != 2 || len(got) != len(want) {
+		t.Fatalf("%d frames, want %d", len(got), len(want))
+	}
+	for i := range got {
+		if !bytes.Equal(got[i], want[i]) {
+			t.Errorf("frame %d differs", i)
+		}
 	}
 }

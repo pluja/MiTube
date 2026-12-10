@@ -145,15 +145,16 @@ func frameSource(v Video) (src string, hdr bool) {
 	return src, hdr
 }
 
-// FrameFilters are the ffmpeg filters to try, in order, for pictures from
-// the video's PlayFile that look as they should: wide pixels are squared,
-// and HDR is tone-mapped, unless its metadata trips the tone mapper.
-func FrameFilters(v Video, vf string) []string {
-	vf = squarePixels + vf
+// FrameFilters are the ffmpeg filters to try, in order, for a picture every
+// so many seconds from the video's PlayFile, then vf, that looks as it
+// should: wide pixels are squared, and HDR is tone-mapped, unless its
+// metadata trips the tone mapper. Only the frames picked are converted.
+func FrameFilters(v Video, every int, vf string) []string {
+	pick := fmt.Sprintf("fps=1/%d,", every)
 	if _, hdr := frameSource(v); hdr {
-		return []string{toneMap + vf, vf}
+		return []string{pick + toneMap + squarePixels + vf, pick + squarePixels + vf}
 	}
-	return []string{vf}
+	return []string{pick + squarePixels + vf}
 }
 
 // Frame is a picture from a video, At seconds in.

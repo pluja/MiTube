@@ -46,8 +46,8 @@ func (s *Service) look(v library.Video) (*video, error) {
 	step := max(every, int(math.Ceil(v.Duration/maxFrames)))
 	var prints *video
 	var err error
-	vf := fmt.Sprintf("fps=1/%d,scale=%d:%d:force_original_aspect_ratio=increase", step, side, side)
-	for _, filters := range library.FrameFilters(v, vf) {
+	vf := fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=increase", side, side)
+	for _, filters := range library.FrameFilters(v, step, vf) {
 		if prints, err = s.lookWith(v, filters, step); err == nil || errors.Is(err, errService) {
 			break
 		}
