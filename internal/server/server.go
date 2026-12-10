@@ -153,6 +153,8 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("POST /api/admin/uploads/{id}/finish", s.admin(s.finishUpload))
 	m.HandleFunc("PATCH /api/admin/videos/{id}", s.admin(s.editVideo))
 	m.HandleFunc("DELETE /api/admin/videos/{id}", s.admin(s.trashVideo))
+	m.HandleFunc("GET /api/admin/videos/{id}/history", s.admin(s.videoHistory))
+	m.HandleFunc("POST /api/admin/videos/{id}/history/{change}/restore", s.admin(s.restoreChange))
 	m.HandleFunc("POST /api/admin/videos/{id}/thumbnail", s.admin(s.thumbFromFrame))
 	m.HandleFunc("PUT /api/admin/videos/{id}/thumbnail", s.admin(s.thumbFromImage))
 	m.HandleFunc("POST /api/admin/videos/{id}/web-copy", s.admin(s.retryWebCopy))
@@ -181,6 +183,7 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("POST /api/admin/tasks/pause", s.admin(s.pauseAllTasks))
 	m.HandleFunc("POST /api/admin/tasks/resume", s.admin(s.resumeAllTasks))
 	m.HandleFunc("POST /api/admin/tasks/runs/{id}/{action}", s.admin(s.controlRun))
+	m.HandleFunc("POST /api/admin/tasks/runs/{id}/undo", s.admin(s.undoRun))
 	m.HandleFunc("POST /api/admin/tasks/queues/{name}/{action}", s.admin(s.controlQueue))
 
 	m.HandleFunc("GET /api/admin/inbox", s.admin(s.inbox))

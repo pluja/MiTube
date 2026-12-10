@@ -684,3 +684,25 @@ func TestGuesses(t *testing.T) {
 		t.Errorf("per video: %d", got)
 	}
 }
+
+func TestOnlyFinishedRunsAreUndone(t *testing.T) {
+	root := t.TempDir()
+	fakeVideos(t, root, "2001-01-01_a")
+	lib := openLibrary(t, root)
+	lib.Jobs().Pause()
+	m := start(t, lib, filepath.Join(t.TempDir(), "tasks.json"))
+	defer m.Close()
+	run, err := m.Begin(Request{Kind: "library.thumbnails", Scope: Scope{Type: "all"}}, alex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := library.ByPerson(alex.ID, alex.Name)
+	if _, err := m.Undo(run.ID, by); err == nil || !strings.Contains(err.Error(), "hasn't finished") {
+		t.Errorf("undoing a run still going: %v", err)
+	}
+	lib.Jobs().Resume()
+	finished(t, m, run.ID)
+	if undone, err := m.Undo(run.ID, by); err != nil || undone.Restored != 0 || len(undone.Skipped) != 0 {
+		t.Errorf("undoing a run that changed no details: %+v, %v", undone, err)
+	}
+}

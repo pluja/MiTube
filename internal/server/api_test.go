@@ -338,6 +338,68 @@ func TestAuthoringIsAdminOnly(t *testing.T) {
 	}
 }
 
+func TestHistoryIsAdminOnly(t *testing.T) {
+	srv, st := setupServer(t)
+	admin, fam := adminAndFamilyOn(t, srv, st)
+	guest, anonymous := guestOn(t, srv, admin), newClient(t, srv.URL)
+	admin.do("PATCH", "/api/admin/videos/2026-01-01_shared", map[string]any{"title": "Renamed", "date": "2026-01-01"})
+	_, h := admin.do("GET", "/api/admin/videos/2026-01-01_shared/history", nil)
+	change := h["changes"].([]any)[0].(map[string]any)["id"].(string)
+	for _, r := range []struct{ method, path string }{
+		{"GET", "/api/admin/videos/2026-01-01_shared/history"},
+		{"POST", "/api/admin/videos/2026-01-01_shared/history/" + change + "/restore"},
+		{"POST", "/api/admin/tasks/runs/run_1/undo"},
+	} {
+		for _, c := range []struct {
+			who  string
+			c    *client
+			want int
+		}{{"family", fam, 403}, {"guest", guest, 401}, {"anonymous", anonymous, 401}} {
+			if code, _ := c.c.do(r.method, r.path, nil); code != c.want {
+				t.Errorf("%s %s %s: %d, want %d", c.who, r.method, r.path, code, c.want)
+			}
+		}
+	}
+	if _, v := admin.do("GET", "/api/videos/2026-01-01_shared", nil); v["video"].(map[string]any)["title"] != "Renamed" {
+		t.Errorf("a refused restore changed the title: %v", v["video"].(map[string]any)["title"])
+	}
+}
+
+func TestEditHistory(t *testing.T) {
+	admin, _ := adminAndFamily(t)
+	const video = "/api/admin/videos/2026-01-01_shared"
+	admin.do("PATCH", video, map[string]any{"title": "Snow day", "date": "2026-01-01", "people": []string{"Maya"}})
+	_, me := admin.do("GET", "/api/auth/me", nil)
+	code, h := admin.do("GET", video+"/history", nil)
+	changes := h["changes"].([]any)
+	if code != 200 || len(changes) != 1 {
+		t.Fatalf("history: %d %v", code, h)
+	}
+	change := changes[0].(map[string]any)
+	by := change["by"].(map[string]any)
+	if change["field"] != "title" || change["restorable"] != true || by["name"] != "Alex" || by["account"] != me["user"].(map[string]any)["id"] ||
+		change["old"].(map[string]any)["title"] != "2026-01-01_shared" || change["new"].(map[string]any)["title"] != "Snow day" {
+		t.Errorf("change: %v", change)
+	}
+
+	restore := video + "/history/" + change["id"].(string) + "/restore"
+	if code, v := admin.do("POST", restore, nil); code != 200 || v["title"] != "2026-01-01_shared" {
+		t.Errorf("restore: %d %v", code, v)
+	}
+	if code, res := admin.do("POST", restore, nil); code != 400 || res["error"] != "The title changed since." {
+		t.Errorf("restoring it again: %d %v", code, res)
+	}
+	if code, _ := admin.do("POST", video+"/history/h_nonsense/restore", nil); code != 404 {
+		t.Errorf("restoring a change that isn't there: %d", code)
+	}
+	if _, h := admin.do("GET", video+"/history", nil); len(h["changes"].([]any)) != 2 {
+		t.Errorf("the restore isn't in the history: %v", h)
+	}
+	if code, _ := admin.do("GET", "/api/admin/videos/nonsense/history", nil); code != 404 {
+		t.Errorf("history of a video that isn't there: %d", code)
+	}
+}
+
 func TestGuestDownloadNeedsPermission(t *testing.T) {
 	srv, st := setupServer(t)
 	admin := newClient(t, srv.URL)
@@ -1130,6 +1192,66 @@ func TestAITitles(t *testing.T) {
 		} else if time.Now().After(deadline) {
 			t.Fatalf("redo still going: %v", o)
 		}
+	}
+}
+
+func TestUndoAITitlesRun(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		answer := `{"title": "Kite flying in the park", "description": "The kite climbs, then dives.", "tags": ["kite"]}`
+		json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": answer}}}})
+	}))
+	defer fake.Close()
+	srv, st := setupServerWith(t, library.Options{}, func(d *Deps) {
+		for _, dir := range []string{"2025/IMG_0001", "2025/IMG_0002"} {
+			os.MkdirAll(filepath.Join(d.Library.Root, dir), 0o755)
+			if out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=duration=2", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+				"-metadata", "creation_time=2025-05-05T12:00:00Z", filepath.Join(d.Library.Root, dir, "video.mp4")).CombinedOutput(); err != nil {
+				t.Fatalf("ffmpeg: %v %s", err, out)
+			}
+		}
+		d.Suggest = suggest.New(d.Library, ai.Endpoint{URL: fake.URL + "/v1", Model: "qwen2.5vl:7b"}, "en", nil, nil)
+	})
+	admin, _ := adminAndFamilyOn(t, srv, st)
+	_, before := admin.do("GET", "/api/videos/IMG_0001", nil)
+	madeUp := before["video"].(map[string]any)["title"]
+
+	code, run := admin.do("POST", "/api/admin/tasks", map[string]any{"kind": "titles.untitled", "scope": map[string]string{"type": "all"}})
+	if code != 200 || run["total"] != 2.0 {
+		t.Fatalf("start: %d %v", code, run)
+	}
+	undo := "/api/admin/tasks/runs/" + run["id"].(string) + "/undo"
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		if _, o := admin.do("GET", "/api/admin/tasks", nil); len(o["history"].([]any)) == 1 {
+			break
+		} else if time.Now().After(deadline) {
+			t.Fatalf("the run never finished: %v", o["runs"])
+		}
+	}
+	_, h := admin.do("GET", "/api/admin/videos/IMG_0001/history", nil)
+	if by := h["changes"].([]any)[0].(map[string]any)["by"].(map[string]any); by["kind"] != "ai" || by["model"] != "qwen2.5vl:7b" ||
+		fmt.Sprint(by["runs"]) != fmt.Sprint([]any{run["id"]}) {
+		t.Errorf("the AI's change: %v", by)
+	}
+
+	// Someone named one video since: it keeps that name.
+	admin.do("PATCH", "/api/admin/videos/IMG_0002", map[string]any{"title": "Our kite", "description": "The kite climbs, then dives.", "date": "2025-05-05"})
+	code, undone := admin.do("POST", undo, nil)
+	if skipped := undone["skipped"].([]any); code != 200 || undone["restored"] != 2.0 || len(skipped) != 1 ||
+		fmt.Sprint(skipped[0]) != "map[id:IMG_0002 reason:The title changed since. title:Our kite]" {
+		t.Errorf("undo: %d %v", code, undone)
+	}
+	_, after := admin.do("GET", "/api/videos/IMG_0001", nil)
+	if v := after["video"].(map[string]any); v["title"] != madeUp || v["description"] != nil || v["autoTitle"] != true || v["titleModel"] != nil {
+		t.Errorf("after undo: %v", v)
+	}
+	if _, o := admin.do("GET", "/api/admin/suggest", nil); o["untitled"] != 1.0 {
+		t.Errorf("the undone video is made-up again, for the next run: %v", o)
+	}
+	if code, _ := admin.do("POST", "/api/admin/tasks/runs/run_nonsense/undo", nil); code != 404 {
+		t.Errorf("undoing a run that never was: %d", code)
 	}
 }
 
