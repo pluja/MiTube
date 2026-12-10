@@ -11,10 +11,10 @@ import (
 // and "Saint-Jean" match "saint jean".
 func Fold(s string) string {
 	return strings.Map(func(r rune) rune {
-		switch r {
-		case '\'', '’', '·': // "New Year's", "col·legi"
+		switch {
+		case isApostrophe(r), r == '·': // "New Year's", "col·legi"
 			return -1
-		case '-', '_':
+		case r == '-', r == '_':
 			return ' '
 		}
 		if plain, ok := unaccented[r]; ok {
@@ -58,4 +58,11 @@ func Has(text, phrase string) bool {
 	}
 }
 
+// Split cuts folded text into its words: "maya, leo" into "maya" and "leo".
+func Split(text string) []string {
+	return strings.FieldsFunc(text, func(r rune) bool { return !isWord(r) })
+}
+
 func isWord(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+
+func isApostrophe(r rune) bool { return r == '\'' || r == '’' }
