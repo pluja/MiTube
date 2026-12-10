@@ -128,6 +128,7 @@ func (l *Library) AddFolder(dir string, p jobs.Priority) (Video, error) {
 	l.touch(v.ID)
 	l.libraryChanged()
 	l.mu.Unlock()
+	l.forgetFailures(v.ID)
 	l.enqueue(v, p)
 	got, _ := l.Get(v.ID)
 	return got, nil

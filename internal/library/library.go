@@ -463,10 +463,18 @@ func (l *Library) enqueue(v *Video, p jobs.Priority) {
 		return
 	}
 	if needsProbe(v.Meta) || v.Thumb == "" {
-		l.probes.AddAt(v.ID, p) // which fingerprints a new video once it's read
+		queueUnlessFailed(l.probes, v.ID, p) // which fingerprints a new video once it's read
 		return
 	}
 	l.fingerprintIfNew(v.ID, v.Meta)
+}
+
+// forgetFailures: work that failed on a video gone is tried on a new one
+// given its name.
+func (l *Library) forgetFailures(id string) {
+	for _, q := range []*jobs.Queue{l.probes, l.webCopies, l.lites, l.storyboards, l.checksums} {
+		q.Forget(id)
+	}
 }
 
 // Get is a copy of a shown video, safe to read while others edit it.

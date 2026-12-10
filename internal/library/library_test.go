@@ -10,8 +10,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"mitube/internal/jobs"
 )
 
 func makeClip(t *testing.T, path string, extra ...string) {
@@ -189,6 +192,45 @@ func TestWebCopyForHEVC(t *testing.T) {
 	}
 	if _, err := os.Stat(v.ThumbFile()); err != nil {
 		t.Error("no thumbnail generated for HDR video")
+	}
+}
+
+// A video that couldn't be read isn't read again with each rescan; a new
+// video given its folder's name is.
+func TestFailedReadingWaitsUntilAsked(t *testing.T) {
+	const id = "2001-01-01_broken"
+	root := writeMetas(t, map[string]string{id: "2001-01-01"})
+	lib := scanned(t, root, Options{})
+	probes := lib.Jobs().Queue(ProbeQueue)
+	if st := probes.Status(id); st == nil || st.State != "failed" {
+		t.Fatalf("reading a broken video: %+v", st)
+	}
+	var queued atomic.Int32
+	lib.Jobs().Watch(func(c jobs.Change) {
+		if c.Queue == ProbeQueue && c.State == "queued" {
+			queued.Add(1)
+		}
+	})
+	if err := lib.Scan(); err != nil {
+		t.Fatal(err)
+	}
+	lib.Wait()
+	if n := queued.Load(); n != 0 {
+		t.Errorf("read again %d times by a rescan", n)
+	}
+
+	if err := lib.Trash(id); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, id)
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "video.mp4"), []byte("another"), 0o644)
+	if _, err := lib.AddFolder(dir, jobs.PriorityWaiting); err != nil {
+		t.Fatal(err)
+	}
+	lib.Wait()
+	if n := queued.Load(); n != 1 {
+		t.Errorf("the new video was read %d times", n)
 	}
 }
 
