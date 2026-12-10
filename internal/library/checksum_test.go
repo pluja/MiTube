@@ -146,6 +146,22 @@ func TestCheckFindsChangedAndMissingFiles(t *testing.T) {
 	}
 }
 
+func TestAcceptingAMissingFileKeepsItsFingerprint(t *testing.T) {
+	root := t.TempDir()
+	content := []byte("the zoo video")
+	writeVideo(t, filepath.Join(root, "2026-05-04_zoo"), content)
+	lib := scanned(t, root, Options{})
+	os.Remove(filepath.Join(root, "2026-05-04_zoo", "video.mp4"))
+
+	err := lib.AcceptFile("2026-05-04_zoo")
+	if want := "This file is missing, so there's nothing to accept. Restore it from a backup, or plug in the disk it's on."; err == nil || err.Error() != want {
+		t.Errorf("accepting a missing file: %v", err)
+	}
+	if v, _ := lib.Get("2026-05-04_zoo"); v.Checksum.SHA256 != sumOf(content) {
+		t.Errorf("its fingerprint: %+v", v.Checksum)
+	}
+}
+
 func TestChecksumDay(t *testing.T) {
 	if got := (Checksum{Taken: "2026-05-03T12:00:00Z"}).day(); got != "3 May 2026" {
 		t.Errorf("day: %q", got)

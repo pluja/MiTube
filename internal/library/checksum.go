@@ -55,8 +55,16 @@ func (l *Library) fingerprintIfNew(id string, m Meta) {
 }
 
 // AcceptFile forgets the checksum of a file replaced on purpose, and
-// queues a new one: a big file takes minutes to read.
+// queues a new one: a big file takes minutes to read. A missing file's is
+// kept: it tells whether a copy restored from a backup is the right one.
 func (l *Library) AcceptFile(id string) error {
+	v, ok := l.Find(id)
+	if !ok {
+		return ErrNotFound
+	}
+	if _, err := os.Stat(v.VideoFile()); errors.Is(err, fs.ErrNotExist) {
+		return errNothingToAccept
+	}
 	if _, err := l.UpdateMeta(id, func(m *Meta) error { m.Checksum = Checksum{}; return nil }); err != nil {
 		return err
 	}
@@ -139,7 +147,10 @@ func (p *readProgress) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-var errMissing = usererr.Error("This file is missing. Restore it from a backup, or plug in the disk it's on.")
+var (
+	errMissing         = usererr.Error("This file is missing. Restore it from a backup, or plug in the disk it's on.")
+	errNothingToAccept = usererr.Error("This file is missing, so there's nothing to accept. Restore it from a backup, or plug in the disk it's on.")
+)
 
 func changedSince(c Checksum) error {
 	return usererr.Error(fmt.Sprintf("This file changed since it was fingerprinted on %s. "+
