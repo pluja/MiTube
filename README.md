@@ -396,6 +396,12 @@ MITUBE_TRANSCRIPTION_LANGUAGES=es,ca,en                     # optional: the lang
   out in the wrong language, even translated. With `MITUBE_TRANSCRIPTION_LANGUAGES`, a guess outside
   that list is redone in each listed language, and the likeliest is kept. If one still comes out
   wrong, its edit page can redo it in the language you pick.
+- *Redo subtitles* on the Tasks page makes them again for many videos at once, in a language you
+  pick or the one Whisper hears: all that have subtitles, or only those that say something and were
+  made before 9 Dec 2026, when MiTube began dropping each line Whisper isn't sure of (going by the
+  `.vtt` file's date). The estimate says how many hours of sound it sends. The old subtitles stay
+  until the new ones are made. If nothing clear is left, the subtitles become empty, as the old
+  lines were noise too, and the task's notes list those videos.
 - Services that work: [speaches](https://speaches.ai) (faster-whisper; `large-v3-turbo` is fast and
   good with Spanish and Catalan), whisper.cpp's `whisper-server` started with
   `--inference-path /v1/audio/transcriptions --convert`, LocalAI, OpenAI itself with `whisper-1`, or

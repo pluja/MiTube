@@ -60,6 +60,16 @@ type kind struct {
 	add     func(id, run string, o Options) error
 	options func(Options) (Options, error) // checks them; nil: it takes none
 	note    func(result any) string        // what the admin should know of an item done, from what its work gave
+	// narrow picks among the videos needs picks, by the run's options;
+	// nil: the options don't change which.
+	narrow func(Options) func(library.Video) bool
+}
+
+func (k *kind) narrowBy(o Options) func(library.Video) bool {
+	if k.narrow == nil {
+		return func(library.Video) bool { return true }
+	}
+	return k.narrow(o)
 }
 
 // noteOn is what the admin should know of an item done; empty for nothing.
@@ -119,6 +129,12 @@ func (m *Manager) catalog() []*kind {
 			queue: subtitles.QueueName, byLength: true, byAudio: true,
 			add:   func(id, run string, o Options) error { return subs.RequestForRun(id, o.Language, run) },
 			needs: among(subs.Missing), options: languageOf(subs)},
+		{Kind: noSubtitles(Kind{ID: "subtitles.redo", Group: "Subtitles", Title: "Redo subtitles",
+			Description: "Make again the subtitles of videos that have them, cleaned as MiTube cleans them now. The old ones stay until the new ones are made.",
+			Scopes:      everyScope, OnlyMissing: missingNever, Options: []Option{whichSubtitlesOption(), languageOption(subs)}, SendsTo: subs.Host()}),
+			queue: subtitles.QueueName, byLength: true, byAudio: true,
+			add:   func(id, run string, o Options) error { return subs.RequestForRun(id, o.Language, run) },
+			needs: always(subtitles.Redoable), narrow: whichSubtitles, options: redoOptions(subs), note: emptiedSubtitlesNote},
 		{Kind: noTitles(Kind{ID: "titles.untitled", Group: "Titles", Title: "Title untitled videos",
 			Description: "Have the AI write a title, and a description where there's none, for videos whose title MiTube made up from a file name or date.",
 			Scopes:      everyScope, OnlyMissing: missingAlways, SendsTo: titles.Host()}),
@@ -275,6 +291,7 @@ func (k *kind) scope(s Scope) (Scope, error) {
 // Options tune a run; the catalog says which a kind takes.
 type Options struct {
 	Language string `json:"language,omitempty"` // subtitles: the videos' language; empty lets the service tell
+	Which    string `json:"which,omitempty"`    // subtitles to redo: older | all
 }
 
 // Request asks for a run, or for an estimate of one.
@@ -321,10 +338,10 @@ func (m *Manager) choose(req Request) (selection, error) {
 	case missingAlways:
 		sel.onlyMissing = true
 	}
-	needs := k.needs(sel.onlyMissing)
+	needs, narrowed := k.needs(sel.onlyMissing), k.narrowBy(sel.options)
 	all, _ := m.svc.Library.List(sel.scope.query())
 	for _, v := range all {
-		if needs(v) {
+		if needs(v) && narrowed(v) {
 			sel.ids = append(sel.ids, v.ID)
 			sel.length += v.Duration
 		}
@@ -343,6 +360,9 @@ func (sel selection) title() string {
 		parts = append(parts, "remaking existing ones")
 	case k.OnlyMissingTitle != "" && sel.onlyMissing:
 		parts = append(parts, k.OnlyMissingTitle)
+	}
+	if sel.options.Which == olderSubtitles {
+		parts = append(parts, "made before "+cleanerDay())
 	}
 	if sel.options.Language != "" {
 		parts = append(parts, languageName(sel.options.Language))

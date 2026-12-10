@@ -3,6 +3,7 @@ package tasks
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"image"
 	"image/jpeg"
 	"net/http"
@@ -10,13 +11,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"mitube/internal/ai"
 	"mitube/internal/atomicfile"
 	"mitube/internal/faces"
+	"mitube/internal/jobs"
 	"mitube/internal/library"
 	"mitube/internal/subtitles"
 	"mitube/internal/suggest"
@@ -350,6 +354,176 @@ func TestKeptFacesNote(t *testing.T) {
 		if got := keptFacesNote(c.result); got != c.want {
 			t.Errorf("%+v: %q, want %q", c.result, got, c.want)
 		}
+	}
+}
+
+// whisper fakes a speech-to-text service: it answers with answer, or fails
+// while that's empty, and keeps the language each request asked for.
+type whisper struct {
+	mu        sync.Mutex
+	answer    string
+	languages []string
+}
+
+func fakeWhisper(t *testing.T) (*whisper, ai.Endpoint) {
+	t.Helper()
+	f := &whisper{}
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.ParseMultipartForm(10 << 20)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.languages = append(f.languages, r.FormValue("language"))
+		if f.answer == "" {
+			http.Error(w, "down for maintenance", http.StatusServiceUnavailable)
+			return
+		}
+		w.Write([]byte(f.answer))
+	}))
+	t.Cleanup(fake.Close)
+	return f, ai.Endpoint{URL: fake.URL + "/v1", Key: "sk-test", Model: "whisper"}
+}
+
+func (f *whisper) answerWith(answer string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.answer = answer
+}
+
+func (f *whisper) asked() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.languages)
+}
+
+// withSound is a video folder whose clip has sound, as meta.json says, and
+// subtitles in video.en.vtt if there is one; no ffmpeg can read the clip.
+func withSound(t *testing.T, root, name string) string {
+	t.Helper()
+	dir := filepath.Join(root, name)
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "video.mp4"), []byte("not really a video"), 0o644)
+	writeJSON(t, filepath.Join(dir, library.MetaFile), map[string]any{"title": name, "date": name[:10], "video": "video.mp4",
+		"duration": 10, "videoCodec": "h264", "audioCodec": "aac", "probed": 99, "subtitles": "video.en.vtt"})
+	return dir
+}
+
+func subtitled(t *testing.T, dir, vtt string, written time.Time) {
+	t.Helper()
+	file := filepath.Join(dir, "video.en.vtt")
+	if err := os.WriteFile(file, []byte("WEBVTT\n"+vtt), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(file, written, written); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Redoing subtitles is for videos that have some, by default those that say
+// something and were made before subtitles got cleaner. The old ones stay
+// until new ones are made; when nothing clear is left, the run says so.
+func TestRedoingSubtitles(t *testing.T) {
+	root, file := t.TempDir(), filepath.Join(t.TempDir(), "tasks.json")
+	before := time.Date(2026, time.November, 20, 12, 0, 0, 0, time.UTC)
+	const id = "2001-01-01_toast"
+	toast := film(t, root, id, map[string]any{"title": "The toast", "date": "2001-01-01", "people": []string{"Ana"}, "subtitles": "video.en.vtt"},
+		"-f", "lavfi", "-i", "testsrc2=size=320x240:duration=2", "-f", "lavfi", "-i", "sine=duration=2",
+		"-c:v", "libx264", "-c:a", "aac", "-shortest")
+	subtitled(t, toast, "\n00:00:00.000 --> 00:00:01.000\nThanks for watching\n", before)
+	subtitled(t, withSound(t, root, "2001-02-01_newer"), "\n00:00:00.000 --> 00:00:01.000\nHello.\n", time.Now())
+	subtitled(t, withSound(t, root, "2001-03-01_quiet"), "\nNOTE No speech found.\n", before)
+	withSound(t, root, "2002-01-01_unsubtitled")
+	lib := openLibrary(t, root)
+	service, endpoint := fakeWhisper(t)
+	m := startWith(t, file, services(lib, endpoint, ai.Endpoint{}))
+
+	all := Options{Which: "all"}
+	for _, c := range []struct {
+		req  Request
+		want int
+	}{
+		{Request{Kind: "subtitles.redo", Scope: Scope{Type: "all"}}, 1},
+		{Request{Kind: "subtitles.redo", Scope: Scope{Type: "all"}, Options: all}, 3},
+		{Request{Kind: "subtitles.redo", Scope: Scope{Type: "year", Value: "2002"}, Options: all}, 0},
+	} {
+		if e, err := m.Estimate(c.req); err != nil || e.Videos != c.want {
+			t.Errorf("%+v: %+v %v, want %d videos", c.req, e, err, c.want)
+		}
+	}
+	v, _ := lib.Get(id)
+	if e, _ := m.Estimate(Request{Kind: "subtitles.redo", Scope: Scope{Type: "all"}}); e.AudioSeconds != int(v.Duration) || e.AudioSeconds == 0 || e.SendsTo == "" {
+		t.Errorf("estimate of the sound sent: %+v", e)
+	}
+	for _, c := range []struct {
+		options Options
+		want    string
+	}{{Options{Which: "newest"}, "Pick which subtitles to redo."}, {Options{Language: "xx"}, "Pick one of the languages offered."}} {
+		if _, err := m.Begin(Request{Kind: "subtitles.redo", Scope: Scope{Type: "all"}, Options: c.options}, alex); err == nil || err.Error() != c.want {
+			t.Errorf("%+v: %v, want %q", c.options, err, c.want)
+		}
+	}
+	for _, k := range m.Catalog() {
+		if k.ID == "subtitles.redo" && k.Options[0].Choices[0].Title != "Made before 9 Dec 2026, when subtitles got cleaner" {
+			t.Errorf("which subtitles: %+v", k.Options[0])
+		}
+	}
+
+	lib.Jobs().Pause()
+	run, err := m.Begin(Request{Kind: "subtitles.redo", Scope: Scope{Type: "all"}, Options: Options{Language: "es"}}, alex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.Title != "Redo subtitles · All videos · made before 9 Dec 2026 · Spanish" || run.Total != 1 || run.By != alex {
+		t.Errorf("new run: %+v", run)
+	}
+	if p := lib.Jobs().Queue(subtitles.QueueName).Priority(id); p != jobs.PriorityBatch {
+		t.Errorf("queued at priority %d", p)
+	}
+	lib.Jobs().Resume()
+	if got := finished(t, m, run.ID); got.Done != 0 || got.FailedCount != 1 {
+		t.Errorf("with the service down: %+v", got)
+	}
+	if b, _ := os.ReadFile(filepath.Join(toast, "video.en.vtt")); !strings.Contains(string(b), "Thanks for watching") {
+		t.Errorf("the old subtitles went before new ones were made: %s", b)
+	}
+
+	service.answerWith(`{"language":"spanish","segments":[{"start":0,"end":1.5,"text":"¡Salud!","avg_logprob":-0.2}]}`)
+	if _, err := m.Retry(run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := finished(t, m, run.ID); got.Done != 1 || got.FailedCount != 0 || got.NoteCount != 0 {
+		t.Errorf("redone: %+v", got)
+	}
+	if v, _ := lib.Get(id); v.Subtitles != "video.es.vtt" || v.SubtitleText() != "¡Salud!" {
+		t.Errorf("subtitles now: %q, %q", v.Subtitles, v.SubtitleText())
+	}
+	if _, err := os.Stat(filepath.Join(toast, "video.en.vtt")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the old subtitles are still there: %v", err)
+	}
+
+	// Whisper's usual line over music: there's nothing left of it.
+	service.answerWith(`{"language":"spanish","segments":[{"start":0,"end":2,"text":"Thanks for watching!","avg_logprob":-0.3}]}`)
+	noise, err := m.Begin(Request{Kind: "subtitles.redo", Scope: Scope{Type: "person", Value: "Ana"}, Options: all}, alex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	note := Note{ID: id, Title: "The toast", Note: "Nothing clear was said, so its subtitles are now empty."}
+	if got := finished(t, m, noise.ID); got.Done != 1 || got.NoteCount != 1 || got.Notes[0] != note {
+		t.Errorf("redone with nothing clear said: %+v", got)
+	}
+	if v, _ := lib.Get(id); v.Subtitles != "video.es.vtt" || v.Captions {
+		t.Errorf("subtitles now: %q, captions %v", v.Subtitles, v.Captions)
+	}
+	if asked := service.asked(); !slices.Equal(asked, []string{"es", "es", ""}) {
+		t.Errorf("languages asked for: %q", asked)
+	}
+
+	if err := m.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened := start(t, lib, file)
+	defer reopened.Close()
+	if history := reopened.Overview().History; len(history) != 2 || history[0].ID != noise.ID || len(history[0].Notes) != 1 || history[0].Notes[0] != note {
+		t.Errorf("history after a restart: %+v", history)
 	}
 }
 

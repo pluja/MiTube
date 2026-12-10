@@ -42,7 +42,7 @@ type Service struct {
 
 func New(lib *library.Library, api ai.Endpoint, languages []string) *Service {
 	s := &Service{lib: lib, api: api, languages: languages, chosen: map[string]string{}}
-	s.jobs = lib.Jobs().New(QueueName, jobs.Light, func(id string) (any, error) { return nil, s.transcribe(id) })
+	s.jobs = lib.Jobs().New(QueueName, jobs.Light, func(id string) (any, error) { return s.transcribe(id) })
 	return s
 }
 
@@ -135,6 +135,24 @@ func (s *Service) Missing() []string {
 	return ids
 }
 
+// Cleaner is when subtitles got cleaner: since then, each line Whisper
+// isn't sure of is dropped, where before only whole videos of it were.
+var Cleaner = time.Date(2026, time.December, 9, 10, 4, 53, 0, time.FixedZone("CET", 60*60))
+
+// Redoable says whether the video has subtitles a service could make again.
+func Redoable(v library.Video) bool { return v.AudioCodec != "" && v.Subtitles != "" && !tooLong(v) }
+
+// MadeBeforeCleaner says whether the video's subtitles were written before
+// Cleaner and say something: the cleaning only drops lines, so empty ones
+// would stay empty.
+func MadeBeforeCleaner(v library.Video) bool {
+	if !v.Captions {
+		return false
+	}
+	info, err := os.Stat(v.SubtitleFile())
+	return err == nil && info.ModTime().Before(Cleaner)
+}
+
 func (s *Service) RequestAll() int {
 	n := 0
 	for _, id := range s.Missing() {
@@ -156,10 +174,16 @@ func (s *Service) Pending() int { return s.jobs.Pending() }
 
 func (s *Service) Batch() jobs.Batch { return s.jobs.Batch() }
 
-func (s *Service) transcribe(id string) error {
+// Made is how a video's subtitles came out.
+type Made struct {
+	Lines int `json:"lines"` // none when nothing clear was said
+}
+
+// transcribe replaces the video's subtitles only once the new ones are made.
+func (s *Service) transcribe(id string) (Made, error) {
 	v, ok := s.lib.Get(id)
 	if !ok {
-		return library.ErrNotFound
+		return Made{}, library.ErrNotFound
 	}
 	var audio string
 	err := s.jobs.Heavy(func() (err error) {
@@ -167,7 +191,7 @@ func (s *Service) transcribe(id string) error {
 		return err
 	})
 	if err != nil {
-		return err
+		return Made{}, err
 	}
 	defer os.Remove(audio)
 	s.mu.Lock()
@@ -176,7 +200,7 @@ func (s *Service) transcribe(id string) error {
 	s.mu.Unlock()
 	t, err := s.api.Transcribe(context.Background(), audio, lang)
 	if err != nil {
-		return err
+		return Made{}, err
 	}
 	if lang == "" && len(s.languages) > 0 && !slices.Contains(s.languages, t.Language) {
 		t = s.inFamilyLanguage(audio, t)
@@ -185,8 +209,10 @@ func (s *Service) transcribe(id string) error {
 	for i, seg := range t.Segments {
 		cues[i] = library.Cue{Start: seg.Start, End: seg.End, Text: seg.Text}
 	}
-	_, err = s.lib.SetSubtitles(id, t.Language, cues)
-	return err
+	if _, err := s.lib.SetSubtitles(id, t.Language, cues); err != nil {
+		return Made{}, err
+	}
+	return Made{Lines: len(cues)}, nil
 }
 
 // Whisper guesses the language from the first 30 seconds, so music or a
