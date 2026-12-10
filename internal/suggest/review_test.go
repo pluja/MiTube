@@ -347,10 +347,8 @@ func TestWaitingSuggestionsAreLeftForReview(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for name, got := range map[string][]string{"untitled": s.Untitled(), "unwritten": s.Unwritten()} {
-		if !slices.Equal(got, []string{"new"}) {
-			t.Errorf("%s: %v", name, got)
-		}
+	if got := s.Unwritten(); !slices.Equal(got, []string{"new"}) {
+		t.Errorf("unwritten: %v", got)
 	}
 	if got := s.AIWritten(); !slices.Equal(got, []string{"ai"}) {
 		t.Errorf("a redo leaves out %v", got)

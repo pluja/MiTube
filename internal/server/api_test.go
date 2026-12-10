@@ -1156,6 +1156,15 @@ func TestAITitles(t *testing.T) {
 	year := map[string]string{"type": "year", "value": "2025"}
 	apply := map[string]string{"mode": "apply"}
 	untitled := map[string]any{"kind": "titles.untitled", "scope": year, "options": apply}
+	_, everything := admin.do("POST", "/api/admin/tasks/estimate", map[string]any{"kind": "titles.untitled", "scope": map[string]string{"type": "all"}})
+	select { // the Inbox counts the videos the task would write for
+	case c := <-inboxCountsOn(t, admin, srv.URL):
+		if c["unwritten"] != everything["videos"] {
+			t.Errorf("the Inbox counts %v videos to write for, the task %v", c["unwritten"], everything["videos"])
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the Inbox's counts never came")
+	}
 	if run := runTask(t, admin, untitled); run["total"] != 2.0 || run["done"] != 2.0 {
 		t.Fatalf("title all: %v", run)
 	}

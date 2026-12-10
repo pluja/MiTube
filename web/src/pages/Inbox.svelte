@@ -151,13 +151,13 @@
       </section>
     {/if}
 
-    {#if counts?.untitled}
+    {#if counts?.unwritten}
       <section>
         <header>
           <div>
-            <h2>Titles</h2>
-            <p>{videos(counts.untitled)} {counts.untitled === 1 ? 'has a title' : 'have titles'} MiTube made up from a file name or
-              the date. An AI model can write better ones. {@render toTasks('titles.untitled', 'Title them')}</p>
+            <h2>Titles and descriptions</h2>
+            <p>{videos(counts.unwritten)} {counts.unwritten === 1 ? 'has' : 'have'} a title MiTube made up from a file name or the
+              date, or no description. An AI model can write them. {@render toTasks('titles.untitled', 'Write them')}</p>
           </div>
         </header>
       </section>

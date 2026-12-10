@@ -36,7 +36,7 @@ type inboxCounts struct {
 	Waiting      int `json:"waiting"` // source videos to publish or hide
 	Hidden       int `json:"hidden"`
 	NoSubtitles  int `json:"noSubtitles"` // videos with sound
-	Untitled     int `json:"untitled"`    // titles MiTube made up
+	Unwritten    int `json:"unwritten"`   // titles MiTube made up, or no description
 	AIWritten    int `json:"aiWritten"`   // titles or descriptions
 	UnnamedFaces int `json:"unnamedFaces"`
 	Duplicates   int `json:"duplicates"`  // files there more than once
@@ -52,7 +52,7 @@ func (s *Server) inboxCounts() inboxCounts {
 		c.NoSubtitles = len(s.subtitles.Missing())
 	}
 	if s.suggest.Enabled() {
-		c.Untitled, c.AIWritten = len(s.suggest.Untitled()), len(s.suggest.AIWritten())
+		c.Unwritten, c.AIWritten = len(s.suggest.Unwritten()), len(s.suggest.AIWritten())
 	}
 	if s.faces.Enabled() {
 		o := s.faces.Overview()
