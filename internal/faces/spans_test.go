@@ -88,7 +88,7 @@ func TestOlderFilesKeepTheirBars(t *testing.T) {
 	if err := atomicfile.WriteJSON(filepath.Join(v.Dir(), library.FacesFile), older, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.missing(false); len(got) != 0 {
+	if got := s.missing(); len(got) != 0 {
 		t.Errorf("queued again: %v", got)
 	}
 	cast := s.Appearances("2001-01-01_old")

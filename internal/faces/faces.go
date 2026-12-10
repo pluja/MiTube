@@ -67,17 +67,17 @@ func (s *Service) Host() string { return s.api.Host() }
 func (s *Service) keepUp() {
 	for {
 		time.Sleep(time.Minute)
-		s.RequestAll(context.Background(), false)
+		s.RequestAll(context.Background())
 		time.Sleep(14 * time.Minute)
 	}
 }
 
 // RequestAll queues every video not scanned yet, if the service answers;
 // otherwise each would fail in turn. A video ffmpeg couldn't read (a
-// damaged file) is only tried again on retry, or each round would read it
-// again; one the service failed on is tried again each round, and scans
-// paused as it failed go on.
-func (s *Service) RequestAll(ctx context.Context, retry bool) (int, error) {
+// damaged file) is left for someone to ask for again on the Tasks page, or
+// each round would read it again; one the service failed on is tried again
+// each round, and scans paused as it failed go on.
+func (s *Service) RequestAll(ctx context.Context) (int, error) {
 	if !s.Enabled() {
 		return 0, nil
 	}
@@ -85,7 +85,7 @@ func (s *Service) RequestAll(ctx context.Context, retry bool) (int, error) {
 		return 0, err
 	}
 	s.jobs.EndPauseFor()
-	return s.queue(s.missing(retry)), nil
+	return s.queue(s.missing()), nil
 }
 
 // queue says how many it queued: a video already waiting isn't queued twice.
@@ -110,12 +110,7 @@ func (s *Service) Ping(ctx context.Context) error {
 	return nil
 }
 
-func (s *Service) missing(retry bool) []string {
-	s.mu.Lock()
-	if retry {
-		clear(s.damaged)
-	}
-	s.mu.Unlock()
+func (s *Service) missing() []string {
 	ids := s.Unscanned()
 	s.mu.Lock()
 	defer s.mu.Unlock()

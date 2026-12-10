@@ -274,11 +274,11 @@ func TestOnlyDamagedVideosAreSkipped(t *testing.T) {
 	if len(s.damaged) != 1 || !s.damaged["2002-01-01_bad"] {
 		t.Errorf("damaged: %v", s.damaged)
 	}
-	if got := s.missing(false); !slices.Equal(got, []string{"2001-01-01_ok"}) {
+	if got := s.missing(); !slices.Equal(got, []string{"2001-01-01_ok"}) {
 		t.Errorf("missing: %v", got)
 	}
-	if got := s.missing(true); len(got) != 2 {
-		t.Errorf("missing on retry: %v", got)
+	if got := s.Unscanned(); len(got) != 2 {
+		t.Errorf("to find faces in when asked: %v", got)
 	}
 }
 
@@ -318,7 +318,7 @@ func TestServiceFailingPausesScans(t *testing.T) {
 		s.idx.videos[id].scanned = false
 	}
 
-	if _, err := s.RequestAll(context.Background(), false); err != nil {
+	if _, err := s.RequestAll(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
@@ -335,7 +335,7 @@ func TestServiceFailingPausesScans(t *testing.T) {
 	}
 
 	failing.Store(false)
-	if _, err := s.RequestAll(context.Background(), false); err != nil {
+	if _, err := s.RequestAll(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	s.jobs.Wait()
@@ -374,7 +374,7 @@ func TestOlderScansStayInUse(t *testing.T) {
 	}
 	s = New(lib, ai.Endpoint{Model: "test"}, nil)
 
-	if got := s.missing(false); len(got) != 0 {
+	if got := s.missing(); len(got) != 0 {
 		t.Errorf("videos scanned with another model were queued again: %v", got)
 	}
 	if o := s.Overview(); o.Scanned != 2 || o.Named != 1 {

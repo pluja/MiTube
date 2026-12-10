@@ -272,7 +272,7 @@ func TestUnreadableFacesAreLeftAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := s.missing(true); len(got) != 0 {
+	if got := s.Unscanned(); len(got) != 0 {
 		t.Errorf("to scan: %v", got)
 	}
 	if _, err := s.Rescan(id); err == nil || !strings.Contains(err.Error(), "faces.json can't be read") {
