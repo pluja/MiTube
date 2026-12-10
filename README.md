@@ -120,7 +120,7 @@ With Podman rootless, add `--userns=keep-id` so the container can write to the m
 ## The library format
 
 The **folder is the source of truth**. MiTube keeps no database. It rebuilds its index from disk at
-startup (or when you click *Rescan library* in the Inbox). The app is usable right away while it scans; a large
+startup (or when you start *Look for new files* on the Tasks page). The app is usable right away while it scans; a large
 library on a slow disk just shows placeholders for a moment. While it runs, MiTube looks for new
 files every 10 minutes (change it on the Tasks page, or turn it off). It compares folder dates, reads
 only the folders that changed, and rescans when a video or folder was added, removed or renamed.
@@ -287,7 +287,7 @@ Reading files runs at a low priority, one file at a time, beside the copies MiTu
 ## Adding and editing videos
 
 Admins can upload from the browser with the camera icon in the top bar, or drop files straight into
-`library/` and press *Rescan library* in the Inbox.
+`library/` and start *Look for new files* on the Tasks page.
 
 - **Uploads** go in 8 MB chunks with automatic retries, so a flaky connection or a reverse proxy's
   upload size limit doesn't break big files. You can fill in the details while a file uploads and
@@ -417,6 +417,29 @@ Set `MITUBE_TRANSCODE=off` to never make copies of either kind.
   with no connection, e.g. on a plane. Saved videos are listed under *Saved offline*. This needs HTTPS
   (or `localhost`), and signing out removes them from the device.
 
+## The Tasks page
+
+MiTube does most work by itself as videos arrive: web copies, seek previews, thumbnails and, when
+set up, faces. The Tasks page (admins, in the profile menu) shows that work and starts more of it
+for many videos at once.
+
+- **Running now:** each task run with its progress, and each queue of work (web copies, faces,
+  subtitles…) with what it's doing and about how long is left. Pause, resume or cancel any of
+  them, pause everything at once, or retry what failed.
+- **Start a task:** look for new files; make web copies, small copies, seek previews or missing
+  thumbnails; find faces; make subtitles; title untitled videos or redo AI titles. Pick all videos,
+  a year, a person or a source, and for some tasks whether to redo what's already there. Before you
+  start, it says how many videos that is and about how long it takes, and for AI tasks which
+  service gets the video data. A task whose service isn't set up is greyed out, with the reason.
+- **History:** the last 100 finished runs, who started them, and which videos failed and why, each
+  linking to its edit page. *Retry failed* tries those again.
+- **Settings:** how many heavy jobs (copies, seek previews, faces, sound for subtitles) run at once,
+  quiet hours (tasks started here only run then, say overnight; new videos are still handled right
+  away), and how often to look for new files.
+
+Runs are kept in `data/tasks.json`, so an unfinished one goes on after a restart. Open pages update
+by themselves while work goes on.
+
 ## Optional AI
 
 MiTube bundles no AI models. Features below switch on when you point MiTube at a service: one with
@@ -432,8 +455,8 @@ MITUBE_TRANSCRIPTION_API_MODEL=whisper-1                    # the default; e.g. 
 MITUBE_TRANSCRIPTION_LANGUAGES=es,ca,en                     # optional: the languages spoken in your videos
 ```
 
-- **Admins** use *Make subtitles* on a video's edit page, or *Transcribe* in the Inbox for every video
-  with sound and no subtitles. Videos are done one at a time, in the background.
+- **Admins** use *Make subtitles* on a video's edit page, or on the Tasks page for many videos with
+  sound and no subtitles. Videos are done one at a time, in the background.
 - The result is `video.<language>.vtt` next to the video: standard WebVTT, picked up by VLC and
   other players too. The player offers it as captions, and **what's said becomes searchable**.
 - Only the sound is sent, as a small speech-quality copy (about 7 MB an hour). The edit page names the
@@ -477,12 +500,12 @@ MITUBE_LLM_MODEL=qwen2.5vl:7b                # must understand images: qwen2.5vl
   the video is about that person ("Nora's 6th birthday piñata").
 - On a video's edit page, *Suggest title, description and tags* shows a suggestion; *Use all*, *Use
   title* or *Use description* fill in the form, and nothing changes until you save.
-- In the Inbox, *Title … videos* does every video whose title MiTube made up from its date or file
-  name, and *Redo … AI titles* does those an AI titled again. Titles someone wrote or changed are
-  never touched, a description is only added where there was none, and `"titleModel"` in
-  `meta.json` records which model wrote it.
-- Frames, faces, what's said and facts go to the configured service; the edit page and Inbox name
-  it. With a cloud service, that means pictures from your videos leave your server.
+- On the Tasks page, *Title untitled videos* does the videos whose title MiTube made up from their
+  date or file name, and *Redo AI titles* does those an AI titled again. Titles someone wrote or
+  changed are never touched, a description is only added where there was none, and `"titleModel"`
+  in `meta.json` records which model wrote it.
+- Frames, faces, what's said and facts go to the configured service; the edit page and Tasks page
+  name it. With a cloud service, that means pictures from your videos leave your server.
 
 ### Faces
 
@@ -505,8 +528,8 @@ MITUBE_FACES_MODEL=buffalo_l                                # the default, as in
 
 - Scanning runs by itself in the background, one video at a time: a frame every 2 seconds, about 7
   seconds per minute of video on a 16-core PC, so 100 hours take a night. New videos are picked up
-  every 15 minutes. A damaged file waits until you press *Look now*, but one that failed only because
-  the service was down is tried again in the next round. Each video gets `faces.json` (each face's
+  every 15 minutes. A damaged file waits until you start *Find faces* on the Tasks page, but one
+  that failed only because the service was down is tried again in the next round. Each video gets `faces.json` (each face's
   signature, and when it's on screen: `"spans": [[12, 20], [95, 99]]`, in seconds) and `faces.jpg`
   next to it. A video's page shows who is on screen when; videos scanned by older versions show each
   person from their first sighting to their last, until they're scanned again.
@@ -641,7 +664,7 @@ Keep it small and boring. Before adding something, check whether a helper alread
     `api` (every endpoint; pages don't build URLs by hand), `store` (`libraryChanged`), `live` (the
     one event stream: `watchVideo`, and tasks and Inbox counts for admins; nothing polls), `format`
     (dates, `plural`, `timeParts`, `chapters`), `storage` (per-device settings), `people` (`personOf`,
-    `withAge`), `uploads`, `player`, `playlists`, `offline`. `parts/VideoGrid` is the one video grid (home, person pages).
+    `ageAt`, `nextBirthday`), `uploads`, `player`, `playlists`, `offline`. `parts/VideoGrid` is the one video grid (home, person pages).
   - A page that fetches by an id is remounted when the id changes (`App.svelte`), so a late answer
     for the last one can't show on the new one. Effects that fetch ignore answers that arrive late.
   - New pages use `<Page>` for their frame and title. New components get a section on `/styleguide`.
