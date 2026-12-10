@@ -124,7 +124,9 @@
   async function suggest() {
     try { ai = (await api.requestSuggestion(id)).status; } catch (e) { showToast(e.message); }
   }
-  const useTags = (tags) => (details.tags = [...new Set([...details.tags, ...tags.map((t) => t.toLowerCase())])]);
+  function useTags(tags) {
+    details.tags = [...new Set([...details.tags, ...tags.map((t) => t.toLowerCase())])];
+  }
 
   let spoken = $state(''); // empty: the service tells
   const spokenOptions = $derived([

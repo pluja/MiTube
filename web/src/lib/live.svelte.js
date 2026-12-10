@@ -66,8 +66,8 @@ export function connectLive() {
     };
     stream.addEventListener('library', libraryChanged);
     stream.addEventListener('video', (e) => videoChanged(JSON.parse(e.data).id));
-    stream.addEventListener('tasks', (e) => (live.tasks = JSON.parse(e.data)));
-    stream.addEventListener('inbox', (e) => (live.inbox = JSON.parse(e.data)));
+    stream.addEventListener('tasks', (e) => { live.tasks = JSON.parse(e.data); });
+    stream.addEventListener('inbox', (e) => { live.inbox = JSON.parse(e.data); });
   }
 
   async function reopen(failed) {

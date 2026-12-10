@@ -129,7 +129,7 @@
     if (counted !== v.id && el.currentTime >= Math.min(10, (el.duration || 20) / 2)) {
       counted = v.id;
       const id = v.id;
-      api.view(id).then((r) => (player.views = { id, n: r.views })).catch(() => {});
+      api.view(id).then((r) => { player.views = { id, n: r.views }; }).catch(() => {});
     }
   }
 
