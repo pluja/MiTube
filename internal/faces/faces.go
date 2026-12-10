@@ -10,7 +10,6 @@ package faces
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -43,7 +42,7 @@ type Service struct {
 
 func New(lib *library.Library, api ai.Endpoint, birthdays func() map[string]string) *Service {
 	s := &Service{lib: lib, api: api, birthdays: birthdays, idx: newIndex(), damaged: map[string]bool{}}
-	s.jobs = lib.Jobs().New(QueueName, jobs.Heavy, func(id string) (any, error) { return nil, s.find(id) })
+	s.jobs = lib.Jobs().New(QueueName, jobs.Heavy, func(id string) (any, error) { return s.Rescan(id) })
 	if api.Enabled() {
 		go s.keepUp()
 	}
@@ -73,13 +72,18 @@ func (s *Service) RequestAll(ctx context.Context, retry bool) (int, error) {
 	if err := s.Ping(ctx); err != nil {
 		return 0, err
 	}
+	return s.queue(s.missing(retry)), nil
+}
+
+// queue says how many it queued: a video already waiting isn't queued twice.
+func (s *Service) queue(ids []string) int {
 	n := 0
-	for _, id := range s.missing(retry) {
+	for _, id := range ids {
 		if s.jobs.Add(id) {
 			n++
 		}
 	}
-	return n, nil
+	return n
 }
 
 // Ping says, as an error meant for people, if the service doesn't answer.
@@ -148,30 +152,6 @@ func (s *Service) Overview() Overview {
 		}
 	}
 	return o
-}
-
-func (s *Service) find(id string) error {
-	v, ok := s.lib.Get(id)
-	if !ok {
-		return library.ErrNotFound
-	}
-	f, thumbs, err := scan(context.Background(), s.api, v)
-	if err != nil {
-		if !errors.Is(err, errService) {
-			s.mu.Lock()
-			s.damaged[id] = true
-			s.mu.Unlock()
-		}
-		return err
-	}
-	if err := save(v.Dir(), f, thumbs); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	delete(s.damaged, id)
-	s.idx.put(v, f, true)
-	return nil
 }
 
 // settle matches the waiting faces a few at a time, so the rest of the app

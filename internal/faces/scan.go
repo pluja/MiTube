@@ -13,6 +13,7 @@ import (
 	"image"
 	"image/jpeg"
 	"io"
+	"maps"
 	"math"
 	"os/exec"
 	"slices"
@@ -26,8 +27,11 @@ import (
 )
 
 const (
-	version = 2 // of faces.json's layout
+	version = 3 // of faces.json's layout; 3 added the stretches on screen
 	every   = 2 // seconds between frames looked at
+	// Sightings up to this far apart are one stretch on screen: a face
+	// looked away for a moment.
+	sameStretch = 2 * every
 	// Smaller faces give unreliable embeddings: pixels in a frame at most
 	// 1280 wide.
 	minSide = 40
@@ -56,13 +60,16 @@ type File struct {
 
 // Face is one person's appearance in a video, however many frames long.
 type Face struct {
-	At     float64 `json:"at"` // seconds: the clearest sighting, the one pictured
-	From   float64 `json:"from"`
-	To     float64 `json:"to"`
-	Seen   int     `json:"seen"` // frames it was found in
-	Side   int     `json:"side"` // px, the face's size at its clearest
-	Vector vector  `json:"vector"`
-	Person string  `json:"person,omitempty"` // confirmed by someone
+	At   float64 `json:"at"` // seconds: the clearest sighting, the one pictured
+	From float64 `json:"from"`
+	To   float64 `json:"to"`
+	// When it's on screen: [from, to] in seconds. Version 2 files have only
+	// From and To, the first and last sighting.
+	Spans  [][2]float64 `json:"spans,omitempty"`
+	Seen   int          `json:"seen"` // frames it was found in
+	Side   int          `json:"side"` // px, the face's size at its clearest
+	Vector vector       `json:"vector"`
+	Person string       `json:"person,omitempty"` // confirmed by someone
 	// Names someone said it isn't, so they aren't suggested again.
 	Not     []string `json:"not,omitempty"`
 	Ignored bool     `json:"ignored,omitempty"` // a stranger, or not a face
@@ -125,17 +132,38 @@ func (t *track) absorb(o *track) {
 	}
 }
 
+// stretches are when the track is on screen. Each frame it's in stands for
+// the moments up to halfway to the frames either side.
+func (t *track) stretches(length float64) [][2]float64 {
+	const half = float64(every) / 2
+	var out [][2]float64
+	last := math.Inf(-1)
+	for _, i := range slices.Sorted(maps.Keys(t.frames)) {
+		at := float64(i * every)
+		if at-last > sameStretch {
+			out = append(out, [2]float64{max(0, at-half), 0})
+		}
+		out[len(out)-1][1] = at + half
+		last = at
+	}
+	for i := range out {
+		out[i][1] = max(out[i][0], math.Round(min(out[i][1], length)*10)/10)
+	}
+	return out
+}
+
 // scan finds the faces in a video and groups each person's sightings.
-func scan(ctx context.Context, api ai.Endpoint, v library.Video) (f File, thumbs *image.RGBA, err error) {
+// thumbs are the faces' pictures, in the same order.
+func scan(ctx context.Context, api ai.Endpoint, v library.Video) (f File, thumbs []*image.RGBA, err error) {
 	for _, vf := range library.FrameFilters(v, fmt.Sprintf("fps=1/%d,scale='min(1280,iw)':-2", every)) {
-		if f, thumbs, err = scanWith(ctx, api, v.PlayFile(), vf); err == nil || errors.Is(err, errService) {
+		if f, thumbs, err = scanWith(ctx, api, v.PlayFile(), vf, v.Duration); err == nil || errors.Is(err, errService) {
 			break
 		}
 	}
 	return f, thumbs, err
 }
 
-func scanWith(ctx context.Context, api ai.Endpoint, file, vf string) (File, *image.RGBA, error) {
+func scanWith(ctx context.Context, api ai.Endpoint, file, vf string, length float64) (File, []*image.RGBA, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	watchdog := time.AfterFunc(library.StallLimit, func() { cancel(library.ErrStalled) })
@@ -156,6 +184,7 @@ func scanWith(ctx context.Context, api ai.Endpoint, file, vf string) (File, *ima
 	dims := 0 // every vector must be as long as the first
 	r := bufio.NewReaderSize(out, 1<<20)
 	var last uint64
+	looked := -1 // the last frame sent to the service
 	var failed error
 	for i := 0; failed == nil; i++ {
 		frame, err := readPPM(r)
@@ -167,13 +196,19 @@ func scanWith(ctx context.Context, api ai.Endpoint, file, vf string) (File, *ima
 			break
 		}
 		watchdog.Reset(library.StallLimit)
-		// Long gaps between keyframes repeat the same picture.
+		// Long gaps between keyframes repeat the same picture, and whoever
+		// is in it is still on screen.
 		h := fnv.New64a()
 		h.Write(frame.Pix)
 		if sum := h.Sum64(); sum == last {
+			for _, t := range tracks {
+				if t.frames[looked] {
+					t.frames[i] = true
+				}
+			}
 			continue
 		}
-		last = h.Sum64()
+		last, looked = h.Sum64(), i
 		var buf bytes.Buffer
 		jpeg.Encode(&buf, frame, &jpeg.Options{Quality: 90})
 		found, err := detect(ctx, api, buf.Bytes())
@@ -221,10 +256,10 @@ func scanWith(ctx context.Context, api ai.Endpoint, file, vf string) (File, *ima
 	f := File{Version: version, Model: api.Model, Faces: []Face{}}
 	thumbs := make([]*image.RGBA, 0, len(kept))
 	for _, t := range kept {
-		f.Faces = append(f.Faces, Face{At: t.at, From: t.from, To: t.to, Seen: t.seen, Side: t.side, Vector: t.vec})
+		f.Faces = append(f.Faces, Face{At: t.at, From: t.from, To: t.to, Spans: t.stretches(length), Seen: t.seen, Side: t.side, Vector: t.vec})
 		thumbs = append(thumbs, t.thumb)
 	}
-	return f, grid(thumbs), nil
+	return f, thumbs, nil
 }
 
 // inside clips a box to the frame; false for one that isn't a real box.

@@ -19,9 +19,6 @@ type Appearance struct {
 	Spans []Span `json:"spans"`
 }
 
-// Sightings closer than this are one stretch: a face looked away for a moment.
-const sameStretch = 2 * every
-
 // Appearances lists the people confirmed in a video, those on screen longest
 // first.
 func (s *Service) Appearances(id string) []Appearance {
@@ -46,7 +43,7 @@ func (s *Service) Appearances(id string) []Appearance {
 			byName[fold(e.face.Person)] = a
 			cast = append(cast, a)
 		}
-		a.Spans = append(a.Spans, Span{e.face.From, e.face.To})
+		a.Spans = append(a.Spans, e.face.stretches()...)
 	}
 	out := make([]Appearance, len(cast))
 	for i, a := range cast {
@@ -64,12 +61,28 @@ func (s *Service) indexed(id string) bool {
 	return s.idx.videos[id] != nil
 }
 
+// stretches are when the face is on screen. A version 2 file knows only its
+// first and last sighting.
+func (f *Face) stretches() []Span {
+	if len(f.Spans) == 0 {
+		return []Span{{f.From, f.To}}
+	}
+	out := make([]Span, len(f.Spans))
+	for i, span := range f.Spans {
+		out[i] = Span{span[0], span[1]}
+	}
+	return out
+}
+
+// merged joins one person's stretches at most a frame's gap apart: as each
+// reaches halfway to the frames either side, their sightings are at most
+// sameStretch apart.
 func merged(spans []Span) []Span {
 	slices.SortFunc(spans, func(a, b Span) int { return cmp.Compare(a.From, b.From) })
 	out := spans[:1]
 	for _, span := range spans[1:] {
 		last := &out[len(out)-1]
-		if span.From-last.To > sameStretch {
+		if span.From-last.To > sameStretch-every {
 			out = append(out, span)
 			continue
 		}

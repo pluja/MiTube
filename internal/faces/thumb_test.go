@@ -6,14 +6,22 @@ import (
 	"image/color"
 	"image/draw"
 	"image/jpeg"
+	"os"
+	"path/filepath"
 	"testing"
+
+	"mitube/internal/library"
 )
 
 func TestThumbCacheCountsEachPictureOnce(t *testing.T) {
 	dir := t.TempDir()
 	thumbs := grid([]*image.RGBA{image.NewRGBA(image.Rect(0, 0, thumbSide, thumbSide)), image.NewRGBA(image.Rect(0, 0, thumbSide, thumbSide))})
+	picture, err := encodePicture(thumbs)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for range 3 { // a rescan replaces the picture each time
-		if err := save(dir, File{Version: version}, thumbs); err != nil {
+		if err := save(dir, File{Version: version}, picture); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := Thumb(dir, 1); err != nil {
@@ -29,6 +37,26 @@ func TestThumbCacheCountsEachPictureOnce(t *testing.T) {
 	forgetDecoded(dir + "/faces.jpg")
 	if decoded.size != 0 {
 		t.Errorf("size after forgetting: %d", decoded.size)
+	}
+}
+
+// faces.jpg is replaced only with faces.json, or face n would show another
+// face's picture.
+func TestSaveKeepsPicturesWithTheirFaces(t *testing.T) {
+	dir := t.TempDir()
+	before, _ := encodePicture(grid([]*image.RGBA{colored(color.RGBA{255, 0, 0, 255})}))
+	if err := save(dir, File{Version: version, Faces: []Face{{Vector: signature(0)}}}, before); err != nil {
+		t.Fatal(err)
+	}
+	blocked := filepath.Join(dir, library.FacesFile)
+	os.Remove(blocked)
+	os.Mkdir(blocked, 0o755) // a file can't be renamed over a folder
+	after, _ := encodePicture(grid([]*image.RGBA{colored(color.RGBA{0, 255, 0, 255}), colored(color.RGBA{0, 0, 255, 255})}))
+	if err := save(dir, File{Version: version, Faces: []Face{{Vector: signature(1)}, {Vector: signature(2)}}}, after); err == nil {
+		t.Fatal("no error")
+	}
+	if got, _ := os.ReadFile(filepath.Join(dir, library.FacesImage)); !bytes.Equal(got, before) {
+		t.Error("faces.jpg was replaced without faces.json")
 	}
 }
 
@@ -59,7 +87,11 @@ func TestLikenessesPickTheClearestFace(t *testing.T) {
 		draw.Draw(cell, cell.Bounds(), &image.Uniform{c}, image.Point{}, draw.Src)
 		cells = append(cells, cell)
 	}
-	if err := save(iv.v.Dir(), iv.file, grid(cells)); err != nil {
+	picture, err := encodePicture(grid(cells))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := save(iv.v.Dir(), iv.file, picture); err != nil {
 		t.Fatal(err)
 	}
 	for i, span := range []Span{{0, 10}, {20, 40}, {5, 8}} {

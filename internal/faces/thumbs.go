@@ -3,6 +3,7 @@ package faces
 import (
 	"bytes"
 	"image"
+	"image/draw"
 	"image/jpeg"
 	"os"
 	"path/filepath"
@@ -89,56 +90,96 @@ func forgetDecoded(path string) {
 
 // Thumb is one face's picture, cut from the video's faces.jpg.
 func Thumb(dir string, n int) ([]byte, error) {
-	path := filepath.Join(dir, library.FacesImage)
-	decoded.Lock()
-	img := decoded.img[path]
-	decoded.Unlock()
-	if img == nil {
-		f, err := os.Open(path)
-		if err != nil {
-			return nil, err
-		}
-		img, err = jpeg.Decode(f)
-		f.Close()
-		if err != nil {
-			return nil, err
-		}
-		decoded.Lock()
-		forgetDecoded(path)
-		for decoded.size+pixels(img) > cacheBytes && len(decoded.order) > 0 {
-			forgetDecoded(decoded.order[0])
-		}
-		decoded.img[path] = img
-		decoded.size += pixels(img)
-		decoded.order = append(decoded.order, path)
-		decoded.Unlock()
+	face, err := cutOut(dir, n)
+	if err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	err = jpeg.Encode(&buf, face, &jpeg.Options{Quality: 85})
+	return buf.Bytes(), err
+}
+
+// cutOut is face n's picture in the video's faces.jpg.
+func cutOut(dir string, n int) (*image.RGBA, error) {
+	img, err := picture(dir)
+	if err != nil {
+		return nil, err
 	}
 	r := cell(n)
 	if n < 0 || !r.In(img.Bounds()) {
 		return nil, os.ErrNotExist
 	}
+	face := image.NewRGBA(image.Rect(0, 0, thumbSide, thumbSide))
+	draw.Draw(face, face.Bounds(), img, r.Min, draw.Src)
+	return face, nil
+}
+
+// picture is the video's faces.jpg, decoded.
+func picture(dir string) (image.Image, error) {
+	path := filepath.Join(dir, library.FacesImage)
+	decoded.Lock()
+	img := decoded.img[path]
+	decoded.Unlock()
+	if img != nil {
+		return img, nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if img, err = jpeg.Decode(f); err != nil {
+		return nil, err
+	}
+	read, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	decoded.Lock()
+	defer decoded.Unlock()
+	// A picture replaced while it was read isn't kept: save forgets the old
+	// one only once the new one is in place.
+	if now, err := os.Stat(path); err != nil || !os.SameFile(now, read) {
+		return img, nil
+	}
+	forgetDecoded(path)
+	for decoded.size+pixels(img) > cacheBytes && len(decoded.order) > 0 {
+		forgetDecoded(decoded.order[0])
+	}
+	decoded.img[path] = img
+	decoded.size += pixels(img)
+	decoded.order = append(decoded.order, path)
+	return img, nil
+}
+
+// encodePicture is faces.jpg's content for a grid of faces; nil for none.
+func encodePicture(grid *image.RGBA) ([]byte, error) {
+	if grid == nil {
+		return nil, nil
+	}
 	var buf bytes.Buffer
-	err := jpeg.Encode(&buf, img.(interface {
-		SubImage(image.Rectangle) image.Image
-	}).SubImage(r), &jpeg.Options{Quality: 85})
+	err := jpeg.Encode(&buf, grid, &jpeg.Options{Quality: 85})
 	return buf.Bytes(), err
 }
 
-func save(dir string, f File, thumbs *image.RGBA) error {
+// save writes faces.json, and faces.jpg from encodePicture. Face n's
+// picture is cell n, so faces.jpg is only replaced along with faces.json.
+func save(dir string, f File, picture []byte) error {
 	path := filepath.Join(dir, library.FacesImage)
+	data, err := atomicfile.JSON(f)
+	if err != nil {
+		return err
+	}
+	files := []atomicfile.File{{Path: filepath.Join(dir, library.FacesFile), Data: data, Perm: 0o644}}
+	if picture != nil {
+		files = append(files, atomicfile.File{Path: path, Data: picture, Perm: 0o644})
+	}
+	_, err = atomicfile.WriteAll(files)
+	if err == nil && picture == nil {
+		os.Remove(path)
+	}
 	decoded.Lock()
 	forgetDecoded(path)
 	decoded.Unlock()
-	if thumbs != nil {
-		var buf bytes.Buffer
-		if err := jpeg.Encode(&buf, thumbs, &jpeg.Options{Quality: 85}); err != nil {
-			return err
-		}
-		if err := atomicfile.Write(path, buf.Bytes(), 0o644); err != nil {
-			return err
-		}
-	} else {
-		os.Remove(path)
-	}
-	return atomicfile.WriteJSON(filepath.Join(dir, library.FacesFile), f, 0o644)
+	return err
 }

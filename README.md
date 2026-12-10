@@ -134,7 +134,7 @@ library/
       storyboard.jpg 100 small frames through the video, 10 to a row, for the seek bar (generated)
       comments.json  comments, likes, view count
       web.mp4        only if the original doesn't play in every browser (see below)
-      faces.json     the faces found in it, and who they are (with face recognition on)
+      faces.json     the faces in it, who they are and when they're on screen (with face recognition on)
       faces.jpg      those faces side by side
   playlists.json     playlists (title, owner, private/family, videos by folder name)
   people.json        profiles of the people in the videos (bio, birthday, linked account)
@@ -445,12 +445,18 @@ MITUBE_FACES_MODEL=buffalo_l                                # the default, as in
 - Scanning runs by itself in the background, one video at a time: a frame every 2 seconds, about 7
   seconds per minute of video on a 16-core PC, so 100 hours take a night. New videos are picked up
   every 15 minutes. A damaged file waits until you press *Look now*, but one that failed only because
-  the service was down is tried again in the next round. Each video gets `faces.json` (where each
-  person appears, and a face signature) and `faces.jpg` next to it.
+  the service was down is tried again in the next round. Each video gets `faces.json` (each face's
+  signature, and when it's on screen: `"spans": [[12, 20], [95, 99]]`, in seconds) and `faces.jpg`
+  next to it. A video's page shows who is on screen when; videos scanned by older versions show each
+  person from their first sighting to their last, until they're scanned again.
   Changing `MITUBE_FACES_MODEL` doesn't scan anything again: videos scanned before keep their faces
   and names, and only new videos use the new model. Faces from different models are never compared
   (their signatures mean different things), so someone named in older videos is named again once in
-  newer ones. To scan a video again, delete its `faces.json`.
+  newer ones.
+- Scanning a video again keeps what was decided: each face found takes over the name, "not them" or
+  hiding of the same face before (alike, and on screen at the same time). A named face it doesn't
+  find again is kept as it was. A video is scanned again with the model it was scanned with. To
+  start a video afresh, without its names, delete its `faces.json`.
 - **Faces** (sidebar, admins) shows the same face across videos as one group. Name a group once:
   every face in it is confirmed, the name joins those videos' **people** in `meta.json`, and MiTube
   then offers the faces that look like that person as *Is this Maya?*: confirm them all in one go,

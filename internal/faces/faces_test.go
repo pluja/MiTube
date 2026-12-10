@@ -254,7 +254,7 @@ func TestOnlyDamagedVideosAreSkipped(t *testing.T) {
 	for _, id := range []string{"2001-01-01_ok", "2002-01-01_bad"} {
 		os.Remove(filepath.Join(s.idx.videos[id].v.Dir(), library.FacesFile))
 		s.idx.videos[id].scanned = false
-		if err := s.find(id); err == nil {
+		if _, err := s.Rescan(id); err == nil {
 			t.Fatalf("%s: no error", id)
 		}
 	}
