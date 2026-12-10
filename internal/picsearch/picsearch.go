@@ -10,7 +10,6 @@ package picsearch
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"maps"
 	"math"
@@ -24,7 +23,6 @@ import (
 	"mitube/internal/ai"
 	"mitube/internal/jobs"
 	"mitube/internal/library"
-	"mitube/internal/usererr"
 )
 
 // QueueName names the indexing queue on the library's scheduler.
@@ -123,7 +121,7 @@ func (s *Service) Indexed(v library.Video) bool {
 // queueMissing queues the videos not indexed yet, but for those ffmpeg
 // couldn't read, if the service answers; otherwise each would fail in turn.
 func (s *Service) queueMissing() {
-	if err := s.Ping(context.Background()); err != nil {
+	if !s.answers() {
 		return
 	}
 	s.mu.Lock()
@@ -137,15 +135,15 @@ func (s *Service) queueMissing() {
 	}
 }
 
-// Ping says, as an error meant for people, if the service doesn't answer.
-func (s *Service) Ping(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+// answers: the service is up. Why not is logged.
+func (s *Service) answers() bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := s.api.Check(ctx, "/ping"); err != nil {
 		log.Printf("picsearch: %v", err)
-		return usererr.Error(fmt.Sprintf("%s doesn't answer.", s.Host()))
+		return false
 	}
-	return nil
+	return true
 }
 
 // tidy forgets the videos gone from the library, and writes the file
