@@ -22,9 +22,7 @@ type Appearance struct {
 // Appearances lists the people confirmed in a video, those on screen longest
 // first.
 func (s *Service) Appearances(id string) []Appearance {
-	if !s.indexed(id) {
-		s.sync() // each page view would otherwise walk the whole library
-	}
+	s.syncFor(id)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	iv := s.idx.videos[id]
@@ -59,6 +57,18 @@ func (s *Service) indexed(id string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.idx.videos[id] != nil
+}
+
+// syncFor brings the index in line with the library if id is a video new
+// to it, but not for one it never holds (not there, or without a
+// picture): each request for one would walk the whole library.
+func (s *Service) syncFor(id string) {
+	if s.indexed(id) {
+		return
+	}
+	if v, ok := s.lib.Get(id); ok && v.VideoCodec != "" {
+		s.sync()
+	}
 }
 
 // stretches are when the face is on screen. A version 2 file knows only its

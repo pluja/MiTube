@@ -91,9 +91,7 @@ func forgetDecoded(path string) {
 // Picture is the face's picture, while r is of its video's latest scan:
 // under an older scan's number it would be someone else's.
 func (s *Service) Picture(r Ref) ([]byte, error) {
-	if !s.indexed(r.Video) {
-		s.sync()
-	}
+	s.syncFor(r.Video)
 	dir, err := s.currentDir(r)
 	if err != nil {
 		return nil, err

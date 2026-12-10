@@ -116,3 +116,29 @@ func TestLikenessesPickTheClearestFace(t *testing.T) {
 		}
 	}
 }
+
+// A picture or cast asked for by a video the library doesn't have (any
+// family member can ask) doesn't read the whole library again; one by a
+// video new to the index does.
+func TestUnknownVideosAreCheap(t *testing.T) {
+	const known, fresh = "2001-01-01_a", "2002-01-01_b"
+	s, _ := newLibrary(t, map[string][]vector{known: {face(0, 0)}, fresh: {face(1, 0)}}, nil)
+	s.sync()
+	s.mu.Lock()
+	s.idx.drop(fresh)
+	s.mu.Unlock()
+
+	if _, err := s.Picture(Ref{"2003-01-01_nonsense", 0, ""}); err == nil {
+		t.Error("a picture of a video that isn't there")
+	}
+	if cast := s.Appearances("2003-01-01_nonsense"); cast != nil {
+		t.Errorf("cast of a video that isn't there: %v", cast)
+	}
+	if s.indexed(fresh) {
+		t.Error("an unknown video made the index read the library again")
+	}
+	s.Appearances(fresh)
+	if !s.indexed(fresh) {
+		t.Error("a video new to the index wasn't read")
+	}
+}
