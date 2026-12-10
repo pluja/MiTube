@@ -1,7 +1,7 @@
-// Package lowpriority starts long ffmpeg jobs (copies, face scans, sound for
-// subtitles) below MiTube's own priority, for the CPU and the disk: the
-// pages people are looking at come first. With nothing else to do, a job
-// runs as fast as ever.
+// Package lowpriority runs long jobs (ffmpeg's copies, face scans, sound for
+// subtitles; reading whole files) below MiTube's own priority, for the CPU
+// and the disk: the pages people are looking at come first. With nothing
+// else to do, a job runs as fast as ever.
 package lowpriority
 
 import (
@@ -36,6 +36,19 @@ func Start(cmd *exec.Cmd) error {
 		started <- cmd.Start()
 	}()
 	return <-started
+}
+
+// Run is fn, on a thread of its own lowered first, for slow work MiTube
+// does itself. That thread is never unlocked either.
+func Run(fn func()) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		runtime.LockOSThread()
+		lowerThisThread()
+		fn()
+	}()
+	<-done
 }
 
 // A job that can't be lowered (an unusual kernel or sandbox) still runs.

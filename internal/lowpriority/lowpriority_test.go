@@ -26,6 +26,27 @@ func TestJobsStartBelowMiTube(t *testing.T) {
 	}
 }
 
+func TestWorkRunsBelowMiTube(t *testing.T) {
+	var stat []byte
+	var err error
+	var prio uintptr
+	var errno syscall.Errno
+	Run(func() { // t.Fatal is for the test's own goroutine
+		tid := syscall.Gettid()
+		stat, err = os.ReadFile("/proc/" + strconv.Itoa(tid) + "/stat")
+		prio, _, errno = syscall.Syscall(syscall.SYS_IOPRIO_GET, ioprioWhoProcess, uintptr(tid), 0)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if nice := niceIn(stat); nice != niceness {
+		t.Errorf("work's nice is %d, want %d", nice, niceness)
+	}
+	if errno != 0 || prio != ioprioBestEffort|ioprioLowest {
+		t.Errorf("work's disk priority is %#x (%v), want %#x", prio, errno, ioprioBestEffort|ioprioLowest)
+	}
+}
+
 // The lowered threads end with their jobs: what MiTube starts the usual
 // way, on any thread it still uses, runs at its own priority.
 func TestMiTubeKeepsItsPriority(t *testing.T) {
@@ -35,6 +56,7 @@ func TestMiTubeKeepsItsPriority(t *testing.T) {
 			t.Fatal(err)
 		}
 		cmd.Wait()
+		Run(func() {})
 	}
 	for range 20 {
 		cmd := exec.Command("sleep", "5")
@@ -57,7 +79,11 @@ func niceOf(t *testing.T, pid int) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fields := strings.Fields(string(b[strings.LastIndexByte(string(b), ')')+2:]))
+	return niceIn(b)
+}
+
+func niceIn(stat []byte) int {
+	fields := strings.Fields(string(stat[strings.LastIndexByte(string(stat), ')')+2:]))
 	n, _ := strconv.Atoi(fields[16])
 	return n
 }
