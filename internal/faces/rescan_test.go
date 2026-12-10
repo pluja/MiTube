@@ -220,6 +220,42 @@ func TestRescanAfterDeletingFacesStartsAfresh(t *testing.T) {
 	}
 }
 
+// A named face that isn't found again is kept even when its old picture
+// can't be had: without faces.jpg, it's kept with a blank one.
+func TestRescanWithoutThePictureKeepsDecisions(t *testing.T) {
+	const id = "2001-01-01_party"
+	s, lib := newLibrary(t, map[string][]vector{id: nil}, nil)
+	v, _ := lib.Get(id)
+	filmRedBlueRed(t, v.VideoFile())
+	s.api = immich(t, func(frame image.Image) []seen {
+		if red(frame) {
+			return []seen{{who: 0, box: box{100, 40, 200, 160}}}
+		}
+		return nil
+	})
+	old := File{Version: version, Model: "test", Faces: []Face{{From: 0, To: 28, Seen: 9, Side: 100, Vector: signature(3), Person: "Dan"}}}
+	if err := save(v.Dir(), old, nil); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		decoded.Lock()
+		defer decoded.Unlock()
+		forgetDecoded(filepath.Join(v.Dir(), library.FacesImage))
+	})
+
+	if _, err := s.Rescan(id); err != nil {
+		t.Fatal(err)
+	}
+	faces, _ := s.VideoFaces(id)
+	dan := slices.IndexFunc(faces, func(f VideoFace) bool { return f.Person == "Dan" })
+	if len(faces) != 2 || dan < 0 {
+		t.Fatalf("faces: %+v", faces)
+	}
+	if got := colorOf(t, v.Dir(), faces[dan].N); got != "0 0 0" {
+		t.Errorf("Dan's picture is %s, want blank", got)
+	}
+}
+
 // A faces.json that can't be read (a copy cut short, a newer format) isn't
 // one never written: scanning over it would lose every name in it. It's
 // left as it is until someone mends it or moves it away.

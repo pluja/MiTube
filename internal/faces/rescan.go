@@ -4,8 +4,8 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"image"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -179,13 +179,16 @@ func (s *Service) commit(id string, planned *indexed, fresh File, kept []int, pi
 }
 
 // pictureWith is faces.jpg for the faces found and, after them, those kept
-// from before, cut from the old one.
+// from before, cut from the old one. A kept face whose picture can't be
+// cut out (faces.jpg gone or damaged) gets a blank one, or the video could
+// never be scanned again without losing its decisions.
 func pictureWith(dir string, thumbs []*image.RGBA, kept []int) ([]byte, error) {
 	all := slices.Clone(thumbs)
 	for _, n := range kept {
 		face, err := cutOut(dir, n)
 		if err != nil {
-			return nil, fmt.Errorf("the picture of a face kept from before: %w", err)
+			log.Printf("faces: %s: face %d kept from before gets a blank picture: %v", dir, n, err)
+			face = image.NewRGBA(image.Rect(0, 0, thumbSide, thumbSide))
 		}
 		all = append(all, face)
 	}
