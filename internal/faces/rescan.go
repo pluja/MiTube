@@ -175,8 +175,11 @@ func carryOver(old, fresh File) (next File, kept []int) {
 	pairs := sameFaces(old.Faces, next.Faces)
 	took := make([]bool, len(next.Faces))
 	taken := make([]bool, len(old.Faces))
-	for _, p := range pairs { // likeliest first, each face in one pair at most
-		if took[p.new] || taken[p.old] {
+	// Likeliest first, each face in one pair at most. An undecided face has
+	// nothing to give, and taking a new face would leave a decided one to
+	// give its decision to the next likeliest: someone else on screen.
+	for _, p := range pairs {
+		if took[p.new] || taken[p.old] || !old.Faces[p.old].decided() {
 			continue
 		}
 		o, f := &old.Faces[p.old], &next.Faces[p.new]
@@ -191,7 +194,7 @@ func carryOver(old, fresh File) (next File, kept []int) {
 		}
 	}
 	for j, o := range old.Faces {
-		if !taken[j] && (o.Person != "" || len(o.Not) > 0 || o.Ignored) {
+		if !taken[j] && o.decided() {
 			o.Not = slices.Clone(o.Not)
 			next.Faces = append(next.Faces, o)
 			kept = append(kept, j)
@@ -221,6 +224,10 @@ func sameFaces(old, fresh []Face) []facePair {
 	}
 	slices.SortStableFunc(pairs, func(a, b facePair) int { return cmp.Compare(b.likeness, a.likeness) })
 	return pairs
+}
+
+func (f *Face) decided() bool {
+	return f.Person != "" || len(f.Not) > 0 || f.Ignored
 }
 
 func sameDecisions(a, b *Face) bool {

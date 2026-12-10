@@ -169,6 +169,29 @@ func TestCarryOverJoinsWhatWasSplit(t *testing.T) {
 	}
 }
 
+// The old scan found Ana as two faces, a profile no one decided about and a
+// front view named Ana; the new scan joins them, with Ben on screen too.
+// The undecided profile, likest to the new face, doesn't take it from the
+// named one, which would then give Ana's name to Ben, the next likeliest.
+func TestCarryOverPairsDecidedFacesFirst(t *testing.T) {
+	profile := make(vector, 64)
+	profile[0], profile[2] = 0.95, 0.3122 // 0.95 like the new Ana
+	front := make(vector, 64)
+	front[0], front[1], front[3] = 0.85, 0.5, 0.1658 // 0.85 like the new Ana, 0.5 like Ben
+	old := File{Model: "test", Faces: []Face{
+		{From: 0, To: 10, Vector: profile},
+		{From: 12, To: 20, Vector: front, Person: "Ana"},
+	}}
+	fresh := File{Model: "test", Faces: []Face{
+		{Spans: [][2]float64{{0, 21}}, Vector: signature(0)},
+		{Spans: [][2]float64{{0, 21}}, Vector: signature(1)},
+	}}
+	next, kept := carryOver(old, fresh)
+	if len(next.Faces) != 2 || next.Faces[0].Person != "Ana" || next.Faces[1].Person != "" || len(kept) != 0 {
+		t.Errorf("faces: %+v, kept %v", next.Faces, kept)
+	}
+}
+
 // Deleting faces.json starts a video afresh, without its names.
 func TestRescanAfterDeletingFacesStartsAfresh(t *testing.T) {
 	const id = "2001-01-01_party"
