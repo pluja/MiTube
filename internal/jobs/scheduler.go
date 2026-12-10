@@ -51,7 +51,7 @@ type Change struct {
 	State  string // queued | working (also as progress is made) | done | failed | cancelled
 	Error  string
 	Runs   []string      // the task runs it counts for, once it starts
-	Took   time.Duration // once done or failed
+	Took   time.Duration // once done or failed; not counting waits for slots
 	Result any           // once done: what the work gave
 }
 

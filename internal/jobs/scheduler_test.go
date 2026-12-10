@@ -318,6 +318,37 @@ func TestHeavyStepOfALightItem(t *testing.T) {
 	}
 }
 
+// How long an item took leaves out its wait for a heavy slot, which says
+// nothing of how long such work takes.
+func TestTookLeavesOutWaits(t *testing.T) {
+	s := NewScheduler()
+	gate := make(chan struct{})
+	copies := s.New("copies", Heavy, func(string) (any, error) { <-gate; return nil, nil })
+	subtitles := s.New("subtitles", Light, nil)
+	subtitles.run = func(string) (any, error) { return nil, subtitles.Heavy(func() error { return nil }) }
+	took := make(chan time.Duration, 1)
+	s.Watch(func(c Change) {
+		if c.Queue == "subtitles" && c.State == "done" {
+			took <- c.Took
+		}
+	})
+	copies.Add("a")
+	waitFor(t, func() bool { return copies.Report().Working == "a" })
+	subtitles.Add("b")
+	waitFor(t, func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return len(s.steps) == 1
+	})
+	const waited = 200 * time.Millisecond
+	time.Sleep(waited)
+	close(gate)
+	subtitles.Wait()
+	if got := <-took; got >= waited/2 {
+		t.Errorf("took %s, with its wait for a heavy slot", got)
+	}
+}
+
 func assertState(t *testing.T, q *Queue, id, want string) {
 	t.Helper()
 	if st := q.Status(id); st == nil || st.State != want {

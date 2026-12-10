@@ -55,6 +55,9 @@ type item struct {
 	place
 	runs []string // the task runs it counts for
 	own  bool     // asked for outside any run too
+	// waited for slots for its heavy steps, while being worked on; only
+	// the goroutine working on it uses it.
+	waited time.Duration
 }
 
 // ticket is an item's place in a line. A raised or cancelled item leaves
@@ -184,7 +187,7 @@ func (q *Queue) work(it *item, runs []string) {
 	q.s.notify(Change{Queue: q.name, ID: it.id, State: "working", Runs: runs})
 	start := time.Now()
 	result, err := q.run(it.id)
-	took := time.Since(start)
+	took := time.Since(start) - it.waited
 	st := Status{State: "done", Result: result}
 	if err != nil {
 		log.Printf("%s: %s: %v", q.name, it.id, err)
@@ -222,14 +225,20 @@ func (q *Queue) Heavy(step func() error) error {
 	q.s.used[Light]--
 	ready := q.s.wait(Heavy, it)
 	q.s.mu.Unlock()
-	<-ready
+	it.waited += timeUntil(ready)
 	err := step()
 	q.s.mu.Lock()
 	q.s.used[Heavy]--
 	ready = q.s.wait(Light, it)
 	q.s.mu.Unlock()
-	<-ready
+	it.waited += timeUntil(ready)
 	return err
+}
+
+func timeUntil(ready <-chan struct{}) time.Duration {
+	start := time.Now()
+	<-ready
+	return time.Since(start)
 }
 
 // Wait returns once nothing is queued or being worked on.
