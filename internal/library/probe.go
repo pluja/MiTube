@@ -146,9 +146,10 @@ func frameSource(v Video) (src string, hdr bool) {
 }
 
 // FrameFilters are the ffmpeg filters to try, in order, for pictures from
-// the video's PlayFile that look as they should: HDR is tone-mapped, unless
-// its metadata trips the tone mapper.
+// the video's PlayFile that look as they should: wide pixels are squared,
+// and HDR is tone-mapped, unless its metadata trips the tone mapper.
 func FrameFilters(v Video, vf string) []string {
+	vf = squarePixels + vf
 	if _, hdr := frameSource(v); hdr {
 		return []string{toneMap + vf, vf}
 	}
@@ -171,7 +172,7 @@ func (l *Library) Frames(id string, n int) ([]Frame, error) {
 	var frames []Frame
 	for i := range n {
 		at := v.Duration * (0.1 + 0.8*float64(i)/float64(max(1, n-1)))
-		b, err := grab(src, at, "scale='min(512,iw)':-2", hdr)
+		b, err := grab(src, at, squarePixels+"scale='min(512,iw)':-2", hdr)
 		if err != nil && len(frames) > 0 {
 			break // past the picture's end: the sound may run on after it
 		}

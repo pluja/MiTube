@@ -227,6 +227,32 @@ func TestThumbnailOfWidePixels(t *testing.T) {
 	}
 }
 
+// The frames the AI is shown are the shape people see too.
+func TestFramesOfWidePixels(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "2001-01-01_tape")
+	os.MkdirAll(dir, 0o755)
+	makeClip(t, filepath.Join(dir, "video.mp4"), "-vf", "scale=720:576,setsar=64/45", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac")
+	lib := openLib(t, root, Options{})
+	if err := lib.Scan(); err != nil {
+		t.Fatal(err)
+	}
+	lib.Wait()
+	frames, err := lib.Frames("2001-01-01_tape", 2)
+	if err != nil || len(frames) != 2 {
+		t.Fatalf("%d frames: %v", len(frames), err)
+	}
+	for _, frame := range frames {
+		cfg, err := jpeg.DecodeConfig(bytes.NewReader(frame.JPEG))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Width != 512 || cfg.Height != 288 {
+			t.Errorf("frame at %.1fs is %dx%d, want 512x288", frame.At, cfg.Width, cfg.Height)
+		}
+	}
+}
+
 // A clip's sound often runs on after its picture: the AI gets the frames
 // there are, rather than none.
 func TestFramesWhenThePictureEndsFirst(t *testing.T) {
