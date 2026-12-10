@@ -520,8 +520,9 @@ MITUBE_LLM_MODEL=qwen2.5vl:7b                # must understand images: qwen2.5vl
   title* or *Use description* fill in the form, and nothing changes until you save.
   Saved, what you used is yours.
 - On the Tasks page, *Suggest titles and descriptions* does the videos whose title MiTube made up
-  from their date or file name, or that have no description, and *Redo AI titles and descriptions*
-  does again what an AI wrote that nobody changed since. Each run either sends its suggestions to
+  from their date or file name, or that have no description, but not those whose suggestion still
+  waits in the Inbox; *Redo AI titles and descriptions* does again what an AI wrote that nobody
+  changed since. Each run either sends its suggestions to
   the Inbox for review (the default) or applies them directly. Either way, a title someone wrote and
   a description someone wrote or changed are never replaced; `"titleModel"` and
   `"descriptionModel"` in `meta.json` record which model wrote them.

@@ -87,15 +87,24 @@ func (s *Service) Request(id string) error {
 // When done, Result is a Suggestion.
 func (s *Service) Status(id string) *jobs.Status { return s.jobs.Status(id) }
 
-// Untitled are the videos with a title MiTube made up.
+// Untitled are the videos with a title MiTube made up, but for those with
+// a suggestion waiting for review.
 func (s *Service) Untitled() []string {
-	return s.where(func(v library.Video) bool { return v.AutoTitle && v.TitleModel == "" })
+	reviewing := s.waiting.videos()
+	return s.where(func(v library.Video) bool { return v.AutoTitle && v.TitleModel == "" && !reviewing[v.ID] })
 }
 
-// Unwritten are the videos with a title MiTube made up, or no description.
+// Unwritten are the videos with a title MiTube made up, or no description,
+// but for those with a suggestion waiting for review.
 func (s *Service) Unwritten() []string {
-	return s.where(func(v library.Video) bool { return v.AutoTitle && v.TitleModel == "" || v.Description == "" })
+	reviewing := s.waiting.videos()
+	return s.where(func(v library.Video) bool {
+		return (v.AutoTitle && v.TitleModel == "" || v.Description == "") && !reviewing[v.ID]
+	})
 }
+
+// Reviewing: a suggestion for the video waits for review.
+func (s *Service) Reviewing(v library.Video) bool { return s.waiting.has(v.ID) }
 
 // AIWritten are the videos whose title or description an AI wrote and
 // nobody has changed.

@@ -111,6 +111,23 @@ func (w *Waiting) get(id string) (Pending, bool) {
 	return w.all[i], true
 }
 
+func (w *Waiting) has(video string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.ContainsFunc(w.all, func(p Pending) bool { return p.Video == video })
+}
+
+// videos are those with a suggestion waiting.
+func (w *Waiting) videos() map[string]bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	videos := make(map[string]bool, len(w.all))
+	for _, p := range w.all {
+		videos[p.Video] = true
+	}
+	return videos
+}
+
 // list is every suggestion waiting, oldest first.
 func (w *Waiting) list() []Pending {
 	w.mu.Lock()

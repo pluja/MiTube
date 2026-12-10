@@ -313,3 +313,29 @@ func TestAcceptedAsItIsStaysTheAIs(t *testing.T) {
 		}
 	}
 }
+
+// Suggesting again for a video whose suggestion waits for review would
+// pay for a new one and change it under its reviewer: only a redo does.
+func TestWaitingSuggestionsAreLeftForReview(t *testing.T) {
+	s, lib := reviewing(t, filepath.Join(t.TempDir(), "suggestions.json"), map[string]string{
+		"waiting": `"title":"3 May 2020","autoTitle":true`,
+		"new":     `"title":"4 May 2020","autoTitle":true`,
+		"ai":      `"title":"Kite day","autoTitle":true,"titleModel":"old-model","description":"Kites.","descriptionModel":"old-model"`,
+	})
+	for _, id := range []string{"waiting", "ai"} {
+		if err := s.waiting.Offer(video(t, lib, id), kites, "qwen2.5vl:7b", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, got := range map[string][]string{"untitled": s.Untitled(), "unwritten": s.Unwritten()} {
+		if !slices.Equal(got, []string{"new"}) {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+	if got := s.AIWritten(); !slices.Equal(got, []string{"ai"}) {
+		t.Errorf("a redo leaves out %v", got)
+	}
+	if !s.Reviewing(video(t, lib, "waiting")) || s.Reviewing(video(t, lib, "new")) {
+		t.Error("reviewing")
+	}
+}
