@@ -52,7 +52,8 @@ func mayRetitle(m library.Meta) bool { return m.AutoTitle }
 func mayDescribe(m library.Meta) bool { return m.Description == "" || m.DescriptionModel != "" }
 
 // apply puts the title and description where the AI may write them. Tags
-// are only ever offered for review.
+// are only ever offered for review. It takes the place of a suggestion
+// waiting for the video, as a newer one sent for review would.
 func (s *Service) apply(id string, sug Suggestion, runs []string) error {
 	model := s.api.Model
 	_, err := s.lib.EditMeta(id, library.ByAI(model, runs), func(m *library.Meta) error {
@@ -64,7 +65,10 @@ func (s *Service) apply(id string, sug Suggestion, runs []string) error {
 		}
 		return nil
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	return s.waiting.drop(func(p Pending) bool { return p.Video == id })
 }
 
 func (s *Service) offer(id string, sug Suggestion, runs []string) error {

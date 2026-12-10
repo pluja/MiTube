@@ -80,6 +80,26 @@ func TestApplyOnlyWhereTheAIMayWrite(t *testing.T) {
 	}
 }
 
+// Applied directly, a newer suggestion takes the place of one waiting for
+// review, as it does when it's sent for review too.
+func TestApplyReplacesTheSuggestionWaiting(t *testing.T) {
+	s, lib := reviewing(t, filepath.Join(t.TempDir(), "suggestions.json"), map[string]string{
+		"ai":    `"title":"Kite day","autoTitle":true,"titleModel":"old-model"`,
+		"other": `"title":"4 May 2020","autoTitle":true`,
+	})
+	for _, id := range []string{"ai", "other"} {
+		if err := s.waiting.Offer(video(t, lib, id), Suggestion{Title: "Kites at the beach"}, "old-model", []string{"run_1"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.apply("ai", kites, []string{"run_2"}); err != nil {
+		t.Fatal(err)
+	}
+	if reviews, total := s.Reviews(0, 10); total != 1 || reviews[0].Video.ID != "other" {
+		t.Errorf("waiting: %+v", reviews)
+	}
+}
+
 // A video is applied to only if each run it's queued for says so.
 func TestRunsChooseTheMode(t *testing.T) {
 	s, _ := reviewing(t, filepath.Join(t.TempDir(), "suggestions.json"), nil)
