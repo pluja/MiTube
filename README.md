@@ -281,9 +281,15 @@ can read the files again to see if they're still the same. Two tasks on the Task
   videos you had before. It reads every file once: let it run in the quiet hours.
 - **Check files for damage** reads the originals again and lists those that changed or are missing.
   It changes nothing, and skips videos without a fingerprint. Restore a changed file from a backup,
-  or, if you replaced it on purpose, accept the new one.
+  or, if you replaced it on purpose, accept the new one: *Accept the new file*, next to each video
+  the check lists in History, forgets the old fingerprint and takes a new one. A missing file's
+  fingerprint is kept, to check the copy you restore.
 
 Reading files runs at a low priority, one file at a time, beside the copies MiTube makes.
+
+Fingerprints also find the same file in more than one place. The Inbox lists them under **Possible
+duplicates**, with each copy's thumbnail, folder and size: move the copy you don't want to the
+trash, or hide a source's copy.
 
 ## Adding and editing videos
 
@@ -430,10 +436,13 @@ for many videos at once.
 - **Start a task:** look for new files; make web copies, small copies, seek previews or missing
   thumbnails; find faces; make subtitles; title untitled videos or redo AI titles. Pick all videos,
   a year, a person or a source, and for some tasks whether to redo what's already there. Before you
-  start, it says how many videos that is and about how long it takes, and for AI tasks which
-  service gets the video data. A task whose service isn't set up is greyed out, with the reason.
-- **History:** the last 100 finished runs, who started them, and which videos failed and why, each
-  linking to its edit page. *Retry failed* tries those again.
+  start, it says how many videos that is (and how many it skips) and about how long it takes, and
+  for AI tasks which service gets the video data. A task whose service isn't set up is greyed out,
+  with the reason.
+- **History:** the last 100 finished runs, who started them, which videos failed and why, and the
+  notes a run left on videos worth a look, each linking to its edit page. *Retry failed* tries the
+  failed ones again. *Undo* on a run of AI titles puts back what it changed, except what was
+  changed since, and lists those videos.
 - **Settings:** how many heavy jobs (copies, seek previews, faces, sound for subtitles) run at once,
   quiet hours (tasks started here only run then, say overnight; new videos are still handled right
   away), and how often to look for new files.
@@ -740,7 +749,7 @@ accepts a guest session, but only for that guest's one video.
 | POST | `/api/admin/inbox/split` · `/api/admin/inbox/decide` | split a folder; publish / hide / put back source videos (admin) |
 | PUT | `/api/admin/sources/{name}` | a source's settings: auto, minimum length, folders (admin) |
 | POST | `/api/admin/videos/{id}/import` | copy a source video into the library (admin) |
-| GET | `/api/admin/videos/{id}/checksum` · POST `/api/admin/videos/{id}/checksum/accept` | the original's fingerprint, `{checksum, status}` (`null` until there is one; the reading's job status); accept the file as it is now: forget its fingerprint and take a new one (admin) |
+| GET | `/api/admin/videos/{id}/checksum` · POST `/api/admin/videos/{id}/checksum/accept` | the original's fingerprint, `{checksum, status}` (`null` until there is one; the reading's job status); accept the file as it is now: forget its fingerprint and take a new one, unless the file is missing (admin) |
 | GET | `/api/admin/inbox/duplicates?offset=&limit=` | files there more than once, biggest first: `{groups: [{sha256, videos: [{id, title, path, size, source, waiting, thumb}]}], total}`; hidden source videos don't count (admin) |
 | GET | `/media/{id}/video` · `/original` · `/thumb` · `/subtitles` | stream (web copy if any), original download, thumbnail, WebVTT subtitles |
 | GET/POST | `/api/admin/videos/{id}/subtitles` | subtitles: status / make them for one video (admin); for many, a task |
