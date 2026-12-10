@@ -13,8 +13,13 @@ import (
 	"mitube/internal/library"
 )
 
+// Other tests' pictures may be in the cache already: only this one's count.
 func TestThumbCacheCountsEachPictureOnce(t *testing.T) {
 	dir := t.TempDir()
+	path := filepath.Join(dir, library.FacesImage)
+	decoded.Lock()
+	before := decoded.size
+	decoded.Unlock()
 	thumbs := grid([]*image.RGBA{image.NewRGBA(image.Rect(0, 0, thumbSide, thumbSide)), image.NewRGBA(image.Rect(0, 0, thumbSide, thumbSide))})
 	picture, err := encodePicture(thumbs)
 	if err != nil {
@@ -30,13 +35,18 @@ func TestThumbCacheCountsEachPictureOnce(t *testing.T) {
 	}
 	decoded.Lock()
 	defer decoded.Unlock()
-	want := pixels(thumbs)
-	if decoded.size != want || len(decoded.order) != 1 || len(decoded.img) != 1 {
-		t.Errorf("cache holds %d bytes in %d pictures (%d named), want %d in 1", decoded.size, len(decoded.img), len(decoded.order), want)
+	want, named := pixels(thumbs), 0
+	for _, held := range decoded.order {
+		if held == path {
+			named++
+		}
 	}
-	forgetDecoded(dir + "/faces.jpg")
-	if decoded.size != 0 {
-		t.Errorf("size after forgetting: %d", decoded.size)
+	if decoded.size-before != want || named != 1 || decoded.img[path] == nil {
+		t.Errorf("cache grew by %d bytes, picture named %d times, want %d once", decoded.size-before, named, want)
+	}
+	forgetDecoded(path)
+	if decoded.size != before {
+		t.Errorf("cache after forgetting: %d bytes, want %d", decoded.size, before)
 	}
 }
 
