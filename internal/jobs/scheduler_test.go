@@ -267,8 +267,10 @@ func TestRetrying(t *testing.T) {
 		}
 		return nil, nil
 	})
+	q.Pause() // or flaky may be done before fine is added, and start a batch of its own
 	q.AddAt("flaky", PriorityWaiting)
 	q.Add("fine")
+	q.Resume()
 	q.Wait()
 	if b := q.Batch(); len(b.Failed) != 1 {
 		t.Fatalf("first try: %+v", b)
