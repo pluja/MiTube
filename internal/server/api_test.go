@@ -25,6 +25,7 @@ import (
 	"mitube/internal/ai"
 	"mitube/internal/auth"
 	"mitube/internal/faces"
+	"mitube/internal/jobs"
 	"mitube/internal/library"
 	"mitube/internal/people"
 	"mitube/internal/playlists"
@@ -1536,6 +1537,38 @@ func TestLiveEvents(t *testing.T) {
 	seen := expectEvent(t, family, "library")
 	if slices.ContainsFunc(seen, func(e liveEvent) bool { return e.name == "tasks" || e.name == "inbox" }) {
 		t.Errorf("family members were told admins' news: %v", seen)
+	}
+}
+
+// However many admins' streams ask, the Inbox is counted once after each
+// change, such as work finished: a face scan adds faces to name.
+func TestInboxCountedOncePerChange(t *testing.T) {
+	h := newHub()
+	counted := 0
+	count := func() inboxCounts { counted++; return inboxCounts{Waiting: counted} }
+	ask := func() string {
+		t.Helper()
+		b, err := h.countedInbox(count)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	first := ask()
+	if again := ask(); again != first || counted != 1 {
+		t.Errorf("asked twice: %s, %s; counted %d times", first, again, counted)
+	}
+	h.VideoChanged("2026-01-01_shared")
+	if after := ask(); after == first || ask() != after || counted != 2 {
+		t.Errorf("after a change: %s; counted %d times", after, counted)
+	}
+	h.jobChanged(jobs.Change{Queue: faces.QueueName, ID: "2026-01-01_shared", State: "working"})
+	if ask(); counted != 2 {
+		t.Errorf("counted %d times as work went on", counted)
+	}
+	h.jobChanged(jobs.Change{Queue: faces.QueueName, ID: "2026-01-01_shared", State: "done"})
+	if ask(); counted != 3 {
+		t.Errorf("counted %d times once the work was done", counted)
 	}
 }
 

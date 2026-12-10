@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"mitube/internal/auth"
@@ -30,6 +31,11 @@ type hub struct {
 	listeners map[*listener]bool
 	closed    bool
 	done      chan struct{} // closed on shutdown
+
+	inboxChanges atomic.Uint64 // told so far; the Inbox's counts may differ after each
+	inboxMu      sync.Mutex    // held while counting, so streams asking meanwhile wait for the count
+	inboxCounted uint64        // inboxChanges as inboxJSON was counted
+	inboxJSON    []byte
 }
 
 type listener struct {
@@ -47,15 +53,46 @@ type news struct {
 
 func newHub() *hub { return &hub{listeners: map[*listener]bool{}, done: make(chan struct{})} }
 
-func (h *hub) LibraryChanged() { h.tell(func(n *news) { n.library, n.inbox = true, true }) }
+func (h *hub) LibraryChanged() { h.tellInbox(func(n *news) { n.library = true }) }
 
-func (h *hub) VideoChanged(id string) { h.tell(func(n *news) { n.video(id); n.inbox = true }) }
+func (h *hub) VideoChanged(id string) { h.tellInbox(func(n *news) { n.video(id) }) }
 
-func (h *hub) jobChanged(c jobs.Change) { h.tell(func(n *news) { n.video(c.ID); n.tasks = true }) }
+// jobChanged: work finished may change the Inbox's counts (a face scan
+// adds faces to name), so the next count is made afresh; open pages aren't
+// told of each.
+func (h *hub) jobChanged(c jobs.Change) {
+	if c.State == "done" || c.State == "failed" {
+		h.inboxChanges.Add(1)
+	}
+	h.tell(func(n *news) { n.video(c.ID); n.tasks = true })
+}
 
 func (h *hub) tasksChanged() { h.tell(func(n *news) { n.tasks = true }) }
 
-func (h *hub) inboxChanged() { h.tell(func(n *news) { n.inbox = true }) }
+func (h *hub) inboxChanged() { h.tellInbox(func(*news) {}) }
+
+// tellInbox tells of a change that may change the Inbox's counts.
+func (h *hub) tellInbox(change func(*news)) {
+	h.inboxChanges.Add(1)
+	h.tell(func(n *news) { change(n); n.inbox = true })
+}
+
+// countedInbox is the Inbox's counts as JSON, counted once after each
+// change however many admins' streams ask.
+func (h *hub) countedInbox(count func() inboxCounts) ([]byte, error) {
+	h.inboxMu.Lock()
+	defer h.inboxMu.Unlock()
+	changes := h.inboxChanges.Load()
+	if h.inboxJSON != nil && h.inboxCounted == changes {
+		return h.inboxJSON, nil
+	}
+	b, err := json.Marshal(count())
+	if err != nil {
+		return nil, err
+	}
+	h.inboxJSON, h.inboxCounted = b, changes
+	return b, nil
+}
 
 func (n *news) video(id string) {
 	if len(n.videos) >= mostVideoEvents {
@@ -219,7 +256,7 @@ func (s *Server) tellNews(w io.Writer, l *listener, inbox *[]byte) error {
 		events = append(events, event{"tasks", s.tasks.Live()})
 	}
 	if l.admin && n.inbox {
-		counts, err := json.Marshal(s.inboxCounts())
+		counts, err := s.live.countedInbox(s.inboxCounts)
 		if err != nil {
 			return err
 		}
