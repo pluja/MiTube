@@ -7,6 +7,7 @@
   import SelectField from '../ui/SelectField.svelte';
   import DetailsForm from '../parts/DetailsForm.svelte';
   import FaceReview from '../parts/FaceReview.svelte';
+  import VideoHistory from '../parts/VideoHistory.svelte';
   import { untrack } from 'svelte';
   import { api, videoSrc, pollVideo, subtitlesLang } from '../lib/api.js';
   import { isAdmin, session } from '../lib/session.svelte.js';
@@ -62,17 +63,27 @@
       ...details.people.filter((p) => after.includes(p) || !before.includes(p)),
       ...after.filter((p) => !before.includes(p) && !details.people.includes(p)),
     ];
+    if (before.join('\n') !== after.join('\n')) historyVersion++;
     video = v;
   }
   const nameFace = (f) => (naming = { key: faceKey(f), person: f.person || f.like || '', guess: '', videos: 1, faces: [f] });
 
   const dirty = $derived(video && details && JSON.stringify(details) !== JSON.stringify(editable(video)));
 
+  let historyVersion = $state(0);
+  // What's being typed in the other fields stays.
+  function restored(v, field) {
+    video = v;
+    details[field] = editable(v)[field];
+    libraryChanged();
+  }
+
   async function save() {
     saving = true;
     try {
       video = await api.editVideo(id, details);
       details = editable(video);
+      historyVersion++;
       libraryChanged();
       showToast('Saved');
     } catch (e) {
@@ -206,6 +217,10 @@
           </div>
         {/if}
         <DetailsForm bind:details dateHint={video.dateGuessed ? "Unknown: this is only the file's date. Do you know when it was filmed?" : ''} />
+        <div class="card card-body history">
+          <h2>History</h2>
+          <VideoHistory {id} version={historyVersion} onrestore={restored} />
+        </div>
       </section>
 
       <aside>
@@ -319,6 +334,7 @@
 
 <style>
   .ai { margin-bottom: var(--sp-5); }
+  .history { margin-top: var(--sp-5); }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
   .row.end { align-items: flex-end; }
   .back { color: var(--text-2); font-size: var(--fs-sm); }

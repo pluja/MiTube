@@ -88,6 +88,12 @@ export const api = {
   cancelUpload: (id) => req('DELETE', `/api/admin/uploads/${enc(id)}`),
   finishUpload: (id, details) => req('POST', `/api/admin/uploads/${enc(id)}/finish`, details),
   editVideo: (id, details) => req('PATCH', `/api/admin/videos/${enc(id)}`, details),
+  /** { changes }, newest first: { id, at, by: { kind: person | ai | mitube, name, model, runs }, field, old, new, restorable }. */
+  history: (id) => req('GET', `/api/admin/videos/${enc(id)}/history`),
+  /** Puts the field back as it was before the change; answers the video. */
+  restoreChange: (id, changeId) => req('POST', `/api/admin/videos/${enc(id)}/history/${enc(changeId)}/restore`),
+  /** Puts back what a finished task run changed; answers { restored, skipped: [{ id, title, reason }] }. */
+  undoRun: (runId) => req('POST', `/api/admin/tasks/runs/${enc(runId)}/undo`),
   trashVideo: (id) => req('DELETE', `/api/admin/videos/${enc(id)}`),
   thumbFromFrame: (id, at) => req('POST', `/api/admin/videos/${enc(id)}/thumbnail`, { at }),
   thumbFromImage: (id, file) => send('PUT', `/api/admin/videos/${enc(id)}/thumbnail`, file),
