@@ -75,12 +75,15 @@ func (s *Service) Request(id, lang string) error {
 }
 
 // RequestForRun is Request for an admin's task run. Subtitles being made
-// already count for the run, whatever their language.
+// already count for the run, whatever their language, and so do those
+// someone is waiting for, in the language they picked.
 func (s *Service) RequestForRun(id, lang, run string) error {
 	if err := s.check(id, lang); err != nil {
 		return err
 	}
-	if st := s.jobs.Status(id); st == nil || st.State != "working" {
+	st := s.jobs.Status(id)
+	working := st != nil && st.State == "working"
+	if !working && s.jobs.Priority(id) != jobs.PriorityWaiting {
 		s.choose(id, lang)
 	}
 	s.jobs.AddForRun(id, run)
