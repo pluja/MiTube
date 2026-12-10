@@ -195,7 +195,10 @@ func (s *Server) tellNews(w io.Writer, l *listener, inbox *[]byte) error {
 		events = append(events, event{"library", struct{}{}})
 	}
 	for _, id := range slices.Sorted(maps.Keys(n.videos)) {
-		events = append(events, event{"video", map[string]string{"id": id}})
+		// The IDs of source videos not shown hold their file names.
+		if _, shown := s.lib.Get(id); shown || l.admin {
+			events = append(events, event{"video", map[string]string{"id": id}})
+		}
 	}
 	if l.admin && n.tasks {
 		events = append(events, event{"tasks", s.tasks.Live()})

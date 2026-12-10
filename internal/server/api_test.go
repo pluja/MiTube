@@ -1433,8 +1433,10 @@ func runTask(t *testing.T, admin *client, req map[string]any) map[string]any {
 	return nil
 }
 
-// stream reads a live event stream's event names until the test ends.
-func stream(t *testing.T, c *client, url string) (*http.Response, <-chan string) {
+type liveEvent struct{ name, data string }
+
+// stream reads a live event stream until it ends, or the test does.
+func stream(t *testing.T, c *client, url string) (*http.Response, <-chan liveEvent) {
 	t.Helper()
 	req, _ := http.NewRequest("GET", url+"/api/live", nil)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -1443,32 +1445,56 @@ func stream(t *testing.T, c *client, url string) (*http.Response, <-chan string)
 	if err != nil {
 		t.Fatal(err)
 	}
-	events := make(chan string, 100)
+	events := make(chan liveEvent, 100)
 	go func() {
+		defer close(events)
 		defer res.Body.Close()
 		sc := bufio.NewScanner(res.Body)
+		var name string
 		for sc.Scan() {
-			if name, ok := strings.CutPrefix(sc.Text(), "event: "); ok {
-				events <- name
+			if event, ok := strings.CutPrefix(sc.Text(), "event: "); ok {
+				name = event
+			} else if data, ok := strings.CutPrefix(sc.Text(), "data: "); ok {
+				events <- liveEvent{name, data}
 			}
 		}
 	}()
 	return res, events
 }
 
-func expectEvent(t *testing.T, events <-chan string, want string) []string {
+// readUntil reads events until one matches, and returns those read.
+func readUntil(t *testing.T, events <-chan liveEvent, want string, matches func(liveEvent) bool) []liveEvent {
 	t.Helper()
-	var seen []string
+	var seen []liveEvent
 	for timeout := time.After(10 * time.Second); ; {
 		select {
-		case name := <-events:
-			if seen = append(seen, name); name == want {
+		case e, ok := <-events:
+			if !ok {
+				t.Fatalf("the stream ended before %s; saw %v", want, seen)
+			}
+			if seen = append(seen, e); matches(e) {
 				return seen
 			}
 		case <-timeout:
-			t.Fatalf("no %s event; saw %v", want, seen)
+			t.Fatalf("no %s; saw %v", want, seen)
 		}
 	}
+}
+
+func expectEvent(t *testing.T, events <-chan liveEvent, name string) []liveEvent {
+	t.Helper()
+	return readUntil(t, events, name+" event", func(e liveEvent) bool { return e.name == name })
+}
+
+func expectVideo(t *testing.T, events <-chan liveEvent, id string) []liveEvent {
+	t.Helper()
+	return readUntil(t, events, "video event for "+id, func(e liveEvent) bool { return isAbout(e, id) })
+}
+
+func isAbout(e liveEvent, video string) bool {
+	var data struct{ ID string }
+	json.Unmarshal([]byte(e.data), &data)
+	return e.name == "video" && data.ID == video
 }
 
 func TestLiveEvents(t *testing.T) {
@@ -1491,7 +1517,42 @@ func TestLiveEvents(t *testing.T) {
 	expectEvent(t, family, "video")
 	admin.do("POST", "/api/admin/tasks", map[string]any{"kind": "library.rescan"})
 	seen := expectEvent(t, family, "library")
-	if slices.Contains(seen, "tasks") || slices.Contains(seen, "inbox") {
+	if slices.ContainsFunc(seen, func(e liveEvent) bool { return e.name == "tasks" || e.name == "inbox" }) {
 		t.Errorf("family members were told admins' news: %v", seen)
+	}
+}
+
+// Family members' streams say nothing of the source videos not shown,
+// whose IDs hold file names; admins' do.
+func TestLiveVideosNotShownAreForAdmins(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	sources := t.TempDir()
+	os.MkdirAll(filepath.Join(sources, "Camera"), 0o755)
+	clip := filepath.Join(sources, "Camera", "2024-01-01 snow.mp4")
+	if out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=duration=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", clip).CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg: %v %s", err, out)
+	}
+	srv, st := setupServerWith(t, library.Options{Sources: sources})
+	admin, fam := adminAndFamilyOn(t, srv, st)
+	_, inbox := admin.do("GET", "/api/admin/inbox", nil)
+	waiting := inbox["items"].([]any)[0].(map[string]any)["id"].(string)
+	_, family := stream(t, fam, srv.URL)
+	_, admins := stream(t, admin, srv.URL)
+	expectEvent(t, admins, "tasks")
+
+	if code, _ := admin.do("POST", "/api/admin/videos/"+waiting+"/checksum/accept", nil); code != 200 {
+		t.Fatalf("accept: %d", code)
+	}
+	expectVideo(t, admins, waiting)
+	// Each change is told in a later round than the one before.
+	var seen []liveEvent
+	for _, shown := range []string{"2026-01-01_shared", "2026-01-02_private"} {
+		admin.do("PATCH", "/api/admin/videos/"+shown, map[string]any{"title": "Snow day", "date": "2026-01-01"})
+		seen = append(seen, expectVideo(t, family, shown)...)
+	}
+	if slices.ContainsFunc(seen, func(e liveEvent) bool { return isAbout(e, waiting) }) {
+		t.Errorf("a family member was told of a video waiting in the Inbox: %v", seen)
 	}
 }
