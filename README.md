@@ -110,7 +110,9 @@ Until then, nobody can sign in, so no one else on your network can claim the adm
 On a phone or tablet, use the browser's "Install app" / "Add to Home Screen" option to install it as
 an app. Installing (and secure cookies) need HTTPS when you're not on `localhost`: put it behind Caddy,
 Tailscale Serve, or your NAS's reverse proxy, and set `MITUBE_TRUST_PROXY=1` so MiTube sees the
-real client address and protocol. Only set that behind a proxy.
+real client address and protocol. Only set that behind a proxy. Open pages update themselves through
+a long-lived request to `/api/live`; MiTube asks nginx not to buffer it, and other proxies may need
+response buffering turned off for that path.
 
 With Podman rootless, add `--userns=keep-id` so the container can write to the mounted folders.
 
@@ -118,7 +120,9 @@ With Podman rootless, add `--userns=keep-id` so the container can write to the m
 
 The **folder is the source of truth**. MiTube keeps no database. It rebuilds its index from disk at
 startup (or when you click *Rescan library* in the Inbox). The app is usable right away while it scans; a large
-library on a slow disk just shows placeholders for a moment.
+library on a slow disk just shows placeholders for a moment. While it runs, MiTube looks for new
+files every 10 minutes (change it on the Tasks page, or turn it off). It compares folder dates, reads
+only the folders that changed, and rescans when a video or folder was added, removed or renamed.
 
 ```
 library/
@@ -226,6 +230,7 @@ data/
   progress/<user>.json where each person stopped watching
   sources.json         settings for each source (see below)
   sources/<video>/     MiTube's files for a source video: meta.json, thumb.jpg, comments.json, web.mp4
+  tasks.json           Tasks page: settings, task runs (unfinished, and the last 100), how long jobs take
 ```
 
 **Backup** means copying the library folder (and `data/` if you want to keep accounts, or comments on
@@ -518,7 +523,8 @@ internal/playlists/         playlists.json
 internal/people/            people.json and profile photos
 internal/usererr/           errors whose message is meant for people
 internal/atomicfile/        crash-safe file writes and moves across disks
-internal/jobs/              background queues that never block their callers
+internal/jobs/              background queues that never block their callers, sharing one scheduler
+internal/tasks/             the Tasks page: task runs, their history and settings (data/tasks.json)
 internal/randid/            short random IDs
 internal/server/            JSON API, range-request video streaming, embedded UI
 web/src/ui/                 the component library (tokens.css + one .svelte file per component)
@@ -539,7 +545,10 @@ Keep it small and boring. Before adding something, check whether a helper alread
   - One package per concern (`library`, `auth`, `social`, `progress`), and one file per topic inside it.
   - Files on disk are written with `atomicfile` (`Write`, `Create`, `Move`), never by hand.
   - Slow work goes on a `jobs.Queue`: `Add` never blocks, and a video is queued once however often
-    it's asked for. Don't use a buffered channel as a queue.
+    it's asked for. Don't use a buffered channel as a queue. Queues are made on the library's
+    scheduler (`lib.Jobs().New`), as `jobs.Heavy` when their work is mostly ffmpeg, so heavy jobs
+    across all queues stay within the Tasks page's limit; a light job runs one heavy step with
+    `Queue.Heavy`. A new kind of task is an entry in `tasks/catalog.go`.
   - Slow steps (hashing, ffmpeg, reading an upload) happen before a lock is taken, not under it.
   - Errors meant for people are `usererr.Error` / `NotFound` / `Forbidden`; handlers report errors with
     `fail()` and answer with `writeJSON()`, `reply()` (the value, or the error) or `writeErr()`
@@ -603,6 +612,12 @@ accepts a guest session, but only for that guest's one video.
 | GET | `/api/admin/faces/review` · `/api/admin/videos/{id}/faces` | groups of faces to name; one video's faces (admin) |
 | POST | `/api/admin/faces/decide` | `{action: name\|not\|ignore, name, faces: [{video, n}]}`, answers `{before}`; `{action: restore, states: before}` undoes it (admin) |
 | GET | `/media/faces/{id}/{n}` | one face's picture (family only) |
+| GET | `/api/live` | server-sent events (family only): `library`, `video` `{id}`; for admins also `tasks` (runs and queues, at most once a second) and `inbox` (its counts) |
+| GET/POST | `/api/admin/tasks` | the Tasks page: kinds of task, runs, queues, history, settings / start a run `{kind, scope: {type, value}, onlyMissing, options}` (admin) |
+| POST | `/api/admin/tasks/estimate` | how many videos a run would cover and about how long it takes (admin) |
+| POST | `/api/admin/tasks/runs/{id}/pause` · `/resume` · `/cancel` · `/retry` | control one run (admin) |
+| POST | `/api/admin/tasks/queues/{name}/pause` · `/resume` · `/cancel` · `/retry` | control one queue; `/api/admin/tasks/pause` · `/resume` pause or resume them all (admin) |
+| PUT | `/api/admin/tasks/settings` | `{heavyJobs, quietHours: {from, to}, checkMinutes}` (admin) |
 | GET | `/media/inbox/{id}/video` · `/thumb` | preview a source video that isn't published (admins only) |
 
 ## License
