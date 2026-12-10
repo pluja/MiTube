@@ -102,7 +102,7 @@
           <p class="muted">No hidden videos.</p>
         {/if}
       </section>
-    {:else if !data.loose.length && !counts?.suggestions}
+    {:else if !data.loose.length && !counts?.suggestions && !counts?.duplicates}
       <EmptyState icon="inbox" title="Nothing waiting">New videos from your sources show up here.</EmptyState>
     {/if}
     {#if data.hidden || showHidden}
