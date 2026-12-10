@@ -19,13 +19,18 @@ import (
 	"strings"
 	"time"
 
+	"mitube/internal/ai"
 	"mitube/internal/atomicfile"
 	"mitube/internal/auth"
+	"mitube/internal/faces"
 	"mitube/internal/library"
 	"mitube/internal/people"
 	"mitube/internal/playlists"
 	"mitube/internal/randid"
 	"mitube/internal/social"
+	"mitube/internal/subtitles"
+	"mitube/internal/suggest"
+	"mitube/internal/tasks"
 )
 
 const password = "mitube-demo"
@@ -113,6 +118,8 @@ func main() {
 	guestTok, _ := must.Get2(st.CreateGuestLink(alex, auth.NewGuestLink{VideoID: "2025-12-24_christmas-eve", Label: "Aunt Sue",
 		Pin: "123456", TTL: 30 * 24 * time.Hour}))
 
+	remakeSeekPreviews(lib, tasks.Admin{ID: alex.ID, Name: alex.Name})
+
 	if *bulk > 0 {
 		bulkCopies(lib, *bulk)
 	}
@@ -122,6 +129,7 @@ Seeded %s, %s and %s.
 
   make dev-seed            then open the address Vite prints
   Inbox (admin):           a phone dump to split, 4 videos from "Camera roll" to review
+  Tasks (admin):           a finished run in History
   Accounts:                Alex (admin), Maya, Leo, Grandma: password %q
   Guest link (PIN 123456): /g/%s
 
@@ -188,6 +196,22 @@ func cameraRoll() {
 		must.Ok(os.MkdirAll(filepath.Dir(dest), 0o755))
 		must.Ok(os.Link(clips[(i+3)%len(clips)], dest))
 	}
+}
+
+// Runs a task the way the Tasks page does, so its History has something to show.
+func remakeSeekPreviews(lib *library.Library, by tasks.Admin) {
+	m := must.Get(tasks.Open(filepath.Join(*dataDir, "tasks.json")))
+	m.Start(tasks.Services{Library: lib, Subtitles: subtitles.New(lib, ai.Endpoint{}, nil),
+		Suggest: suggest.New(lib, ai.Endpoint{}, "en", nil, nil), Faces: faces.New(lib, ai.Endpoint{}, nil),
+		Rescan: lib.Scan, OnChange: func() {}})
+	onlyMissing := false
+	must.Get(m.Begin(tasks.Request{Kind: "library.storyboards", Scope: tasks.Scope{Type: "person", Value: "Leo"}, OnlyMissing: &onlyMissing}, by))
+	for deadline := time.Now().Add(2 * time.Minute); len(m.Live().Runs) > 0; time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			log.Fatal("the seek previews task never finished")
+		}
+	}
+	must.Ok(m.Close())
 }
 
 // Hard links, so the copies play but take almost no disk space.
