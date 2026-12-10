@@ -82,6 +82,14 @@ export function queueText(queue) {
 /** Runs of AI titles change videos' details, which an undo puts back. kind: the run's, from the catalog. */
 export const undoable = (run, kind) => kind?.group === 'Titles' && run.done > 0;
 
+/** What undoing a run of AI titles does; a run from before the choice of mode applied its suggestions. */
+export function undoQuestion(run) {
+  const what = run.options.mode === 'review'
+    ? 'What was accepted of its suggestions goes back to how it was before. Anything changed since is left as it is, and suggestions still waiting stay in the Inbox.'
+    : `What it changed in ${plural(run.done, 'video')} goes back to how it was before. Anything changed since is left as it is.`;
+  return `Undo "${run.title}"?\n\n${what}`;
+}
+
 /** What an undo did, from its answer { restored, skipped }. */
 export function undoText({ restored, skipped }) {
   const back = restored ? `Put back ${plural(restored, 'video')}.` : 'Nothing left to put back.';

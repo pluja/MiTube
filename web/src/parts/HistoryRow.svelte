@@ -12,8 +12,8 @@
   import RunVideos from './RunVideos.svelte';
   import { api } from '../lib/api.js';
   import { libraryChanged } from '../lib/store.svelte.js';
-  import { plural, relTime } from '../lib/format.js';
-  import { outcome, skippedByVideo, undoable, undoText } from '../lib/tasks.js';
+  import { relTime } from '../lib/format.js';
+  import { outcome, skippedByVideo, undoable, undoQuestion, undoText } from '../lib/tasks.js';
   import { showToast } from '../lib/toast.svelte.js';
 
   let { run, kind, onretry } = $props();
@@ -26,8 +26,7 @@
   let undone = $state(null); // the undo's answer: { restored, skipped }
 
   async function undo() {
-    const question = `Undo "${run.title}"?\n\nWhat it changed in ${plural(run.done, 'video')} goes back to how it was before. Anything changed since is left as it is.`;
-    if (!confirm(question)) return;
+    if (!confirm(undoQuestion(run))) return;
     undoing = true;
     try {
       undone = await api.undoRun(run.id);

@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   busyQueues, estimateText, fingerprintState, groupCatalog, onlyMissingChoice, outcome, queueText, runProgress, runShare,
-  skippedByVideo, skippedText, startsAtOnce, stateText, taskRequest, undoable, undoText,
+  skippedByVideo, skippedText, startsAtOnce, stateText, taskRequest, undoable, undoQuestion, undoText,
 } from '../src/lib/tasks.js';
 
 const kind = (fields) => ({ id: 'library.web', group: 'Library', scopes: ['all', 'year', 'person', 'source'], onlyMissing: 'choice', options: [], ...fields });
@@ -108,6 +108,15 @@ describe('undo', () => {
     assert.equal(undoable(run({ kind: 'titles.redo', done: 0, failedCount: 40 }), titles), false);
     assert.equal(undoable(run({ kind: 'library.web' }), kind()), false);
     assert.equal(undoable(run({ kind: 'titles.gone' }), undefined), false);
+  });
+
+  it('asks in words that fit what the run did', () => {
+    assert.equal(undoQuestion(run({ title: 'Redo AI titles · applied directly', options: { mode: 'apply' } })),
+      'Undo "Redo AI titles · applied directly"?\n\nWhat it changed in 40 videos goes back to how it was before. Anything changed since is left as it is.');
+    assert.equal(undoQuestion(run({ title: 'Redo AI titles', options: {} })),
+      'Undo "Redo AI titles"?\n\nWhat it changed in 40 videos goes back to how it was before. Anything changed since is left as it is.');
+    assert.equal(undoQuestion(run({ title: 'Suggest titles · for review', options: { mode: 'review' } })),
+      'Undo "Suggest titles · for review"?\n\nWhat was accepted of its suggestions goes back to how it was before. Anything changed since is left as it is, and suggestions still waiting stay in the Inbox.');
   });
 
   it('says what it put back and what it left', () => {
