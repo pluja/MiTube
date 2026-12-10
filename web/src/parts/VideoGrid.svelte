@@ -9,6 +9,7 @@
   import EmptyState from '../ui/EmptyState.svelte';
   import Button from '../ui/Button.svelte';
   import { api } from '../lib/api.js';
+  import { appendUnseen } from '../lib/fetching.js';
   import { clock } from '../lib/format.js';
   import { watchAtUrl } from '../lib/router.svelte.js';
   import { session } from '../lib/session.svelte.js';
@@ -21,15 +22,19 @@
   let loading = $state(true);
   let error = $state('');
   let sentinel = $state();
+  let fetched = $state(0); // how far into the server's list the pages reach
   let req = 0;
 
   async function load(reset) {
     const id = ++req;
     loading = true;
     try {
-      const r = await api.videos({ ...filters, offset: reset ? 0 : items.length, limit: PAGE });
+      const offset = reset ? 0 : fetched;
+      const r = await api.videos({ ...filters, offset, limit: PAGE });
       if (id !== req) return;
-      items = reset ? r.items : [...items, ...r.items];
+      // Videos found by their pictures move up as more are indexed.
+      items = appendUnseen(reset ? [] : items, r.items);
+      fetched = offset + r.items.length;
       total = r.total;
       picturesFailed = r.picturesFailed;
       error = '';
@@ -49,7 +54,7 @@
   // A new observer reports where the sentinel is right away: after a page
   // loads, if it's still near the screen, the next one follows.
   $effect(() => {
-    if (!sentinel || loading || items.length >= total) return;
+    if (!sentinel || loading || fetched >= total) return;
     const io = new IntersectionObserver(([e]) => e.isIntersecting && load(false), { rootMargin: '800px' });
     io.observe(sentinel);
     return () => io.disconnect();
