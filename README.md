@@ -131,6 +131,7 @@ library/
     2026-08-02_crete-beach-day/
       video.mp4      the original, never modified
       meta.json      title, description, date, tags, people, authors (created for you if missing)
+      history.json   who changed those details, when, and from what
       thumb.jpg      poster image (generated if missing; replace it with your own anytime)
       storyboard.jpg 100 small frames through the video, 10 to a row, for the seek bar (generated)
       comments.json  comments, likes, view count
@@ -224,6 +225,32 @@ Comments, likes and view counts are saved next to the video as `comments.json`, 
 of the archive. Each entry stores the person's name as well as their ID, so the file still makes
 sense without MiTube.
 
+**History:** each change to a video's title, description, date, tags, people, who filmed it and
+whether family can download it is kept next to it in `history.json`: when, who, and the field before
+and after, as `meta.json` writes it (a title with `autoTitle` and `titleModel`, a date with
+`dateGuessed`):
+
+```json
+{
+  "changes": [
+    {
+      "id": "h_3f9a0c1d2e3f4a5b",
+      "at": "2026-12-10T14:03:00Z",
+      "by": { "kind": "ai", "model": "qwen2.5vl:7b", "runs": ["run_8c1e05d2a9b4f761"] },
+      "field": "title",
+      "old": { "title": "Christmas 1996", "autoTitle": true },
+      "new": { "title": "Unwrapping the red bike", "autoTitle": true, "titleModel": "qwen2.5vl:7b" }
+    }
+  ]
+}
+```
+
+`by` is a person (`"kind": "person"`, their `account` ID and their `name` then), an AI (`"ai"`,
+its `model`, and the task `runs` it did it in) or MiTube (`"mitube"`): what it changes by itself in a
+video it had read before, such as a date from the camera when a newer MiTube reads the file again, or
+the people whose faces were named. What MiTube fills in for a new video isn't listed; the details an
+upload was given are, without `old`. The 200 newest changes are kept.
+
 ### The data folder
 
 `data/` holds things that belong to the *installation*, not the memories:
@@ -273,9 +300,13 @@ Admins can upload from the browser with the camera icon in the top bar, or drop 
   filmed: *Christmas Eve 2002 · Sitges*, *Semana Santa 2009*, *14 July 2009*, in `MITUBE_LANGUAGE`.
   Such titles are marked `"autoTitle": true` and improve once the camera's date and place are
   known; editing the title ends that. Existing libraries are re-titled the same way once.
-- **Editing** (*Edit* on any video) changes `meta.json` only. The folder keeps its name, so links,
-  comments and guest links keep working. You can pick the thumbnail from any frame, or upload a
-  picture.
+- **Editing** (*Edit* on any video) changes `meta.json` and adds to `history.json`, nothing else.
+  The folder keeps its name, so links, comments and guest links keep working. You can pick the
+  thumbnail from any frame, or upload a picture.
+- **History**, on the edit page, lists the changes, newest first: what changed, who changed it and
+  when. *Restore* puts a field back as it was before a change, as a change of your own. It's offered
+  on the newest change of each field, so you go back one step at a time. A task run's changes (an
+  AI's titles, say) can be undone together; a field someone changed since is left as it is.
 - **Remove** moves the folder to `library/.trash/`. Empty it yourself when you're sure.
 
 ### Sources: videos that live elsewhere
@@ -642,6 +673,8 @@ accepts a guest session, but only for that guest's one video.
 | POST | `/api/rescan` | re-read the library from disk (admin) |
 | POST/GET/PUT/DELETE | `/api/admin/uploads[/{id}[/finish]]` | chunked, resumable uploads (admin) |
 | PATCH/DELETE | `/api/admin/videos/{id}` | edit details, move to trash (admin) |
+| GET | `/api/admin/videos/{id}/history` | `{changes}`: who changed what, newest first, each `restorable` while its field is as it left it (admin) |
+| POST | `/api/admin/videos/{id}/history/{change}/restore` | put the field back as it was before the change, unless it changed since; answers the video (admin) |
 | POST/PUT | `/api/admin/videos/{id}/thumbnail` | thumbnail from a frame / from an image (admin) |
 | GET | `/api/admin/inbox?hidden=&offset=&limit=` | sources, folders to split, source videos waiting (or hidden) (admin) |
 | POST | `/api/admin/inbox/split` · `/api/admin/inbox/decide` | split a folder; publish / hide / put back source videos (admin) |
@@ -661,6 +694,7 @@ accepts a guest session, but only for that guest's one video.
 | GET/POST | `/api/admin/tasks` | the Tasks page: kinds of task, runs, queues, history, settings / start a run `{kind, scope: {type, value}, onlyMissing, options}` (admin). A run lists its first 50 failures and notes, `[{id, title, note}]`, with `failedCount` and `noteCount` |
 | POST | `/api/admin/tasks/estimate` | how many videos a run would cover and about how long it takes; `skipped`: how many it can't do yet (a check, those without a fingerprint) (admin) |
 | POST | `/api/admin/tasks/runs/{id}/pause` · `/resume` · `/cancel` · `/retry` | control one run (admin) |
+| POST | `/api/admin/tasks/runs/{id}/undo` | put back what a finished run changed, but not fields changed since: `{restored, skipped: [{id, title, reason}]}`, `restored` counting videos (admin) |
 | POST | `/api/admin/tasks/queues/{name}/pause` · `/resume` · `/cancel` · `/retry` | control one queue; `/api/admin/tasks/pause` · `/resume` pause or resume them all (admin) |
 | PUT | `/api/admin/tasks/settings` | `{heavyJobs, quietHours: {from, to}, checkMinutes}` (admin) |
 | GET | `/media/inbox/{id}/video` · `/thumb` | preview a source video that isn't published (admins only) |
