@@ -86,7 +86,6 @@
     }
   }
   function started(run) {
-    starting = null;
     showToast(`Started: ${run.title}`);
     watchFor(run);
   }

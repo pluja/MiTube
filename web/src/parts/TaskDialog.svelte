@@ -1,7 +1,8 @@
 <!--
   Starts a task: which videos, whether only those still missing it, the
   kind's options, and what that comes to before anything starts.
-  onstarted(run) once it has started.
+  onstarted(run) once it has started; it closes itself then, and onclose
+  follows once it's closed.
 -->
 <script>
   import { untrack } from 'svelte';
@@ -27,6 +28,8 @@
   let options = $state(untrack(() => Object.fromEntries(kind.options.map((o) => [o.id, o.choices[0]?.value ?? '']))));
   const request = $derived(taskRequest(kind, { scope, value: picked[scope], onlyMissing, options }));
 
+  // Closed with the dialog's close(), which hands focus back to what opened it.
+  let open = $state(true);
   let estimate = $state(null); // { videos, seconds, audioSeconds, skipped }
   let error = $state('');
   let starting = $state(false);
@@ -44,7 +47,9 @@
     starting = true;
     error = '';
     try {
-      onstarted(await api.startTask(request));
+      const run = await api.startTask(request);
+      open = false;
+      onstarted(run);
     } catch (e) {
       error = e.message;
     }
@@ -52,7 +57,7 @@
   }
 </script>
 
-<Dialog open title={kind.title} {onclose}>
+<Dialog bind:open title={kind.title} {onclose}>
   <p class="muted">{kind.description}</p>
   {#if scopes.length > 1}
     <SelectField label="Which videos" bind:value={scope} options={scopes.map((s) => ({ value: s, label: scopeNames[s] }))} />
@@ -73,7 +78,7 @@
   {#if estimate?.skipped}<p class="muted">{skippedText(estimate)}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#snippet actions()}
-    <Button variant="ghost" onclick={onclose}>Cancel</Button>
+    <Button variant="ghost" onclick={() => (open = false)}>Cancel</Button>
     <Button variant="filled" disabled={!estimate?.videos || starting} onclick={start}>{starting ? 'Starting…' : 'Start'}</Button>
   {/snippet}
 </Dialog>
