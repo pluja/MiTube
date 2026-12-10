@@ -14,8 +14,18 @@ type Query struct {
 	Q, Tag, Person, Author, Year, Source, Place, Camera string
 	From, To                                            string   // filming dates, inclusive
 	IDs                                                 []string // only these videos, unless nil
-	Order                                               Order
-	Offset, Limit                                       int
+	// Pictures are the videos whose frames show what Q asks for (see
+	// PictureWords). They follow the videos Q's words find, if the other
+	// filters let them.
+	Pictures      map[string]Sighting
+	Order         Order
+	Offset, Limit int
+}
+
+// Sighting is the frame of a video most like what a search asks for.
+type Sighting struct {
+	At    float64 // seconds into the video
+	Score float32 // how alike they are: the higher, the more
 }
 
 // Order of a list. Any other than these is the best match first, and
@@ -61,52 +71,85 @@ func (q Query) misses(v *Video) int {
 // needs every word somewhere. It may name a time ("Christmas 2002",
 // "Semana Santa", "agosto 2015"): then a video must be filmed then, or say
 // so in its text. The score says how well it matches (see tierPoints).
-func (q Query) matcher() func(v *Video) (score int, ok bool) {
-	rest, phrases, when := calendar.Match(strings.Join(words.Split(words.Fold(q.Q)), " "))
-	terms := strings.Fields(rest)
-	return func(v *Video) (int, bool) {
+// A video the words miss matches by its pictures, if they show what was
+// asked for.
+func (q Query) matcher() func(v *Video) (match, bool) {
+	terms, phrases, when := parse(q.Q)
+	return func(v *Video) (match, bool) {
 		if start := dateStart(v.Date); q.From != "" && start < q.From || q.To != "" && start > q.To {
-			return 0, false
+			return match{}, false
 		}
 		if when != nil && !fits(v.Date, when) && !v.search.hasAll(phrases) {
-			return 0, false
+			return match{}, false
 		}
 		score := v.search.titleScore(phrases)
 		for _, t := range terms {
 			points := v.search.score(t)
 			if points == 0 {
-				return 0, false
+				seen, ok := q.Pictures[v.ID]
+				return match{seen: &seen}, ok
 			}
 			score += points
 		}
-		return score, true
+		return match{score: score}, true
 	}
 }
 
+// match is how a video matches a search: by its words, with their score,
+// or else by its pictures.
+type match struct {
+	score int
+	seen  *Sighting
+}
+
+// parse splits a search into the words to find and the time it names, if
+// any: the phrases naming it, and whether a day is in it.
+func parse(search string) (terms, phrases []string, when func(time.Time) bool) {
+	rest, phrases, when := calendar.Match(strings.Join(words.Split(words.Fold(search)), " "))
+	return strings.Fields(rest), phrases, when
+}
+
+// PictureWords are what a search asks to see in the videos' pictures: its
+// words, less those naming a time ("the sea" of "the sea 2015").
+func PictureWords(search string) string {
+	terms, _, _ := parse(search)
+	return strings.Join(terms, " ")
+}
+
+// List: videos found by their pictures come after those found by their
+// words, in the same order among themselves.
 func (l *Library) List(q Query) (items []Video, total int) {
 	type hit struct {
 		video *Video
-		score int
+		match
 	}
-	match := q.matcher()
+	matches := q.matcher()
 	l.mu.RLock()
 	defer l.mu.RUnlock()
-	var hits []hit
+	var byWords, byPictures []hit
 	for _, v := range l.videos { // newest first
 		if q.misses(v) != 0 {
 			continue
 		}
-		if score, ok := match(v); ok {
-			hits = append(hits, hit{v, score})
+		m, ok := matches(v)
+		switch {
+		case !ok:
+		case m.seen != nil:
+			byPictures = append(byPictures, hit{v, m})
+		default:
+			byWords = append(byWords, hit{v, m})
 		}
 	}
 	switch q.Order {
 	case Newest:
 	case Oldest:
-		slices.Reverse(hits)
+		slices.Reverse(byWords)
+		slices.Reverse(byPictures)
 	default:
-		slices.SortStableFunc(hits, func(a, b hit) int { return cmp.Compare(b.score, a.score) })
+		slices.SortStableFunc(byWords, func(a, b hit) int { return cmp.Compare(b.score, a.score) })
+		slices.SortStableFunc(byPictures, func(a, b hit) int { return cmp.Compare(b.seen.Score, a.seen.Score) })
 	}
+	hits := append(byWords, byPictures...)
 	total = len(hits)
 	hits = hits[min(q.Offset, total):]
 	if q.Limit > 0 && len(hits) > q.Limit {
@@ -115,6 +158,9 @@ func (l *Library) List(q Query) (items []Video, total int) {
 	items = make([]Video, len(hits))
 	for i, h := range hits {
 		items[i] = *h.video
+		if h.seen != nil {
+			items[i].SeenAt = &h.seen.At
+		}
 	}
 	return items, total
 }
@@ -176,14 +222,14 @@ type Facets struct {
 func (l *Library) Facets(q Query) Facets {
 	count := func() map[string]int { return map[string]int{} }
 	years, tags, people, authors, places, cameras, sources := count(), count(), count(), count(), count(), count(), count()
-	match := q.matcher()
+	matches := q.matcher()
 	l.mu.RLock()
 	for _, v := range l.videos {
 		miss := q.misses(v)
 		if miss&(miss-1) != 0 { // fails two filters: every count excludes it
 			continue
 		}
-		if _, ok := match(v); !ok {
+		if _, ok := matches(v); !ok {
 			continue
 		}
 		add := func(bit int, m map[string]int, values ...string) {

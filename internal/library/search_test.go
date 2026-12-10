@@ -109,6 +109,63 @@ func TestSearchRanksWhereAndHowItMatches(t *testing.T) {
 	}
 }
 
+func TestSearchAddsPictureMatchesAfterWords(t *testing.T) {
+	lib := searchLibrary(t, map[string]Meta{
+		"words":     {Title: "A day by the sea", Date: "2001-06-01"},
+		"both":      {Title: "Sea view", Date: "2010-06-01"},
+		"beach":     {Title: "Saturday", Date: "2015-07-01"},
+		"boat":      {Title: "Sunday", Date: "2016-07-01", People: []string{"Nora"}},
+		"elsewhere": {Title: "Snow", Date: "2014-01-01"},
+	}, nil)
+	pictures := map[string]Sighting{"beach": {At: 12, Score: 0.31}, "boat": {At: 0, Score: 0.28}, "both": {At: 5, Score: 0.3}}
+	for _, c := range []struct {
+		q    Query
+		want string
+	}{
+		{Query{Q: "sea", Pictures: pictures}, "both words beach boat"},
+		{Query{Q: "sea", Pictures: pictures, Order: Newest}, "both words boat beach"},
+		{Query{Q: "sea", Pictures: pictures, Order: Oldest}, "words both beach boat"},
+		{Query{Q: "sea", Pictures: pictures, Offset: 1, Limit: 2}, "words beach"},
+		{Query{Q: "sea", Pictures: pictures, Year: "2015"}, "beach"},
+		{Query{Q: "sea", Pictures: pictures, Person: "nora"}, "boat"},
+		{Query{Q: "sea", Pictures: pictures, From: "2015-01-01", To: "2015-12-31"}, "beach"},
+		{Query{Q: "sea 2016", Pictures: pictures}, "boat"},
+		{Query{Q: "sea"}, "both words"},
+	} {
+		if got := found(lib, c.q); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.q, got, c.want)
+		}
+	}
+
+	items, total := lib.List(Query{Q: "sea", Pictures: pictures})
+	if total != 4 || items[0].SeenAt != nil || items[2].SeenAt == nil || *items[2].SeenAt != 12 || *items[3].SeenAt != 0 {
+		t.Errorf("a video found by words has no seenAt, one found by its pictures has: %d %+v", total, items)
+	}
+	if v, _ := lib.Get("beach"); v.SeenAt != nil {
+		t.Error("seenAt leaked into the library's own copy")
+	}
+	years := lib.Facets(Query{Q: "sea", Pictures: pictures}).Years
+	if fmt.Sprint(years) != "[{2016 1} {2015 1} {2010 1} {2001 1}]" {
+		t.Errorf("facets count picture matches too: %v", years)
+	}
+}
+
+func TestPictureWordsLeaveTimesOut(t *testing.T) {
+	for search, want := range map[string]string{
+		"the sea 2015":     "the sea",
+		"Autobús, ROJO!":   "autobus rojo",
+		"Christmas 2002":   "",
+		"snow at nadal":    "snow at",
+		"a dog":            "a dog",
+		"":                 "",
+		"Semana Santa mar": "mar",
+	} {
+		if got := PictureWords(search); got != want {
+			t.Errorf("PictureWords(%q) = %q, want %q", search, got, want)
+		}
+	}
+}
+
 func TestSearchFollowsEdits(t *testing.T) {
 	lib := searchLibrary(t, map[string]Meta{"kite": {Title: "Picnic", Date: "2010-04-03"}}, nil)
 	if _, err := lib.SetDetails("kite", Details{Title: "Flying a kite", Date: "2010-04-03", People: []string{"Bruno"}}, someone); err != nil {

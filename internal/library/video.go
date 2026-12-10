@@ -54,6 +54,7 @@ type Video struct {
 	// Transcode is nil unless a web copy is queued, in progress or failed.
 	Transcode *jobs.Status `json:"transcode,omitempty"`
 	Captions  bool         `json:"captions,omitempty"` // the subtitles have words in them
+	SeenAt    *float64     `json:"seenAt,omitempty"`   // in search results: the second a video found by its pictures shows it
 	search    searchText
 	dir       string // the video's folder; for source videos, its folder in data/sources
 	file      string // source videos: the video file, outside the library
