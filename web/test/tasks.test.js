@@ -1,8 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  busyQueues, estimateText, groupCatalog, onlyMissingChoice, outcome, queueText, runProgress, runShare, skippedByVideo,
-  skippedText, startsAtOnce, stateText, taskRequest, undoable, undoText,
+  busyQueues, estimateText, fingerprintState, groupCatalog, onlyMissingChoice, outcome, queueText, runProgress, runShare,
+  skippedByVideo, skippedText, startsAtOnce, stateText, taskRequest, undoable, undoText,
 } from '../src/lib/tasks.js';
 
 const kind = (fields) => ({ id: 'library.web', group: 'Library', scopes: ['all', 'year', 'person', 'source'], onlyMissing: 'choice', options: [], ...fields });
@@ -128,6 +128,25 @@ describe('undo', () => {
       { id: 'v1', title: 'Beach day', text: 'The title changed since. The description changed since.' },
       { id: 'v2', title: '', text: 'Video not found.' },
     ]);
+  });
+});
+
+describe('fingerprintState', () => {
+  it('follows the reading of an accepted file', () => {
+    assert.deepEqual(fingerprintState({ checksum: null, status: { state: 'queued' } }),
+      { text: 'Waiting to be fingerprinted again', tone: 'neutral', finished: false });
+    assert.deepEqual(fingerprintState({ checksum: null, status: { state: 'working', progress: 0.456 } }),
+      { text: 'Fingerprinting again (45%)', tone: 'neutral', finished: false });
+    assert.equal(fingerprintState({ checksum: null, status: { state: 'working' } }).text, 'Fingerprinting again');
+  });
+
+  it('ends with the new fingerprint, or why there is none', () => {
+    const taken = { sha256: 'ab12', size: 2048, taken: '2026-12-10T14:03:00Z' };
+    assert.deepEqual(fingerprintState({ checksum: taken, status: { state: 'done' } }), { text: 'New fingerprint taken', tone: 'good', finished: true });
+    assert.deepEqual(fingerprintState({ checksum: null, status: { state: 'failed', error: 'This file is missing.' } }),
+      { text: 'This file is missing.', tone: 'bad', finished: true });
+    assert.deepEqual(fingerprintState({ checksum: null, status: null }),
+      { text: 'Not fingerprinted: start Fingerprint originals to take one.', tone: 'bad', finished: true });
   });
 });
 

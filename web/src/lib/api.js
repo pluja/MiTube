@@ -96,6 +96,10 @@ export const api = {
   thumbFromFrame: (id, at) => req('POST', `/api/admin/videos/${enc(id)}/thumbnail`, { at }),
   thumbFromImage: (id, file) => send('PUT', `/api/admin/videos/${enc(id)}/thumbnail`, file),
   retryWebCopy: (id) => req('POST', `/api/admin/videos/${enc(id)}/web-copy`),
+  /** { checksum: { sha256, size, taken } or null, status: { state, error, progress } or null }: the reading's job. */
+  checksum: (id) => req('GET', `/api/admin/videos/${enc(id)}/checksum`),
+  /** Forgets the original's fingerprint and queues a new one; answers as checksum does. */
+  acceptFile: (id) => req('POST', `/api/admin/videos/${enc(id)}/checksum/accept`),
   subtitleStatus: (id) => req('GET', `/api/admin/videos/${enc(id)}/subtitles`),
   /** language: the one spoken in it, when the service got it wrong; empty lets it tell. */
   requestSubtitles: (id, language) => req('POST', `/api/admin/videos/${enc(id)}/subtitles`, language ? { language } : undefined),

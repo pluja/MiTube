@@ -100,3 +100,19 @@ export function skippedByVideo(skipped) {
   }
   return [...byId.values()];
 }
+
+/**
+ * How taking a new fingerprint goes after a file was accepted, from
+ * { checksum, status } as GET …/checksum answers: { text, tone, finished }.
+ */
+export function fingerprintState({ checksum, status }) {
+  if (status?.state === 'failed') return { text: status.error, tone: 'bad', finished: true };
+  if (checksum) return { text: 'New fingerprint taken', tone: 'good', finished: true };
+  if (status?.state === 'queued') return { text: 'Waiting to be fingerprinted again', tone: 'neutral', finished: false };
+  if (status?.state === 'working') {
+    const percent = status.progress ? ` (${Math.floor(status.progress * 100)}%)` : '';
+    return { text: `Fingerprinting again${percent}`, tone: 'neutral', finished: false };
+  }
+  // The reading was lost, as after a restart.
+  return { text: 'Not fingerprinted: start Fingerprint originals to take one.', tone: 'bad', finished: true };
+}
