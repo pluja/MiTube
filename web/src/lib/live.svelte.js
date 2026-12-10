@@ -34,47 +34,72 @@ function catchUp() {
   for (const w of videoWatchers) w.onchange();
 }
 
-/** Opens the stream; returns the function that closes it. */
+// Browsers open at most six connections to a server over plain HTTP/1.1,
+// and a stream holds one for as long as it's open: with a few tabs open,
+// every other request would wait. A tab hidden for a while lets its stream
+// go, and catches up as after a lost connection when it's shown again.
+const hiddenMs = 30_000;
+
+/** Opens the stream while the page is shown; returns the function that closes it. */
 export function connectLive() {
-  let source;
+  let source = null; // null while the page is hidden
   let retry;
+  let letGoLater;
   let closed = false;
   let broken = false; // news may have been missed while the stream was down
 
   function open() {
-    source = new EventSource('/api/live');
+    const stream = new EventSource('/api/live');
+    source = stream;
     // What was fetched before the stream opened may be out of date already
     // (the first scan may have finished in between): fetch it again.
-    source.onopen = () => {
+    stream.onopen = () => {
       if (broken) catchUp();
       else loadLibraryInfo();
       broken = false;
     };
-    source.onerror = () => {
+    stream.onerror = () => {
       broken = true;
       // The browser tries again by itself after a lost connection, but not
       // after an answer that isn't the stream (signed out, a proxy's error).
-      if (source.readyState === EventSource.CLOSED) retry = setTimeout(reopen, retryMs);
+      if (stream.readyState === EventSource.CLOSED) retry = setTimeout(() => reopen(stream), retryMs);
     };
-    source.addEventListener('library', libraryChanged);
-    source.addEventListener('video', (e) => videoChanged(JSON.parse(e.data).id));
-    source.addEventListener('tasks', (e) => (live.tasks = JSON.parse(e.data)));
-    source.addEventListener('inbox', (e) => (live.inbox = JSON.parse(e.data)));
+    stream.addEventListener('library', libraryChanged);
+    stream.addEventListener('video', (e) => videoChanged(JSON.parse(e.data).id));
+    stream.addEventListener('tasks', (e) => (live.tasks = JSON.parse(e.data)));
+    stream.addEventListener('inbox', (e) => (live.inbox = JSON.parse(e.data)));
   }
 
-  async function reopen() {
+  async function reopen(failed) {
     const me = await api.me().catch(() => null); // null: no answer, try again later
-    if (closed) return;
-    if (!me) retry = setTimeout(reopen, retryMs);
+    if (closed || source !== failed) return; // let go or opened again meanwhile
+    if (!me) retry = setTimeout(() => reopen(failed), retryMs);
     else if (me.user) open();
     else session.user = null;
   }
 
-  open();
+  function letGo() {
+    clearTimeout(retry);
+    source?.close();
+    source = null;
+    broken = true;
+  }
+
+  function onVisibilityChange() {
+    clearTimeout(letGoLater);
+    if (document.visibilityState === 'hidden') letGoLater = setTimeout(letGo, hiddenMs);
+    else if (!source) open();
+  }
+
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  if (document.visibilityState === 'hidden') broken = true; // opened in the background: it opens once shown
+  else open();
   return () => {
     closed = true;
     clearTimeout(retry);
-    source.close();
+    clearTimeout(letGoLater);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    source?.close();
     live.tasks = live.inbox = null;
   };
 }

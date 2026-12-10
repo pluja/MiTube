@@ -732,12 +732,12 @@ Keep it small and boring. Before adding something, check whether a helper alread
   - `parts/` holds feature pieces built from `ui/`; `pages/` only compose the two.
   - Shared logic lives in `lib/`: `router` (`watchUrl`, `editUrl`, `playlistUrl`, `filterUrl`, `setTitle`),
     `api` (every endpoint; pages don't build URLs by hand), `store` (`libraryChanged`), `live` (the
-    one event stream: `watchVideo`, and tasks and Inbox counts for admins; nothing polls), `format`
-    (dates, `plural`, `timeParts`, `chapters`), `storage` (per-device settings), `people` (`personOf`,
-    `ageAt`, `nextBirthday`), `fetching` (`appendUnseen` for pages of a list that can reorder, `oneAtATime`
-    for fetches news asks for; `watchVideo` uses it), `details` (`mergeDetails`: the edit form and the
-    video changing under it), `uploads`, `player`, `playlists`, `offline`. `parts/VideoGrid` is the one
-    video grid (home, person pages).
+    one event stream, let go while the tab is hidden: `watchVideo`, and tasks and Inbox counts for
+    admins; nothing polls), `format` (dates, `plural`, `timeParts`, `chapters`), `storage` (per-device
+    settings), `people` (`personOf`, `ageAt`, `nextBirthday`), `fetching` (`appendUnseen` for pages of
+    a list that can reorder, `oneAtATime` for fetches news asks for; `watchVideo` uses it), `details`
+    (`mergeDetails`: the edit form and the video changing under it), `uploads`, `player`, `playlists`,
+    `offline`. `parts/VideoGrid` is the one video grid (home, person pages).
   - A page that fetches by an id is remounted when the id changes (`App.svelte`), so a late answer
     for the last one can't show on the new one. Effects that fetch ignore answers that arrive late.
   - New pages use `<Page>` for their frame and title. New components get a section on `/styleguide`.
