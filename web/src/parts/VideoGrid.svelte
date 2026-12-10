@@ -1,16 +1,20 @@
 <!--
   children: shown above the grid, only once there are videos.
   variant: grid | row (a list, as in search results)
+  picturesFailed: set when a search couldn't look inside the pictures.
+  A video found by what's in its pictures opens at the moment it's seen.
 -->
 <script>
   import VideoCard from '../ui/VideoCard.svelte';
   import EmptyState from '../ui/EmptyState.svelte';
   import Button from '../ui/Button.svelte';
   import { api } from '../lib/api.js';
+  import { clock } from '../lib/format.js';
+  import { watchAtUrl } from '../lib/router.svelte.js';
   import { session } from '../lib/session.svelte.js';
   import { store } from '../lib/store.svelte.js';
 
-  let { filters = {}, variant = 'grid', total = $bindable(0), empty, children } = $props();
+  let { filters = {}, variant = 'grid', total = $bindable(0), picturesFailed = $bindable(false), empty, children } = $props();
 
   const PAGE = 36;
   let items = $state([]);
@@ -27,6 +31,7 @@
       if (id !== req) return;
       items = reset ? r.items : [...items, ...r.items];
       total = r.total;
+      picturesFailed = r.picturesFailed;
       error = '';
     } catch (e) {
       if (id === req) error = e.message;
@@ -51,6 +56,8 @@
   });
 </script>
 
+{#snippet seen(v)}Seen at {clock(v.seenAt)}{/snippet}
+
 {#if error}
   {#if session.offline || !navigator.onLine}
     <EmptyState icon="cloud-off" title="You're offline">
@@ -65,7 +72,10 @@
 {:else}
   {@render children?.()}
   <div class={variant}>
-    {#each items as v (v.id)}<VideoCard video={v} {variant} />{/each}
+    {#each items as v (v.id)}
+      {@const byPicture = v.seenAt != null}
+      <VideoCard video={v} {variant} href={byPicture ? watchAtUrl(v.id, v.seenAt) : undefined} badge={byPicture ? seen : undefined} />
+    {/each}
     {#if loading || store.facets.loading}{#each { length: items.length ? 4 : 12 } as _}<VideoCard {variant} />{/each}{/if}
   </div>
   <div bind:this={sentinel}></div>
