@@ -49,36 +49,61 @@ type File struct {
 // the first error is returned; if renaming fails part way, the first
 // written are in place.
 func WriteAll(files []File) (written int, err error) {
-	temps := make([]string, len(files))
-	errs := make([]error, len(files))
-	parallel(len(files), func(i int) {
-		f := files[i]
-		temps[i], errs[i] = writeTemp(f.Path, f.Perm, func(w io.Writer) error { _, err := w.Write(f.Data); return err })
+	groupWritten, groupErrs := WriteGroups([][]File{files})
+	return groupWritten[0], groupErrs[0]
+}
+
+// WriteGroups is WriteAll for groups of files, all flushed side by side,
+// each group written as WriteAll writes its files: a group that can't be
+// written doesn't keep the others from being replaced. By group, written
+// is how many of its files are in place, and errs why not all of them.
+func WriteGroups(groups [][]File) (written []int, errs []error) {
+	all := slices.Concat(groups...)
+	temps := make([]string, len(all))
+	tempErrs := make([]error, len(all))
+	parallel(len(all), func(i int) {
+		f := all[i]
+		temps[i], tempErrs[i] = writeTemp(f.Path, f.Perm, func(w io.Writer) error { _, err := w.Write(f.Data); return err })
 	})
-	if i := slices.IndexFunc(errs, func(err error) bool { return err != nil }); i >= 0 {
-		for _, tmp := range temps {
-			if tmp != "" {
-				os.Remove(tmp)
-			}
-		}
-		return 0, errs[i]
-	}
-	for ; written < len(files); written++ {
-		if err = os.Rename(temps[written], files[written].Path); err != nil {
-			for _, tmp := range temps[written:] {
-				os.Remove(tmp)
-			}
-			break
-		}
+	written, errs = make([]int, len(groups)), make([]error, len(groups))
+	var placed []File
+	for i, group := range groups {
+		written[i], errs[i] = place(group, temps[:len(group)], tempErrs[:len(group)])
+		placed = append(placed, group[:written[i]]...)
+		temps, tempErrs = temps[len(group):], tempErrs[len(group):]
 	}
 	var dirs []string
-	for _, f := range files[:written] {
+	for _, f := range placed {
 		if dir := filepath.Dir(f.Path); !slices.Contains(dirs, dir) {
 			dirs = append(dirs, dir)
 		}
 	}
 	parallel(len(dirs), func(i int) { syncDir(dirs[i]) })
+	return written, errs
+}
+
+// place renames a group's temporary files into place in order, unless one
+// of them couldn't be written: then none is.
+func place(files []File, temps []string, tempErrs []error) (written int, err error) {
+	if i := slices.IndexFunc(tempErrs, func(err error) bool { return err != nil }); i >= 0 {
+		removeTemps(temps)
+		return 0, tempErrs[i]
+	}
+	for ; written < len(files); written++ {
+		if err = os.Rename(temps[written], files[written].Path); err != nil {
+			removeTemps(temps[written:])
+			break
+		}
+	}
 	return written, err
+}
+
+func removeTemps(temps []string) {
+	for _, tmp := range temps {
+		if tmp != "" {
+			os.Remove(tmp)
+		}
+	}
 }
 
 // flushers: enough at once for the file system to confirm many together.

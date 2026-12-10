@@ -1,6 +1,7 @@
 package library
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -92,5 +93,37 @@ func TestUndoRunSkipsWhatChangedSince(t *testing.T) {
 	}
 	if again := lib.UndoRun("run_1", someone); again.Restored != 0 || len(again.Skipped) != 1 {
 		t.Errorf("undoing again: %+v", again)
+	}
+}
+
+// A video whose folder can't be written to is skipped; it doesn't keep
+// the others from being put back.
+func TestUndoRunPutsBackWhatItCan(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes to any folder")
+	}
+	lib := scanned(t, writeMetas(t, map[string]string{"a": "2001-01-01", "b": "2002-01-01", "c": "2003-01-01"}), Options{})
+	for _, id := range []string{"a", "b", "c"} {
+		if _, err := lib.EditMeta(id, ByAI("qwen2.5vl:7b", []string{"run_1"}), func(m *Meta) error {
+			m.Title, m.TitleModel = "Titled "+id, "qwen2.5vl:7b"
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	locked, _ := lib.Get("b")
+	if err := os.Chmod(locked.Dir(), 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(locked.Dir(), 0o755) })
+
+	undone := lib.UndoRun("run_1", someone)
+	if undone.Restored != 2 || len(undone.Skipped) != 1 || undone.Skipped[0].ID != "b" || undone.Skipped[0].Reason == "" {
+		t.Errorf("undone: %+v", undone)
+	}
+	for id, want := range map[string]string{"a": "a", "b": "Titled b", "c": "c"} {
+		if v, _ := lib.Get(id); v.Title != want {
+			t.Errorf("%s after undo: %q, want %q", id, v.Title, want)
+		}
 	}
 }

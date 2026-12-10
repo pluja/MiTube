@@ -87,6 +87,28 @@ func TestWriteAllReplacesNoneIfOneFails(t *testing.T) {
 	assertNoTemps(t, root)
 }
 
+// A group that can't be written is left as it was, all of it, and the
+// others are written.
+func TestWriteGroupsWritesTheOthers(t *testing.T) {
+	root := t.TempDir()
+	kept := filepath.Join(root, "kept.json")
+	os.WriteFile(kept, []byte("old"), 0o644)
+	written, errs := WriteGroups([][]File{
+		{{filepath.Join(root, "a.json"), []byte("new"), 0o644}},
+		{{kept, []byte("new"), 0o644}, {filepath.Join(root, "gone", "history.json"), []byte("new"), 0o644}},
+		{{filepath.Join(root, "b.json"), []byte("new"), 0o644}, {filepath.Join(root, "c.json"), []byte("new"), 0o644}},
+	})
+	if fmt.Sprint(written) != "[1 0 2]" || errs[0] != nil || errs[1] == nil || errs[2] != nil {
+		t.Errorf("written %v: %v", written, errs)
+	}
+	for path, want := range map[string]string{"a.json": "new", "kept.json": "old", "b.json": "new", "c.json": "new"} {
+		if b, _ := os.ReadFile(filepath.Join(root, path)); string(b) != want {
+			t.Errorf("%s: %q, want %q", path, b, want)
+		}
+	}
+	assertNoTemps(t, root)
+}
+
 func assertNoTemps(t *testing.T, root string) {
 	t.Helper()
 	filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {

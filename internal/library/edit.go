@@ -143,9 +143,10 @@ func (l *Library) UpdateMeta(id string, fn func(*Meta) error) (Video, error) {
 }
 
 // UpdateMetas is UpdateMeta for many videos, whose meta.json files are
-// saved together (atomicfile.WriteAll): one at a time, a large batch waits
-// minutes on some disks. A video whose fn fails is left as it was, with
-// its error in failed; one whose meta comes out the same isn't written.
+// saved together (atomicfile.WriteGroups): one at a time, a large batch
+// waits minutes on some disks. A video whose fn fails, or whose files
+// can't be written, is left as it was, with its error in failed; one
+// whose meta comes out the same isn't written.
 // Updates run one at a time, so none undoes another; the library stays
 // readable while they're saved.
 func (l *Library) UpdateMetas(ids []string, fn func(id string, m *Meta) error) (updated map[string]Video, failed map[string]error) {
@@ -183,7 +184,7 @@ func (l *Library) updateMetas(ids []string, by func(field string) Author, fn fun
 		m  Meta
 	}
 	var changes, same []change
-	var files, histories []atomicfile.File
+	var groups [][]atomicfile.File // by change: its meta.json, then its history.json
 	for _, id := range slices.Compact(slices.Sorted(slices.Values(ids))) {
 		l.mu.RLock()
 		v := l.lookup(id)
@@ -222,24 +223,29 @@ func (l *Library) updateMetas(ids []string, by func(field string) Author, fn fun
 			same = append(same, change{id, m})
 		default:
 			changes = append(changes, change{id, m})
-			files = append(files, atomicfile.File{Path: filepath.Join(dir, MetaFile), Data: after, Perm: 0o644})
+			group := []atomicfile.File{{Path: filepath.Join(dir, MetaFile), Data: after, Perm: 0o644}}
 			if len(recorded) > 0 {
-				histories = append(histories, history)
+				group = append(group, history)
 			}
+			groups = append(groups, group)
 		}
 	}
-	written, err := atomicfile.WriteAll(append(files, histories...))
-	if err != nil && written >= len(files) {
-		log.Printf("library: details saved, but not all of their history: %v", err)
-	}
-	written = min(written, len(files))
-	for _, c := range changes[written:] {
-		failed[c.id] = err
+	written, errs := atomicfile.WriteGroups(groups)
+	var saved []change
+	for i, c := range changes {
+		if written[i] == 0 {
+			failed[c.id] = errs[i]
+			continue
+		}
+		if errs[i] != nil {
+			log.Printf("library: %s: details saved, but not their history: %v", c.id, errs[i])
+		}
+		saved = append(saved, c)
 	}
 
 	var shown []change
 	l.mu.Lock()
-	for _, c := range changes[:written] {
+	for _, c := range saved {
 		if l.applyMeta(c.id, c.m) {
 			shown = append(shown, c)
 		} else if l.lookup(c.id) == nil {
@@ -250,7 +256,7 @@ func (l *Library) updateMetas(ids []string, by func(field string) Author, fn fun
 	for _, c := range shown {
 		l.queueFiles(c.id, c.m, jobs.PriorityUpkeep)
 	}
-	for _, c := range append(changes[:written], same...) {
+	for _, c := range append(saved, same...) {
 		if _, gone := failed[c.id]; gone {
 			continue
 		}
