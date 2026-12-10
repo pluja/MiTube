@@ -21,8 +21,8 @@ type Review struct {
 	Tags        []string      `json:"tags"`        // to add
 	Model       string        `json:"model"`
 	At          time.Time     `json:"at"`
-	// What of it someone changed in the video since ("title",
-	// "description"): it can't be accepted as the AI wrote it.
+	// What of it changed in the video since, by someone or a run that
+	// applied its text ("title", "description"): it can't be accepted as the AI wrote it.
 	Changed []string `json:"changed"`
 }
 
@@ -212,7 +212,7 @@ func (r reviewed) author(ai, reviewer library.Author) func(field string) library
 func (r reviewed) apply(m *library.Meta) error {
 	stale := slices.DeleteFunc(r.from.changedIn(*m), func(field string) bool { return r.rewritten[field] })
 	if len(stale) > 0 {
-		return usererr.Error(fmt.Sprintf("Someone changed this video's %s since the AI suggested this. Edit the suggestion to make it yours, or reject it.",
+		return usererr.Error(fmt.Sprintf("This video's %s changed since the AI suggested this. Edit the suggestion to make it yours, or reject it.",
 			strings.Join(stale, " and ")))
 	}
 	if r.title != "" {

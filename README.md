@@ -530,8 +530,8 @@ MITUBE_LLM_MODEL=qwen2.5vl:7b                # must understand images: qwen2.5vl
   as suggested, with the tags it would add. *Accept* takes it as the AI wrote it, *Edit* lets you
   change it first, *Reject* throws it away, and *Accept all on this page* accepts what's shown. In
   the video's history, what you accepted as it was is the AI's, accepted by you; what you rewrote is
-  yours. If someone changed the title or description since the suggestion, it says so and won't
-  accept the AI's text over theirs: edit it or reject it. A video has one suggestion at a time, the
+  yours. If the title or description changed since the suggestion (someone's edit, or a run that
+  applied its text), it says so and won't accept the AI's text over it: edit it or reject it. A video has one suggestion at a time, the
   newest. Suggestions wait in `data/suggestions.json`, so they survive a restart; a video moved to
   the trash takes its suggestion with it. Tags are only added on review, never directly.
 - Frames, faces, what's said and facts go to the configured service; the edit page and Tasks page
@@ -773,7 +773,7 @@ accepts a guest session, but only for that guest's one video.
 | GET | `/media/{id}/video` · `/original` · `/thumb` · `/subtitles` | stream (web copy if any), original download, thumbnail, WebVTT subtitles |
 | GET/POST | `/api/admin/videos/{id}/subtitles` | subtitles: status / make them for one video (admin); for many, a task |
 | GET/POST | `/api/admin/videos/{id}/suggest` | AI title: the suggestion / ask for one (admin); for many, a task |
-| GET | `/api/admin/inbox/suggestions?offset=&limit=` | task runs' suggestions waiting for review, oldest first: `{suggestions: [{id, video, title, description, tags, model, at, changed}], total}`; `video` as it is now, an empty `title` or `description` isn't the AI's to change, `changed` what someone changed since (admin) |
+| GET | `/api/admin/inbox/suggestions?offset=&limit=` | task runs' suggestions waiting for review, oldest first: `{suggestions: [{id, video, title, description, tags, model, at, changed}], total}`; `video` as it is now, an empty `title` or `description` isn't the AI's to change, `changed` what changed in the video since (admin) |
 | POST | `/api/admin/inbox/suggestions/{id}/accept` | put it in its video, optionally with `{title, description, tags}` the reviewer wrote instead (an empty text keeps the video's); refused where the AI's text would replace a change made since; answers the video (admin) |
 | POST | `/api/admin/inbox/suggestions/accept` · `/api/admin/inbox/suggestions/{id}/reject` | `{ids}`: accept each as the AI wrote it, answers `{accepted, skipped: [{id, title, reason}]}`; throw one away (admin) |
 | GET | `/media/person/{name}/photo` | profile photo (family only) |

@@ -162,7 +162,7 @@ func TestReviewingSuggestions(t *testing.T) {
 			t.Errorf("changed since: %v", s)
 		}
 	}
-	if code, e := accept("IMG_0003", nil); code != 400 || !strings.HasPrefix(e["error"].(string), "Someone changed this video's title since") {
+	if code, e := accept("IMG_0003", nil); code != 400 || !strings.HasPrefix(e["error"].(string), "This video's title changed since") {
 		t.Errorf("accepting over a change: %d %v", code, e)
 	}
 	code, all := admin.do("POST", "/api/admin/inbox/suggestions/accept", map[string]any{"ids": []string{idOf("IMG_0003"), idOf("2025-05-05_maya-turns-five")}})

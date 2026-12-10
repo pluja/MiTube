@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { acceptedText, changedText, editsFor } from '../src/lib/suggestions.js';
 
 describe('changedText', () => {
-  it('says what someone changed since', () => {
+  it('says what changed since, whoever changed it', () => {
     assert.equal(changedText([]), '');
-    assert.equal(changedText(['title']), 'Someone changed its title since the AI suggested this.');
-    assert.equal(changedText(['title', 'description']), 'Someone changed its title and description since the AI suggested this.');
+    assert.equal(changedText(['title']), 'Its title changed since the AI suggested this.');
+    assert.equal(changedText(['title', 'description']), 'Its title and description changed since the AI suggested this.');
   });
 });
 

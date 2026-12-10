@@ -225,7 +225,7 @@ func TestAcceptLeavesWhatSomeoneChangedSince(t *testing.T) {
 	if now, _ := s.Reviews(0, 10); !slices.Equal(now[0].Changed, []string{"title"}) || !slices.Equal(now[1].Changed, []string{"description"}) {
 		t.Errorf("changed since: %+v", now)
 	}
-	if _, err := s.Accept(reviews[0].ID, Edits{}, alex); err == nil || !strings.HasPrefix(err.Error(), "Someone changed this video's title since") {
+	if _, err := s.Accept(reviews[0].ID, Edits{}, alex); err == nil || !strings.HasPrefix(err.Error(), "This video's title changed since") {
 		t.Errorf("accepted over a new title: %v", err)
 	}
 	accepted, err := s.AcceptAll([]string{reviews[0].ID, reviews[1].ID, reviews[2].ID, reviews[2].ID}, alex)

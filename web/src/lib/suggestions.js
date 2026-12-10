@@ -2,9 +2,9 @@
 // GET /api/admin/inbox/suggestions answers.
 import { plural } from './format.js';
 
-/** "Someone changed its title since the AI suggested this.", or '' if nobody did. */
+/** "Its title changed since the AI suggested this.", by someone or an AI run that applied its text; '' if nothing did. */
 export function changedText(changed) {
-  return changed.length ? `Someone changed its ${changed.join(' and ')} since the AI suggested this.` : '';
+  return changed.length ? `Its ${changed.join(' and ')} changed since the AI suggested this.` : '';
 }
 
 /** The body that accepts a suggestion as the reviewer edited it: only what the AI may change. */
