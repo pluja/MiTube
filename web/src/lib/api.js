@@ -108,6 +108,17 @@ export const api = {
   suggestions: () => req('GET', '/api/admin/suggest'),
   requestAllSuggestions: () => req('POST', '/api/admin/suggest'),
   redoAllSuggestions: () => req('POST', '/api/admin/suggest/redo'),
+  tasks: () => req('GET', '/api/admin/tasks'),
+  /** request: { kind, scope: { type, value }, onlyMissing, options }, as for startTask. */
+  estimateTask: (request) => req('POST', '/api/admin/tasks/estimate', request),
+  startTask: (request) => req('POST', '/api/admin/tasks', request),
+  /** action: pause | resume | cancel | retry (its failed videos) */
+  controlRun: (id, action) => req('POST', `/api/admin/tasks/runs/${enc(id)}/${action}`),
+  /** action: pause | resume | cancel (what waits) | retry (what failed) */
+  controlQueue: (name, action) => req('POST', `/api/admin/tasks/queues/${enc(name)}/${action}`),
+  pauseAllTasks: () => req('POST', '/api/admin/tasks/pause'),
+  resumeAllTasks: () => req('POST', '/api/admin/tasks/resume'),
+  setTaskSettings: (settings) => req('PUT', '/api/admin/tasks/settings', settings),
   inbox: (params = {}) => req('GET', `/api/admin/inbox?${qs(params)}`),
   /** { ids, decision } or { all: true, decision }; decision: published | hidden | '' (put back) */
   decide: (body) => req('POST', '/api/admin/inbox/decide', body),

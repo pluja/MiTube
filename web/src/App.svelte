@@ -20,6 +20,7 @@
   import Person from './pages/Person.svelte';
   import Inbox from './pages/Inbox.svelte';
   import Faces from './pages/Faces.svelte';
+  import Tasks from './pages/Tasks.svelte';
   import Events from './pages/Events.svelte';
   import Event from './pages/Event.svelte';
   import { session, loadSession } from './lib/session.svelte.js';
@@ -43,6 +44,7 @@
     if (p === '/upload') return { C: Upload };
     if (p === '/inbox') return { C: Inbox };
     if (p === '/faces') return { C: Faces };
+    if (p === '/tasks') return { C: Tasks };
     if (p === '/events') return { C: Events };
     const ev = p.match(/^\/event\/([^/]+)$/);
     if (ev) return { C: Event, props: { id: decodeURIComponent(ev[1]) } };

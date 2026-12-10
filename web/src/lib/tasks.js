@@ -1,0 +1,71 @@
+// The Tasks page's wording and the requests it makes, from what
+// GET /api/admin/tasks answers.
+import { plural, roughly } from './format.js';
+
+/** The catalog as [{ group, kinds }], in the server's order. */
+export function groupCatalog(catalog) {
+  const groups = new Map();
+  for (const kind of catalog) groups.set(kind.group, [...(groups.get(kind.group) ?? []), kind]);
+  return [...groups].map(([group, kinds]) => ({ group, kinds }));
+}
+
+/** A kind with no scopes isn't about videos (looking for new files): it starts at once. */
+export const startsAtOnce = (kind) => kind.scopes.length === 0;
+
+/**
+ * The body of an estimate or a start. form: { scope, value, onlyMissing,
+ * options }, where value is the year, person or source the scope names.
+ */
+export function taskRequest(kind, { scope, value, onlyMissing, options }) {
+  if (startsAtOnce(kind)) return { kind: kind.id };
+  const request = { kind: kind.id, scope: scope === 'all' ? { type: 'all' } : { type: scope, value } };
+  if (kind.onlyMissing === 'choice') request.onlyMissing = onlyMissing;
+  if (kind.options.length) request.options = { ...options };
+  return request;
+}
+
+/** "412 videos, about 6 hours"; subtitles add how much sound there is. */
+export function estimateText({ videos, seconds, audioSeconds }) {
+  if (!videos) return 'No videos need this.';
+  const sound = audioSeconds ? ` with about ${roughly(audioSeconds)} of sound` : '';
+  return `${plural(videos, 'video')}${sound}, ${seconds ? `about ${roughly(seconds)}` : 'not timed yet'}`;
+}
+
+const states = { queued: 'Waiting', running: 'Running', paused: 'Paused', cancelled: 'Cancelled', done: 'Done' };
+
+/** A run's state, for people. */
+export const stateText = (run) => states[run.state] ?? run.state;
+
+/** How far along a run is, 0..1: videos done or failed. */
+export const runShare = (run) => (run.total ? (run.done + run.failedCount) / run.total : 0);
+
+/** "38 of 40 done · 2 failed". */
+export function runProgress(run) {
+  const failed = run.failedCount ? ` · ${run.failedCount} failed` : '';
+  return `${run.done} of ${plural(run.total, 'video')} done${failed}`;
+}
+
+/** How a finished run went, and the badge tone that says so. */
+export function outcome(run) {
+  const failed = run.failedCount ? `, ${run.failedCount} failed` : '';
+  if (run.state === 'cancelled') return { tone: 'neutral', text: `Cancelled after ${run.done} of ${run.total}${failed}` };
+  if (run.error) return { tone: 'bad', text: `Failed: ${run.error}` };
+  if (!run.total) return { tone: 'good', text: 'Done' };
+  return { tone: run.failedCount ? 'warn' : 'good', text: `${plural(run.done, 'video')} done${failed}` };
+}
+
+/** Queues worth showing: busy, holding failures, or paused. */
+export const busyQueues = (queues) => queues.filter((q) => q.working || q.waiting || q.failed || q.paused);
+
+/** "Now: Beach day (45%) · 12 waiting · 2 failed · about 20 minutes left". */
+export function queueText(queue) {
+  const parts = [];
+  if (queue.working) {
+    const percent = queue.working.progress ? ` (${Math.floor(queue.working.progress * 100)}%)` : '';
+    parts.push(`Now: ${queue.working.title}${percent}`);
+  }
+  if (queue.waiting) parts.push(`${queue.waiting} waiting`);
+  if (queue.failed) parts.push(`${queue.failed} failed`);
+  if (queue.left) parts.push(`about ${roughly(queue.left)} left`);
+  return parts.join(' · ') || 'Nothing to do';
+}

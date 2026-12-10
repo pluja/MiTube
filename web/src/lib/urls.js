@@ -8,3 +8,5 @@ export const eventUrl = (id) => `/event/${encodeURIComponent(id)}`;
 export const faceUrl = (f) => `/media/faces/${encodeURIComponent(f.video)}/${f.n}?scan=${encodeURIComponent(f.scan)}`;
 export const faceKey = (f) => `${f.video}/${f.scan}/${f.n}`;
 export const filterUrl = (key, value) => `/results?${key}=${encodeURIComponent(value)}`;
+/** The Tasks page; with a kind, it opens that task's form. */
+export const tasksUrl = (kind) => (kind ? `/tasks?start=${encodeURIComponent(kind)}` : '/tasks');

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { editUrl, eventUrl, faceKey, faceUrl, filterUrl, personUrl, playlistUrl, watchAtUrl, watchUrl } from '../src/lib/urls.js';
+import { editUrl, eventUrl, faceKey, faceUrl, filterUrl, personUrl, playlistUrl, tasksUrl, watchAtUrl, watchUrl } from '../src/lib/urls.js';
 
 describe('page URLs', () => {
   it('escape what they are given', () => {
@@ -23,6 +23,11 @@ describe('page URLs', () => {
   it('filterUrl searches for one value', () => {
     assert.equal(filterUrl('tag', 'summer & sea'), '/results?tag=summer%20%26%20sea');
     assert.equal(filterUrl('year', 1990), '/results?year=1990');
+  });
+
+  it('tasksUrl can open one task\'s form', () => {
+    assert.equal(tasksUrl(), '/tasks');
+    assert.equal(tasksUrl('subtitles.make'), '/tasks?start=subtitles.make');
   });
 });
 

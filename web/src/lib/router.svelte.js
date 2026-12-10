@@ -29,7 +29,7 @@ addEventListener('click', (e) => {
   navigate(a.href);
 });
 
-export { watchUrl, watchAtUrl, playlistUrl, personUrl, editUrl, eventUrl, faceUrl, faceKey, filterUrl } from './urls.js';
+export { watchUrl, watchAtUrl, playlistUrl, personUrl, editUrl, eventUrl, faceUrl, faceKey, filterUrl, tasksUrl } from './urls.js';
 
 export function setTitle(title) {
   document.title = title ? `${title} - MiTube` : 'MiTube';

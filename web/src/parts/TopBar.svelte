@@ -7,6 +7,7 @@
   import Avatar from '../ui/Avatar.svelte';
   import { session, isAdmin, logout } from '../lib/session.svelte.js';
   import { theme, toggleTheme } from '../lib/theme.svelte.js';
+  import { tasksUrl } from '../lib/router.svelte.js';
 
   let { onmenu } = $props();
   let mobileSearch = $state(false);
@@ -36,6 +37,7 @@
         <div class="who"><Avatar name={session.user?.name} accountId={session.user?.id} size={40} /><div><b>{session.user?.name}</b><span>{isAdmin() ? 'Admin' : 'Family'}</span></div></div>
         {#if isAdmin()}
           <MenuItem icon="group" href="/admin">Family &amp; sharing</MenuItem>
+          <MenuItem icon="schedule" href={tasksUrl()}>Tasks</MenuItem>
           {#if import.meta.env.DEV}
             <MenuItem icon="palette" href="/styleguide">Design system</MenuItem>
           {/if}

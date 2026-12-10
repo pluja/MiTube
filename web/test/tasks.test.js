@@ -1,0 +1,100 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  busyQueues, estimateText, groupCatalog, outcome, queueText, runProgress, runShare, startsAtOnce, stateText, taskRequest,
+} from '../src/lib/tasks.js';
+
+const kind = (fields) => ({ id: 'library.web', group: 'Library', scopes: ['all', 'year', 'person', 'source'], onlyMissing: 'choice', options: [], ...fields });
+const run = (fields) => ({ state: 'done', total: 40, done: 40, failedCount: 0, ...fields });
+
+describe('the catalog', () => {
+  it('keeps groups and kinds in the order the server sends them', () => {
+    const catalog = [kind({ id: 'a', group: 'Library' }), kind({ id: 'b', group: 'Faces' }), kind({ id: 'c', group: 'Library' })];
+    assert.deepEqual(groupCatalog(catalog).map((g) => [g.group, g.kinds.map((k) => k.id)]), [['Library', ['a', 'c']], ['Faces', ['b']]]);
+  });
+
+  it('starts a kind that is not about videos at once', () => {
+    assert.equal(startsAtOnce(kind({ scopes: [] })), true);
+    assert.equal(startsAtOnce(kind()), false);
+  });
+});
+
+describe('taskRequest', () => {
+  const form = { scope: 'year', value: '1996', onlyMissing: false, options: { language: 'es' } };
+
+  it('names the scope, and onlyMissing only when it is a choice', () => {
+    assert.deepEqual(taskRequest(kind(), form), { kind: 'library.web', scope: { type: 'year', value: '1996' }, onlyMissing: false });
+    assert.deepEqual(taskRequest(kind({ onlyMissing: 'always' }), form), { kind: 'library.web', scope: { type: 'year', value: '1996' } });
+  });
+
+  it('drops the value for all videos', () => {
+    assert.deepEqual(taskRequest(kind({ onlyMissing: 'never' }), { ...form, scope: 'all' }), { kind: 'library.web', scope: { type: 'all' } });
+  });
+
+  it('sends options only to kinds that take them', () => {
+    const subtitles = kind({ id: 'subtitles.make', onlyMissing: 'always', options: [{ id: 'language', title: 'Language', choices: [] }] });
+    assert.deepEqual(taskRequest(subtitles, { ...form, scope: 'person', value: 'Maya' }),
+      { kind: 'subtitles.make', scope: { type: 'person', value: 'Maya' }, options: { language: 'es' } });
+  });
+
+  it('sends only the kind for one that starts at once', () => {
+    assert.deepEqual(taskRequest(kind({ id: 'library.rescan', scopes: [] }), form), { kind: 'library.rescan' });
+  });
+});
+
+describe('estimateText', () => {
+  it('says how many videos and about how long', () => {
+    assert.equal(estimateText({ videos: 412, seconds: 6 * 3600 }), '412 videos, about 6 hours');
+    assert.equal(estimateText({ videos: 1, seconds: 30 }), '1 video, about a minute');
+  });
+
+  it('says when nothing was timed yet', () => {
+    assert.equal(estimateText({ videos: 3, seconds: 0 }), '3 videos, not timed yet');
+  });
+
+  it('adds how much sound goes to a service that charges by it', () => {
+    assert.equal(estimateText({ videos: 12, seconds: 600, audioSeconds: 3.5 * 3600 }), '12 videos with about 3.5 hours of sound, about 10 minutes');
+  });
+
+  it('says when no video needs it', () => {
+    assert.equal(estimateText({ videos: 0, seconds: 0 }), 'No videos need this.');
+  });
+});
+
+describe('runs', () => {
+  it('count failed videos as finished', () => {
+    assert.equal(runShare(run({ state: 'running', done: 10, failedCount: 10 })), 0.5);
+    assert.equal(runShare(run({ total: 0, done: 0 })), 0);
+    assert.equal(runProgress(run({ done: 38, failedCount: 2 })), '38 of 40 videos done · 2 failed');
+    assert.equal(runProgress(run({ total: 1, done: 0 })), '0 of 1 video done');
+  });
+
+  it('name their state', () => {
+    assert.equal(stateText(run({ state: 'queued' })), 'Waiting');
+    assert.equal(stateText(run({ state: 'paused' })), 'Paused');
+  });
+
+  it('say how they went', () => {
+    assert.deepEqual(outcome(run()), { tone: 'good', text: '40 videos done' });
+    assert.deepEqual(outcome(run({ done: 38, failedCount: 2 })), { tone: 'warn', text: '38 videos done, 2 failed' });
+    assert.deepEqual(outcome(run({ state: 'cancelled', done: 12 })), { tone: 'neutral', text: 'Cancelled after 12 of 40' });
+    assert.deepEqual(outcome(run({ total: 0, done: 0 })), { tone: 'good', text: 'Done' });
+    assert.deepEqual(outcome(run({ total: 0, done: 0, error: 'The disk is gone.' })), { tone: 'bad', text: 'Failed: The disk is gone.' });
+  });
+});
+
+describe('queues', () => {
+  const idle = { name: 'storyboard', working: null, waiting: 0, failed: 0, paused: false, left: 0 };
+
+  it('show only those with something to say', () => {
+    const queues = [idle, { ...idle, name: 'web copy', waiting: 2 }, { ...idle, name: 'faces', paused: true }, { ...idle, name: 'probe', failed: 1 }];
+    assert.deepEqual(busyQueues(queues).map((q) => q.name), ['web copy', 'faces', 'probe']);
+  });
+
+  it('say what they are doing', () => {
+    const busy = { ...idle, working: { id: 'v1', title: 'Beach day', progress: 0.456 }, waiting: 12, failed: 2, left: 1200 };
+    assert.equal(queueText(busy), 'Now: Beach day (45%) · 12 waiting · 2 failed · about 20 minutes left');
+    assert.equal(queueText({ ...idle, working: { id: 'v1', title: 'Beach day', progress: 0 } }), 'Now: Beach day');
+    assert.equal(queueText({ ...idle, paused: true }), 'Nothing to do');
+  });
+});
