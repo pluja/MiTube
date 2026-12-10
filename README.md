@@ -206,7 +206,10 @@ file, so newer versions can re-read it once to fill in what they learned. When n
 video was filmed (a digitized film, say), `date` is the file's age and `"dateGuessed": true` says so:
 it's not used for titles, and a date from the camera or from you replaces it.
 `"downloadable": true` lets family members download the video (see below).
-`checksum` is the original's fingerprint: `sha256` (what `sha256sum video.mp4` prints), its `size`
+`titleModel` and `descriptionModel` name the AI model that wrote the title or the description (see
+[Suggested titles and descriptions](#suggested-titles-and-descriptions)); each goes once someone
+changes that text, which is then theirs. A description from before `descriptionModel` counts as
+someone's. `checksum` is the original's fingerprint: `sha256` (what `sha256sum video.mp4` prints), its `size`
 and when it was `taken`, so a file that changed or was damaged can be found (see
 [Checking files for damage](#checking-files-for-damage)).
 
@@ -227,8 +230,8 @@ sense without MiTube.
 
 **History:** each change to a video's title, description, date, tags, people, who filmed it and
 whether family can download it is kept next to it in `history.json`: when, who, and the field before
-and after, as `meta.json` writes it (a title with `autoTitle` and `titleModel`, a date with
-`dateGuessed`):
+and after, as `meta.json` writes it (a title with `autoTitle` and `titleModel`, a description with
+`descriptionModel`, a date with `dateGuessed`):
 
 ```json
 {
@@ -246,7 +249,8 @@ and after, as `meta.json` writes it (a title with `autoTitle` and `titleModel`, 
 ```
 
 `by` is a person (`"kind": "person"`, their `account` ID and their `name` then), an AI (`"ai"`,
-its `model`, and the task `runs` it did it in) or MiTube (`"mitube"`): what it changes by itself in a
+its `model`, the task `runs` it did it in and, for a suggestion someone accepted in the Inbox as the
+AI wrote it, their `account` and `name`) or MiTube (`"mitube"`): what it changes by itself in a
 video it had read before, such as a date from the camera when a newer MiTube reads the file again, or
 the people whose faces were named. What MiTube fills in for a new video isn't listed; the details an
 upload was given are, without `old`. The 200 newest changes are kept.
@@ -262,6 +266,7 @@ data/
   search/<model>.bin   fingerprints of the videos' frames, for search by what's in the picture
   sources.json         settings for each source (see below)
   sources/<video>/     MiTube's files for a source video: meta.json, thumb.jpg, comments.json, web.mp4
+  suggestions.json     the AI's titles and descriptions waiting for review in the Inbox
   tasks.json           Tasks page: settings, task runs (unfinished, and the last 100), how long jobs take
 ```
 
@@ -434,7 +439,7 @@ for many videos at once.
   subtitles…) with what it's doing and about how long is left. Pause, resume or cancel any of
   them, pause everything at once, or retry what failed.
 - **Start a task:** look for new files; make web copies, small copies, seek previews or missing
-  thumbnails; find faces; make subtitles; title untitled videos or redo AI titles. Pick all videos,
+  thumbnails; find faces; make subtitles; suggest titles and descriptions, or redo the AI's. Pick all videos,
   a year, a person or a source, and for some tasks whether to redo what's already there. Before you
   start, it says how many videos that is (and how many it skips) and about how long it takes, and
   for AI tasks which service gets the video data. A task whose service isn't set up is greyed out,
@@ -511,10 +516,21 @@ MITUBE_LLM_MODEL=qwen2.5vl:7b                # must understand images: qwen2.5vl
   the video is about that person ("Nora's 6th birthday piñata").
 - On a video's edit page, *Suggest title, description and tags* shows a suggestion; *Use all*, *Use
   title* or *Use description* fill in the form, and nothing changes until you save.
-- On the Tasks page, *Title untitled videos* does the videos whose title MiTube made up from their
-  date or file name, and *Redo AI titles* does those an AI titled again. Titles someone wrote or
-  changed are never touched, a description is only added where there was none, and `"titleModel"`
-  in `meta.json` records which model wrote it.
+  Saved, what you used is yours.
+- On the Tasks page, *Suggest titles and descriptions* does the videos whose title MiTube made up
+  from their date or file name, or that have no description, and *Redo AI titles and descriptions*
+  does again what an AI wrote that nobody changed since. Each run either sends its suggestions to
+  the Inbox for review (the default) or applies them directly. Either way, a title someone wrote and
+  a description someone wrote or changed are never replaced; `"titleModel"` and
+  `"descriptionModel"` in `meta.json` record which model wrote them.
+- **Review in the Inbox:** *Review AI suggestions* shows each video's title and description now and
+  as suggested, with the tags it would add. *Accept* takes it as the AI wrote it, *Edit* lets you
+  change it first, *Reject* throws it away, and *Accept all on this page* accepts what's shown. In
+  the video's history, what you accepted as it was is the AI's, accepted by you; what you rewrote is
+  yours. If someone changed the title or description since the suggestion, it says so and won't
+  accept the AI's text over theirs: edit it or reject it. A video has one suggestion at a time, the
+  newest. Suggestions wait in `data/suggestions.json`, so they survive a restart; a video moved to
+  the trash takes its suggestion with it. Tags are only added on review, never directly.
 - Frames, faces, what's said and facts go to the configured service; the edit page and Tasks page
   name it. With a cloud service, that means pictures from your videos leave your server.
 
@@ -754,12 +770,15 @@ accepts a guest session, but only for that guest's one video.
 | GET | `/media/{id}/video` · `/original` · `/thumb` · `/subtitles` | stream (web copy if any), original download, thumbnail, WebVTT subtitles |
 | GET/POST | `/api/admin/videos/{id}/subtitles` | subtitles: status / make them for one video (admin); for many, a task |
 | GET/POST | `/api/admin/videos/{id}/suggest` | AI title: the suggestion / ask for one (admin); for many, a task |
+| GET | `/api/admin/inbox/suggestions?offset=&limit=` | task runs' suggestions waiting for review, oldest first: `{suggestions: [{id, video, title, description, tags, model, at, changed}], total}`; `video` as it is now, an empty `title` or `description` isn't the AI's to change, `changed` what someone changed since (admin) |
+| POST | `/api/admin/inbox/suggestions/{id}/accept` | put it in its video, optionally with `{title, description, tags}` the reviewer wrote instead (an empty text keeps the video's); refused where the AI's text would replace a change made since; answers the video (admin) |
+| POST | `/api/admin/inbox/suggestions/accept` · `/api/admin/inbox/suggestions/{id}/reject` | `{ids}`: accept each as the AI wrote it, answers `{accepted, skipped: [{id, title, reason}]}`; throw one away (admin) |
 | GET | `/media/person/{name}/photo` | profile photo (family only) |
 | GET | `/api/admin/faces` | faces: how many videos are scanned and faces named (admin) |
 | GET | `/api/admin/faces/review` · `/api/admin/videos/{id}/faces` | groups of faces to name; one video's faces (admin) |
 | POST | `/api/admin/faces/decide` | `{action: name\|not\|ignore, name, faces: [{video, n, scan}]}`, answers `{before}`; `{action: restore, states: before}` undoes it. Refused if a face's `scan` isn't its video's latest (admin) |
 | GET | `/media/faces/{id}/{n}?scan=` | one face's picture, while `scan` is its video's latest (family only) |
-| GET | `/api/live` | server-sent events (family only): `library`, `video` `{id}`; for admins also `tasks` (runs and queues, at most once a second) and `inbox` (its counts) |
+| GET | `/api/live` | server-sent events (family only): `library`, `video` `{id}`; for admins also `tasks` (runs and queues, at most once a second) and `inbox` (its counts, AI suggestions waiting for review included) |
 | GET/POST | `/api/admin/tasks` | the Tasks page: kinds of task, runs, queues, history, settings / start a run `{kind, scope: {type, value}, onlyMissing, options}` (admin). A run lists its first 50 failures and notes, `[{id, title, note}]`, with `failedCount` and `noteCount` |
 | POST | `/api/admin/tasks/estimate` | how many videos a run would cover and about how long it takes; `skipped`: how many it can't do yet (a check, those without a fingerprint) (admin) |
 | POST | `/api/admin/tasks/runs/{id}/pause` · `/resume` · `/cancel` · `/retry` | control one run (admin) |
