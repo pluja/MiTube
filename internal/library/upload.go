@@ -16,6 +16,7 @@ import (
 	"unicode"
 
 	"mitube/internal/atomicfile"
+	"mitube/internal/jobs"
 	"mitube/internal/usererr"
 )
 
@@ -138,7 +139,7 @@ func (l *Library) FinishUpload(id string, d Details, dateAuto bool) (Video, erro
 		return Video{}, usererr.Error("The upload isn't complete yet.")
 	}
 	part, state, _ := l.uploadPaths(id)
-	v, err := l.placeVideo(part, "", "video"+strings.ToLower(filepath.Ext(u.Name)), u.Name, d, dateAuto, nil)
+	v, err := l.placeVideo(part, "", "video"+strings.ToLower(filepath.Ext(u.Name)), u.Name, d, dateAuto, nil, jobs.PriorityWaiting)
 	if err == nil {
 		os.Remove(state)
 	}
@@ -149,8 +150,8 @@ func (l *Library) FinishUpload(id string, d Details, dateAuto bool) (Video, erro
 // date's year folder. name is the original file name, for a made-up
 // title. With guessed, d.Date is only the file's age. adjust, if given,
 // sees the new folder and its meta before the video is shown, so what it
-// adds is there from the start.
-func (l *Library) placeVideo(src, parent, file, name string, d Details, guessed bool, adjust func(dir string, m *Meta)) (Video, error) {
+// adds is there from the start. urgency is how urgent the work on it is.
+func (l *Library) placeVideo(src, parent, file, name string, d Details, guessed bool, adjust func(dir string, m *Meta), urgency jobs.Priority) (Video, error) {
 	if err := d.Clean(); err != nil {
 		return Video{}, err
 	}
@@ -205,7 +206,7 @@ func (l *Library) placeVideo(src, parent, file, name string, d Details, guessed 
 	if err := writeMeta(dir, &m); err != nil {
 		return Video{}, err
 	}
-	return l.AddFolder(dir)
+	return l.AddFolder(dir, urgency)
 }
 
 // newFolder creates parent/base, or base-2, base-3… if the name is taken

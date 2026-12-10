@@ -863,3 +863,50 @@ func TestImportRenamesReservedFileNames(t *testing.T) {
 		}
 	}
 }
+
+// New folders and videos are noticed without a rescan; what MiTube writes
+// into a video's folder (meta.json, copies, pictures) doesn't count.
+func TestFoldersChanged(t *testing.T) {
+	root, data, sources := t.TempDir(), t.TempDir(), t.TempDir()
+	write := func(path string) {
+		t.Helper()
+		os.MkdirAll(filepath.Dir(path), 0o755)
+		if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	beach := filepath.Join(root, "2001", "2001-07-01_beach-day")
+	write(filepath.Join(beach, "video.mp4"))
+	write(filepath.Join(sources, "Old NAS", "2019", "IMG_0001.mp4"))
+	lib := openLib(t, root, Options{Sources: sources, Data: data})
+	check := func(want bool, after string) {
+		t.Helper()
+		changed, err := lib.FoldersChanged()
+		if err != nil || changed != want {
+			t.Errorf("after %s: changed %v (%v), want %v", after, changed, err, want)
+		}
+	}
+	check(false, "the first look")
+	check(false, "nothing")
+
+	if err := writeMeta(beach, &Meta{Title: "Beach day", Video: "video.mp4"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, own := range []string{ThumbFile, WebFile, StoryboardFile, "video.en.vtt", ".web.mp4.tmp.mp4"} {
+		write(filepath.Join(beach, own))
+	}
+	check(false, "MiTube's own files")
+
+	write(filepath.Join(root, "2001", "2001-08-01_garden", "video.mp4"))
+	check(true, "a new video folder")
+	check(false, "nothing more")
+	write(filepath.Join(beach, "second take.mov"))
+	check(true, "a second video in a folder")
+	write(filepath.Join(sources, "Old NAS", "2019", "IMG_0002.mp4"))
+	check(true, "a new video in a source")
+	if err := os.RemoveAll(filepath.Join(root, "2001", "2001-08-01_garden")); err != nil {
+		t.Fatal(err)
+	}
+	check(true, "a folder removed")
+	check(false, "nothing more")
+}

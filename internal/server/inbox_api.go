@@ -25,6 +25,35 @@ func (s *Server) inbox(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	})
 }
 
+// inboxCounts are the numbers the Inbox shows; those of a service that
+// isn't set up are 0.
+type inboxCounts struct {
+	Loose        int `json:"loose"`   // folders to split
+	Waiting      int `json:"waiting"` // source videos to publish or hide
+	Hidden       int `json:"hidden"`
+	NoSubtitles  int `json:"noSubtitles"` // videos with sound
+	Untitled     int `json:"untitled"`    // titles MiTube made up
+	AITitled     int `json:"aiTitled"`
+	UnnamedFaces int `json:"unnamedFaces"`
+}
+
+func (s *Server) inboxCounts() inboxCounts {
+	_, waiting := s.lib.Inbox(false, 0, 0)
+	_, hidden := s.lib.Inbox(true, 0, 0)
+	c := inboxCounts{Loose: len(s.lib.Loose()), Waiting: waiting, Hidden: hidden}
+	if s.subtitles.Enabled() {
+		c.NoSubtitles = len(s.subtitles.Missing())
+	}
+	if s.suggest.Enabled() {
+		c.Untitled, c.AITitled = len(s.suggest.Untitled()), len(s.suggest.AITitled())
+	}
+	if s.faces.Enabled() {
+		o := s.faces.Overview()
+		c.UnnamedFaces = o.Faces - o.Named
+	}
+	return c
+}
+
 func (s *Server) splitFolder(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	var body struct{ Path string }
 	if !readJSON(w, r, &body) {

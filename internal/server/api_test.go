@@ -1,7 +1,9 @@
 package server
 
 import (
+	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -26,6 +29,7 @@ import (
 	"mitube/internal/progress"
 	"mitube/internal/subtitles"
 	"mitube/internal/suggest"
+	"mitube/internal/tasks"
 )
 
 type client struct {
@@ -82,7 +86,11 @@ func setupServerWith(t *testing.T, opt library.Options, configure ...func(*Deps)
 	web := fstest.MapFS{"index.html": {Data: []byte("<html>")}}
 	pls, _ := playlists.Open(root)
 	ppl, _ := people.Open(root)
-	d := Deps{Library: lib, Auth: st, Progress: prog, Playlists: pls, People: ppl, Web: web}
+	runs, err := tasks.Open(filepath.Join(data, "tasks.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := Deps{Library: lib, Auth: st, Progress: prog, Playlists: pls, People: ppl, Tasks: runs, Web: web}
 	for _, f := range configure {
 		f(&d)
 	}
@@ -90,7 +98,13 @@ func setupServerWith(t *testing.T, opt library.Options, configure ...func(*Deps)
 	h.Scan()
 	lib.Wait()
 	srv := httptest.NewServer(h)
-	t.Cleanup(srv.Close)
+	t.Cleanup(func() {
+		h.CloseStreams()
+		srv.Close()
+		if err := h.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	return srv, st
 }
 
@@ -1068,5 +1082,154 @@ func TestAITitles(t *testing.T) {
 		} else if time.Now().After(deadline) {
 			t.Fatalf("redo still going: %v", o)
 		}
+	}
+}
+
+// guestOn is a client that opened a guest link to one video.
+func guestOn(t *testing.T, srv *httptest.Server, admin *client) *client {
+	t.Helper()
+	_, link := admin.do("POST", "/api/admin/guest-links", map[string]any{"videoId": "2026-01-01_shared", "days": 1})
+	guest := newClient(t, srv.URL)
+	if code, _ := guest.do("POST", "/api/guest/open", map[string]string{"token": link["token"].(string)}); code != 200 {
+		t.Fatalf("guest open: %d", code)
+	}
+	return guest
+}
+
+func TestTasksAreAdminOnly(t *testing.T) {
+	srv, st := setupServer(t)
+	admin, fam := adminAndFamilyOn(t, srv, st)
+	guest, anonymous := guestOn(t, srv, admin), newClient(t, srv.URL)
+	routes := []struct{ method, path string }{
+		{"GET", "/api/admin/tasks"},
+		{"POST", "/api/admin/tasks"},
+		{"POST", "/api/admin/tasks/estimate"},
+		{"PUT", "/api/admin/tasks/settings"},
+		{"POST", "/api/admin/tasks/pause"},
+		{"POST", "/api/admin/tasks/resume"},
+	}
+	for _, action := range []string{"pause", "resume", "cancel", "retry"} {
+		routes = append(routes, struct{ method, path string }{"POST", "/api/admin/tasks/runs/run_1/" + action},
+			struct{ method, path string }{"POST", "/api/admin/tasks/queues/probe/" + action})
+	}
+	body := map[string]any{"kind": "library.rescan", "heavyJobs": 1}
+	for _, r := range routes {
+		for _, c := range []struct {
+			who  string
+			c    *client
+			want int
+		}{{"family", fam, 403}, {"guest", guest, 401}, {"anonymous", anonymous, 401}} {
+			if code, _ := c.c.do(r.method, r.path, body); code != c.want {
+				t.Errorf("%s %s %s: %d, want %d", c.who, r.method, r.path, code, c.want)
+			}
+		}
+	}
+	if _, res := admin.do("GET", "/api/admin/tasks", nil); res["paused"] != false {
+		t.Errorf("nobody paused anything: %v", res["paused"])
+	}
+}
+
+func TestTaskRun(t *testing.T) {
+	srv, st := setupServer(t)
+	admin, _ := adminAndFamilyOn(t, srv, st)
+	code, overview := admin.do("GET", "/api/admin/tasks", nil)
+	if code != 200 || len(overview["catalog"].([]any)) == 0 || overview["settings"].(map[string]any)["heavyJobs"] != 1.0 {
+		t.Fatalf("overview: %d %v", code, overview)
+	}
+	for _, q := range overview["queues"].([]any) {
+		if q := q.(map[string]any); q["title"] == q["name"] {
+			t.Errorf("queue %s has no title", q["name"])
+		}
+	}
+
+	// The test videos aren't videos: no thumbnail can be made of them.
+	req := map[string]any{"kind": "library.thumbnails", "scope": map[string]string{"type": "year", "value": "2026"}}
+	if code, e := admin.do("POST", "/api/admin/tasks/estimate", req); code != 200 || e["videos"] != 2.0 {
+		t.Fatalf("estimate: %d %v", code, e)
+	}
+	code, run := admin.do("POST", "/api/admin/tasks", req)
+	if code != 200 || run["title"] != "Make missing thumbnails · 2026" || run["by"].(map[string]any)["name"] != "Alex" {
+		t.Fatalf("start: %d %v", code, run)
+	}
+	var history []any
+	for deadline := time.Now().Add(20 * time.Second); len(history) == 0 && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		_, overview = admin.do("GET", "/api/admin/tasks", nil)
+		history = overview["history"].([]any)
+	}
+	if len(history) != 1 {
+		t.Fatalf("the run never finished: %v", overview["runs"])
+	}
+	if got := history[0].(map[string]any); got["id"] != run["id"] || got["state"] != "done" || got["failedCount"] != 2.0 {
+		t.Errorf("finished run: %v", got)
+	}
+
+	if code, res := admin.do("PUT", "/api/admin/tasks/settings", map[string]any{"heavyJobs": 0}); code != 400 || res["error"] == nil {
+		t.Errorf("no heavy jobs at all: %d %v", code, res)
+	}
+	if code, _ := admin.do("POST", "/api/admin/tasks/queues/nonsense/pause", nil); code != 404 {
+		t.Errorf("pausing a queue that isn't: %d", code)
+	}
+}
+
+// stream reads a live event stream's event names until the test ends.
+func stream(t *testing.T, c *client, url string) (*http.Response, <-chan string) {
+	t.Helper()
+	req, _ := http.NewRequest("GET", url+"/api/live", nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	res, err := c.c.Do(req.WithContext(ctx))
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := make(chan string, 100)
+	go func() {
+		defer res.Body.Close()
+		sc := bufio.NewScanner(res.Body)
+		for sc.Scan() {
+			if name, ok := strings.CutPrefix(sc.Text(), "event: "); ok {
+				events <- name
+			}
+		}
+	}()
+	return res, events
+}
+
+func expectEvent(t *testing.T, events <-chan string, want string) []string {
+	t.Helper()
+	var seen []string
+	for timeout := time.After(10 * time.Second); ; {
+		select {
+		case name := <-events:
+			if seen = append(seen, name); name == want {
+				return seen
+			}
+		case <-timeout:
+			t.Fatalf("no %s event; saw %v", want, seen)
+		}
+	}
+}
+
+func TestLiveEvents(t *testing.T) {
+	srv, st := setupServer(t)
+	admin, fam := adminAndFamilyOn(t, srv, st)
+	for who, c := range map[string]*client{"guest": guestOn(t, srv, admin), "anonymous": newClient(t, srv.URL)} {
+		if code, _ := c.do("GET", "/api/live", nil); code != 401 {
+			t.Errorf("%s: %d, want 401", who, code)
+		}
+	}
+
+	res, family := stream(t, fam, srv.URL)
+	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "text/event-stream" || res.Header.Get("X-Accel-Buffering") != "no" {
+		t.Fatalf("stream: %d %v", res.StatusCode, res.Header)
+	}
+	_, admins := stream(t, admin, srv.URL)
+	expectEvent(t, admins, "tasks")
+
+	admin.do("PATCH", "/api/admin/videos/2026-01-01_shared", map[string]any{"title": "Beach day", "date": "2026-01-01"})
+	expectEvent(t, family, "video")
+	admin.do("POST", "/api/rescan", nil)
+	seen := expectEvent(t, family, "library")
+	if slices.Contains(seen, "tasks") || slices.Contains(seen, "inbox") {
+		t.Errorf("family members were told admins' news: %v", seen)
 	}
 }

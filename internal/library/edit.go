@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"mitube/internal/atomicfile"
+	"mitube/internal/jobs"
 	"mitube/internal/usererr"
 )
 
@@ -100,7 +101,8 @@ func cleanList(in []string, what string) ([]string, error) {
 	return out, nil
 }
 
-func (l *Library) AddFolder(dir string) (Video, error) {
+// AddFolder: p is how urgent the work on the new video is.
+func (l *Library) AddFolder(dir string, p jobs.Priority) (Video, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return Video{}, err
@@ -119,8 +121,9 @@ func (l *Library) AddFolder(dir string) (Video, error) {
 	}
 	l.show(v)
 	l.touch(v.ID)
+	l.libraryChanged()
 	l.mu.Unlock()
-	l.enqueue(v)
+	l.enqueue(v, p)
 	got, _ := l.Get(v.ID)
 	return got, nil
 }
@@ -196,7 +199,7 @@ func (l *Library) UpdateMetas(ids []string, fn func(id string, m *Meta) error) (
 	}
 	l.mu.Unlock()
 	for _, c := range shown {
-		l.queueFiles(c.id, c.m)
+		l.queueFiles(c.id, c.m, jobs.PriorityUpkeep)
 	}
 	for _, c := range append(changes[:written], same...) {
 		if _, gone := failed[c.id]; gone {
@@ -232,7 +235,12 @@ func (l *Library) applyMeta(id string, m Meta) (nowShown bool) {
 	if subtitlesChanged {
 		v.loadTranscript()
 	}
-	return l.place(v) && !wasShown
+	isShown := l.place(v)
+	l.videoChanged(id)
+	if isShown != wasShown {
+		l.libraryChanged()
+	}
+	return isShown && !wasShown
 }
 
 func (l *Library) SetDetails(id string, d Details) (Video, error) {
@@ -279,6 +287,7 @@ func (l *Library) Trash(id string) error {
 	}
 	l.unshow(v)
 	l.touch(id)
+	l.libraryChanged()
 	return nil
 }
 
@@ -311,6 +320,7 @@ func (l *Library) refreshed(id string) (Video, error) {
 	l.mu.Lock()
 	if v := l.lookup(id); v != nil {
 		v.refreshPictures()
+		l.videoChanged(id)
 	}
 	l.mu.Unlock()
 	v, _ := l.Find(id)

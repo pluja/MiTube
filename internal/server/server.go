@@ -21,6 +21,7 @@ import (
 	"mitube/internal/social"
 	"mitube/internal/subtitles"
 	"mitube/internal/suggest"
+	"mitube/internal/tasks"
 )
 
 const (
@@ -44,7 +45,8 @@ type Deps struct {
 	Subtitles *subtitles.Service // optional AI: each works only if configured
 	Suggest   *suggest.Service
 	Faces     *faces.Service
-	Web       fs.FS // the built frontend
+	Tasks     *tasks.Manager // opened, not started
+	Web       fs.FS          // the built frontend
 }
 
 type Server struct {
@@ -57,6 +59,8 @@ type Server struct {
 	subtitles *subtitles.Service
 	suggest   *suggest.Service
 	faces     *faces.Service
+	tasks     *tasks.Manager
+	live      *hub
 	web       fs.FS
 	mux       *http.ServeMux
 	opt       Options
@@ -71,7 +75,7 @@ type Server struct {
 func New(d Deps, opt Options) *Server {
 	s := &Server{
 		lib: d.Library, auth: d.Auth, social: d.Social, progress: d.Progress, playlists: d.Playlists, people: d.People,
-		subtitles: d.Subtitles, suggest: d.Suggest, faces: d.Faces,
+		subtitles: d.Subtitles, suggest: d.Suggest, faces: d.Faces, tasks: d.Tasks, live: newHub(),
 		web: d.Web, mux: http.NewServeMux(), opt: opt,
 		loginLimit: auth.NewLimiter(10, 15*time.Minute),
 		tokenLimit: auth.NewLimiter(20, 15*time.Minute),
@@ -89,6 +93,10 @@ func New(d Deps, opt Options) *Server {
 	if s.faces == nil {
 		s.faces = faces.New(d.Library, ai.Endpoint{}, nil)
 	}
+	s.lib.Watch(s.live)
+	s.lib.Jobs().Watch(s.live.jobChanged)
+	s.tasks.Start(tasks.Services{Library: s.lib, Subtitles: s.subtitles, Suggest: s.suggest, Faces: s.faces,
+		Rescan: s.Scan, OnChange: s.live.tasksChanged})
 	m := s.mux
 
 	m.HandleFunc("GET /api/auth/me", s.me)
@@ -106,6 +114,7 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("GET /api/progress", s.user(s.getProgress))
 	m.HandleFunc("PUT /api/progress/{id}", s.user(s.putProgress))
 	m.HandleFunc("GET /api/home", s.user(s.home))
+	m.HandleFunc("GET /api/live", s.user(s.liveEvents))
 	m.HandleFunc("GET /api/events", s.user(s.listEvents))
 	m.HandleFunc("GET /api/events/{id}", s.user(s.getEvent))
 	m.HandleFunc("GET /api/playlists", s.user(s.listPlaylists))
@@ -163,6 +172,15 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("POST /api/admin/faces/decide", s.admin(s.decideFaces))
 	m.HandleFunc("GET /api/admin/videos/{id}/faces", s.admin(s.videoFaces))
 
+	m.HandleFunc("GET /api/admin/tasks", s.admin(s.tasksOverview))
+	m.HandleFunc("POST /api/admin/tasks", s.admin(s.startTask))
+	m.HandleFunc("POST /api/admin/tasks/estimate", s.admin(s.estimateTask))
+	m.HandleFunc("PUT /api/admin/tasks/settings", s.admin(s.setTaskSettings))
+	m.HandleFunc("POST /api/admin/tasks/pause", s.admin(s.pauseAllTasks))
+	m.HandleFunc("POST /api/admin/tasks/resume", s.admin(s.resumeAllTasks))
+	m.HandleFunc("POST /api/admin/tasks/runs/{id}/{action}", s.admin(s.controlRun))
+	m.HandleFunc("POST /api/admin/tasks/queues/{name}/{action}", s.admin(s.controlQueue))
+
 	m.HandleFunc("GET /api/admin/inbox", s.admin(s.inbox))
 	m.HandleFunc("POST /api/admin/inbox/split", s.admin(s.splitFolder))
 	m.HandleFunc("POST /api/admin/inbox/decide", s.admin(s.decide))
@@ -183,6 +201,10 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("/", s.app)
 	return s
 }
+
+// Close saves how the task runs are going: call it once the HTTP server
+// has shut down.
+func (s *Server) Close() error { return s.tasks.Close() }
 
 const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
 	"img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'; " +

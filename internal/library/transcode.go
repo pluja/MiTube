@@ -45,19 +45,30 @@ func plan(m Meta) string {
 // than that have none: it would save nothing.
 const liteSide = 720
 
-func wantsLite(m Meta) bool { return m.Lite == "" && min(m.Width, m.Height) > liteSide }
+func wantsLite(m Meta) bool { return m.Lite == "" && worthLite(m) }
+
+func worthLite(m Meta) bool { return min(m.Width, m.Height) > liteSide }
+
+// NeedsWebCopy: the original doesn't play in every browser.
+func (v Video) NeedsWebCopy() bool { return plan(v.Meta) != "" }
+
+// WorthSmallCopy: the video is bigger than its small copy would be.
+func (v Video) WorthSmallCopy() bool { return worthLite(v.Meta) }
+
+// MakesCopies is false with MITUBE_TRANSCODE=off.
+func (l *Library) MakesCopies() bool { return l.opt.Transcode }
 
 // queueFiles queues what a shown video needs made from it: the copies
 // browsers need, and its storyboard once its length is known.
-func (l *Library) queueFiles(id string, m Meta) {
-	l.makeCopies(id, m)
-	l.queueStoryboard(id)
+func (l *Library) queueFiles(id string, m Meta, p jobs.Priority) {
+	l.makeCopies(id, m, p)
+	l.queueStoryboard(id, p)
 }
 
 // makeCopies queues the copies a video needs. It skips videos that aren't
 // shown: one waiting in the Inbox may never be published. A failed copy
 // waits for RetryTranscode, or each rescan would try again.
-func (l *Library) makeCopies(id string, m Meta) {
+func (l *Library) makeCopies(id string, m Meta, p jobs.Priority) {
 	if !l.opt.Transcode {
 		return
 	}
@@ -65,16 +76,16 @@ func (l *Library) makeCopies(id string, m Meta) {
 		return
 	}
 	if m.Web == "" && plan(m) != "" {
-		queueUnlessFailed(l.webCopies, id)
+		queueUnlessFailed(l.webCopies, id, p)
 	}
 	if wantsLite(m) {
-		queueUnlessFailed(l.lites, id)
+		queueUnlessFailed(l.lites, id, p)
 	}
 }
 
-func queueUnlessFailed(queue *jobs.Queue, id string) {
+func queueUnlessFailed(queue *jobs.Queue, id string, p jobs.Priority) {
 	if st := queue.Status(id); st == nil || st.State != "failed" {
-		queue.Add(id)
+		queue.AddAt(id, p)
 	}
 }
 
@@ -86,10 +97,11 @@ func (l *Library) transcodeStatus(id string) *jobs.Status {
 	return nil
 }
 
+// RetryTranscode is for someone waiting for the copy.
 func (l *Library) RetryTranscode(id string) {
 	l.webCopies.Forget(id)
 	if v, ok := l.Get(id); ok {
-		l.makeCopies(id, v.Meta)
+		l.makeCopies(id, v.Meta, jobs.PriorityWaiting)
 	}
 }
 

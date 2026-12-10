@@ -1,0 +1,282 @@
+package tasks
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"mitube/internal/ai"
+	"mitube/internal/faces"
+	"mitube/internal/library"
+	"mitube/internal/subtitles"
+	"mitube/internal/suggest"
+)
+
+var alex = Admin{ID: "u_1", Name: "Alex"}
+
+// fakeVideos are folders whose video no ffmpeg can read: each item done
+// on them fails.
+func fakeVideos(t *testing.T, root string, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		dir := filepath.Join(root, name)
+		os.MkdirAll(dir, 0o755)
+		os.WriteFile(filepath.Join(dir, "video.mp4"), []byte("not really a video"), 0o644)
+		os.WriteFile(filepath.Join(dir, library.MetaFile),
+			[]byte(`{"title":"`+name+`","date":"`+name[:10]+`","video":"video.mp4","duration":10,"probed":99}`), 0o644)
+	}
+}
+
+func openLibrary(t *testing.T, root string) *library.Library {
+	t.Helper()
+	lib, err := library.Open(root, library.Options{Transcode: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lib.Scan(); err != nil {
+		t.Fatal(err)
+	}
+	lib.Wait()
+	return lib
+}
+
+func start(t *testing.T, lib *library.Library, file string) *Manager {
+	t.Helper()
+	m, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Start(Services{Library: lib, Rescan: lib.Scan, OnChange: func() {},
+		Subtitles: subtitles.New(lib, ai.Endpoint{}, nil), Suggest: suggest.New(lib, ai.Endpoint{}, "en", nil, nil),
+		Faces: faces.New(lib, ai.Endpoint{}, nil)})
+	return m
+}
+
+func finished(t *testing.T, m *Manager, id string) RunView {
+	t.Helper()
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		for _, r := range m.Overview().History {
+			if r.ID == id {
+				return r
+			}
+		}
+	}
+	t.Fatalf("run %s never finished: %+v", id, m.Live().Runs)
+	return RunView{}
+}
+
+func TestRunCountsItsItems(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	root := t.TempDir()
+	fakeVideos(t, root, "2002-01-01_broken")
+	real := filepath.Join(root, "2001-01-01_beach-day")
+	os.MkdirAll(real, 0o755)
+	if out, err := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x240:duration=2",
+		"-c:v", "libx264", "-pix_fmt", "yuv420p", filepath.Join(real, "video.mp4")).CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg: %v %s", err, out)
+	}
+	lib := openLibrary(t, root)
+	m := start(t, lib, filepath.Join(t.TempDir(), "tasks.json"))
+	defer m.Close()
+
+	remake := false
+	req := Request{Kind: "library.storyboards", Scope: Scope{Type: "all"}, OnlyMissing: &remake}
+	if e, err := m.Estimate(req); err != nil || e.Videos != 2 {
+		t.Fatalf("estimate: %+v %v", e, err)
+	}
+	run, err := m.Begin(req, alex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.Title != "Make seek previews · All videos · remaking existing ones" || run.By != alex || run.Total != 2 {
+		t.Errorf("new run: %+v", run)
+	}
+	got := finished(t, m, run.ID)
+	if got.State != done || got.Done != 1 || got.FailedCount != 1 || got.Left != 0 ||
+		got.Failed[0].ID != "2002-01-01_broken" || got.Failed[0].Title != "2002-01-01_broken" {
+		t.Errorf("finished run: %+v", got)
+	}
+
+	if _, err := m.Retry(run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := finished(t, m, run.ID); got.Done != 1 || got.FailedCount != 1 || len(m.Live().Runs) != 0 {
+		t.Errorf("retried run: %+v", got)
+	}
+	if _, err := m.Retry(run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Cancel(run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Retry(run.ID); err == nil {
+		t.Error("a cancelled run was retried")
+	}
+}
+
+// Its items wait while the scheduler is paused; a new one, after a
+// restart, does them.
+func TestRunGoesOnAfterARestart(t *testing.T) {
+	root, file := t.TempDir(), filepath.Join(t.TempDir(), "tasks.json")
+	fakeVideos(t, root, "2001-01-01_a", "2002-01-01_b", "2003-01-01_c")
+	lib := openLibrary(t, root)
+	lib.Jobs().Pause()
+	m := start(t, lib, file)
+	run, err := m.Begin(Request{Kind: "library.thumbnails", Scope: Scope{Type: "all"}}, alex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run.State != queued || run.Left != 3 {
+		t.Fatalf("new run: %+v", run)
+	}
+	if err := m.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(file); !strings.Contains(string(b), `"2003-01-01_c"`) {
+		t.Errorf("the run's videos weren't saved:\n%s", b)
+	}
+
+	again := start(t, openLibrary(t, root), file)
+	defer again.Close()
+	if runs := again.Live().Runs; len(runs) != 1 || runs[0].ID != run.ID {
+		t.Fatalf("runs after the restart: %+v", runs)
+	}
+	got := finished(t, again, run.ID)
+	if got.State != done || got.Total != 3 || got.FailedCount != 3 || got.By != alex {
+		t.Errorf("run after the restart: %+v", got)
+	}
+}
+
+func TestPausedRunStaysPaused(t *testing.T) {
+	root, file := t.TempDir(), filepath.Join(t.TempDir(), "tasks.json")
+	fakeVideos(t, root, "2001-01-01_a", "2002-01-01_b")
+	lib := openLibrary(t, root)
+	lib.Jobs().Pause()
+	m := start(t, lib, file)
+	run, err := m.Begin(Request{Kind: "library.thumbnails", Scope: Scope{Type: "year", Value: "2002"}}, alex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if paused, err := m.Pause(run.ID); err != nil || paused.State != "paused" {
+		t.Fatalf("pause: %+v %v", paused, err)
+	}
+	if n := lib.Jobs().Queue(library.ProbeQueue).Pending(); n != 0 {
+		t.Errorf("%d still waiting", n)
+	}
+	m.Close()
+
+	lib = openLibrary(t, root)
+	again := start(t, lib, file)
+	defer again.Close()
+	probes := lib.Jobs().Queue(library.ProbeQueue)
+	if runs := again.Live().Runs; len(runs) != 1 || runs[0].State != paused || probes.Pending() != 0 {
+		t.Fatalf("after the restart: %+v, %d waiting", runs, probes.Pending())
+	}
+	if _, err := again.Resume(run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := finished(t, again, run.ID); got.Total != 1 || got.FailedCount != 1 {
+		t.Errorf("resumed run: %+v", got)
+	}
+}
+
+func TestNewFoldersAreNoticed(t *testing.T) {
+	root := t.TempDir()
+	fakeVideos(t, root, "2001-01-01_a")
+	lib := openLibrary(t, root)
+	m, err := Open(filepath.Join(t.TempDir(), "tasks.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.minute = 20 * time.Millisecond
+	m.Start(Services{Library: lib, Rescan: lib.Scan, OnChange: func() {},
+		Subtitles: subtitles.New(lib, ai.Endpoint{}, nil), Suggest: suggest.New(lib, ai.Endpoint{}, "en", nil, nil),
+		Faces: faces.New(lib, ai.Endpoint{}, nil)})
+	defer m.Close()
+	time.Sleep(50 * time.Millisecond)
+
+	fakeVideos(t, root, "2002-02-02_garden")
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, ok := lib.Get("2002-02-02_garden"); ok {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the new folder wasn't found")
+		}
+	}
+	lib.Wait()
+}
+
+func TestRequestsAreChecked(t *testing.T) {
+	root := t.TempDir()
+	fakeVideos(t, root, "2001-01-01_a")
+	lib := openLibrary(t, root)
+	m := start(t, lib, filepath.Join(t.TempDir(), "tasks.json"))
+	defer m.Close()
+	for _, c := range []struct {
+		req  Request
+		want string
+	}{
+		{Request{Kind: "nonsense"}, "Pick a task."},
+		{Request{Kind: "subtitles.make", Scope: Scope{Type: "all"}}, "No transcription service is set up."},
+		{Request{Kind: "library.web", Scope: Scope{Type: "decade"}}, "Pick which videos to run it on."},
+		{Request{Kind: "library.web", Scope: Scope{Type: "year", Value: "96"}}, "Pick a year, like 1996."},
+		{Request{Kind: "library.web", Scope: Scope{Type: "person"}}, "Pick a person."},
+		{Request{Kind: "library.web", Scope: Scope{Type: "all"}}, "No videos need this."}, // they all play in browsers
+	} {
+		if _, err := m.Begin(c.req, alex); err == nil || err.Error() != c.want {
+			t.Errorf("%+v: %v, want %q", c.req, err, c.want)
+		}
+	}
+	for _, k := range m.Catalog() {
+		if k.ID == "subtitles.make" && (k.Available || k.SendsTo != "" || k.Options[0].Choices[0].Value != "") {
+			t.Errorf("subtitles without a service: %+v", k)
+		}
+	}
+}
+
+func TestSettings(t *testing.T) {
+	root, file := t.TempDir(), filepath.Join(t.TempDir(), "tasks.json")
+	lib := openLibrary(t, root)
+	m := start(t, lib, file)
+	for _, bad := range []Settings{
+		{HeavyJobs: 0, CheckMinutes: 10},
+		{HeavyJobs: 1, CheckMinutes: -1},
+		{HeavyJobs: 1, QuietHours: &QuietHours{From: "1am", To: "07:00"}},
+		{HeavyJobs: 1, QuietHours: &QuietHours{From: "07:00", To: "07:00"}},
+	} {
+		if _, err := m.SetSettings(bad); err == nil {
+			t.Errorf("%+v was taken", bad)
+		}
+	}
+	want := Settings{HeavyJobs: 2, QuietHours: &QuietHours{From: "23:00", To: "06:30"}, CheckMinutes: 0}
+	if _, err := m.SetSettings(want); err != nil {
+		t.Fatal(err)
+	}
+	m.Close()
+	again := start(t, lib, file)
+	defer again.Close()
+	if got := again.Settings(); got.HeavyJobs != 2 || *got.QuietHours != *want.QuietHours || got.CheckMinutes != 0 {
+		t.Errorf("settings after a restart: %+v", got)
+	}
+}
+
+func TestGuesses(t *testing.T) {
+	var r Rate
+	if r.perLength(60) != 0 || r.perVideo(3) != 0 {
+		t.Error("a guess without any work timed")
+	}
+	r.add(30, 60)
+	r.add(10, 20)
+	if got := r.perLength(160); got != 80 {
+		t.Errorf("per length: %d", got)
+	}
+	if got := r.perVideo(3); got != 60 {
+		t.Errorf("per video: %d", got)
+	}
+}

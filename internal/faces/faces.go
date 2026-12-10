@@ -15,6 +15,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -25,6 +26,9 @@ import (
 )
 
 const settleBatch = 200
+
+// QueueName names the scanning queue on the library's scheduler.
+const QueueName = "faces"
 
 type Service struct {
 	lib       *library.Library
@@ -39,7 +43,7 @@ type Service struct {
 
 func New(lib *library.Library, api ai.Endpoint, birthdays func() map[string]string) *Service {
 	s := &Service{lib: lib, api: api, birthdays: birthdays, idx: newIndex(), damaged: map[string]bool{}}
-	s.jobs = jobs.New("faces", func(id string) (any, error) { return nil, s.find(id) })
+	s.jobs = lib.Jobs().New(QueueName, jobs.Heavy, func(id string) (any, error) { return nil, s.find(id) })
 	if api.Enabled() {
 		go s.keepUp()
 	}
@@ -66,11 +70,8 @@ func (s *Service) RequestAll(ctx context.Context, retry bool) (int, error) {
 	if !s.Enabled() {
 		return 0, nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if err := s.api.Check(ctx, "/ping"); err != nil {
-		log.Printf("faces: %v", err)
-		return 0, usererr.Error(fmt.Sprintf("%s doesn't answer.", s.Host()))
+	if err := s.Ping(ctx); err != nil {
+		return 0, err
 	}
 	n := 0
 	for _, id := range s.missing(retry) {
@@ -81,16 +82,38 @@ func (s *Service) RequestAll(ctx context.Context, retry bool) (int, error) {
 	return n, nil
 }
 
+// Ping says, as an error meant for people, if the service doesn't answer.
+func (s *Service) Ping(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := s.api.Check(ctx, "/ping"); err != nil {
+		log.Printf("faces: %v", err)
+		return usererr.Error(fmt.Sprintf("%s doesn't answer.", s.Host()))
+	}
+	return nil
+}
+
 func (s *Service) missing(retry bool) []string {
-	s.sync()
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if retry {
 		clear(s.damaged)
 	}
+	s.mu.Unlock()
+	ids := s.Unscanned()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.DeleteFunc(ids, func(id string) bool { return s.damaged[id] })
+}
+
+// Unscanned are the videos with a picture not scanned yet, those ffmpeg
+// couldn't read included.
+func (s *Service) Unscanned() []string {
+	s.sync()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	var ids []string
 	for _, v := range s.idx.videos {
-		if !v.scanned && !s.damaged[v.v.ID] {
+		if !v.scanned {
 			ids = append(ids, v.v.ID)
 		}
 	}

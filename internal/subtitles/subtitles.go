@@ -27,6 +27,9 @@ const (
 	maxDuration  = 3 * time.Hour
 )
 
+// QueueName names its queue on the library's scheduler.
+const QueueName = "subtitles"
+
 type Service struct {
 	lib       *library.Library
 	api       ai.Endpoint
@@ -39,7 +42,7 @@ type Service struct {
 
 func New(lib *library.Library, api ai.Endpoint, languages []string) *Service {
 	s := &Service{lib: lib, api: api, languages: languages, chosen: map[string]string{}}
-	s.jobs = jobs.New("subtitles", func(id string) (any, error) { return nil, s.transcribe(id) })
+	s.jobs = lib.Jobs().New(QueueName, jobs.Light, func(id string) (any, error) { return nil, s.transcribe(id) })
 	return s
 }
 
@@ -56,10 +59,39 @@ func (s *Service) Languages() []string {
 	return calendar.Languages
 }
 
-// Request redoes videos that already have subtitles. lang ("es") is the
-// language someone says the video is in, for when the service got it wrong;
-// empty lets the service tell.
+// Request redoes videos that already have subtitles, for someone waiting.
+// lang ("es") is the language someone says the video is in, for when the
+// service got it wrong; empty lets the service tell.
 func (s *Service) Request(id, lang string) error {
+	return s.request(id, lang, jobs.PriorityWaiting)
+}
+
+func (s *Service) request(id, lang string, p jobs.Priority) error {
+	if err := s.check(id, lang); err != nil {
+		return err
+	}
+	if st := s.jobs.Status(id); st != nil && st.State == "working" {
+		return usererr.Error("Its subtitles are being made right now; ask again once they're done.")
+	}
+	s.choose(id, lang)
+	s.jobs.AddAt(id, p)
+	return nil
+}
+
+// RequestForRun is Request for an admin's task run. Subtitles being made
+// already count for the run, whatever their language.
+func (s *Service) RequestForRun(id, lang, run string) error {
+	if err := s.check(id, lang); err != nil {
+		return err
+	}
+	if st := s.jobs.Status(id); st == nil || st.State != "working" {
+		s.choose(id, lang)
+	}
+	s.jobs.AddForRun(id, run)
+	return nil
+}
+
+func (s *Service) check(id, lang string) error {
 	if !s.Enabled() {
 		return usererr.Error("No transcription service is set up (MITUBE_TRANSCRIPTION_API_ENDPOINT).")
 	}
@@ -74,18 +106,18 @@ func (s *Service) Request(id, lang string) error {
 		return usererr.Error(fmt.Sprintf("This video is longer than %s, more than a transcription service takes.", maxDuration))
 	case lang != "" && !slices.Contains(s.Languages(), lang):
 		return usererr.Error("Pick one of the languages offered.")
-	case s.jobs.Status(id) != nil && s.jobs.Status(id).State == "working":
-		return usererr.Error("Its subtitles are being made right now; ask again once they're done.")
 	}
+	return nil
+}
+
+func (s *Service) choose(id, lang string) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	if lang == "" {
 		delete(s.chosen, id)
 	} else {
 		s.chosen[id] = lang
 	}
-	s.mu.Unlock()
-	s.jobs.Add(id)
-	return nil
 }
 
 func tooLong(v library.Video) bool {
@@ -106,7 +138,7 @@ func (s *Service) Missing() []string {
 func (s *Service) RequestAll() int {
 	n := 0
 	for _, id := range s.Missing() {
-		if s.Request(id, "") == nil {
+		if s.request(id, "", jobs.PriorityUpkeep) == nil {
 			n++
 		}
 	}
@@ -129,7 +161,11 @@ func (s *Service) transcribe(id string) error {
 	if !ok {
 		return library.ErrNotFound
 	}
-	audio, err := extractAudio(v.VideoFile())
+	var audio string
+	err := s.jobs.Heavy(func() (err error) {
+		audio, err = extractAudio(v.VideoFile())
+		return err
+	})
 	if err != nil {
 		return err
 	}

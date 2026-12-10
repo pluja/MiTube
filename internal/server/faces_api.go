@@ -61,6 +61,7 @@ func (s *Server) decideFaces(w http.ResponseWriter, r *http.Request, _ *auth.Use
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
+	s.live.inboxChanged()
 	writeJSON(w, map[string]any{"before": nonNil(before)})
 }
 

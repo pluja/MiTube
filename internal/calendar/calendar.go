@@ -16,6 +16,10 @@ import (
 
 var Languages = []string{"en", "es", "ca", "it", "fr", "de", "pt"}
 
+// LanguageNames are the Languages' names in English.
+var LanguageNames = map[string]string{"en": "English", "es": "Spanish", "ca": "Catalan", "it": "Italian",
+	"fr": "French", "de": "German", "pt": "Portuguese"}
+
 // Southern flips the seasons (summer is December to March).
 var Southern = false
 

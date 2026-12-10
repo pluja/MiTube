@@ -39,11 +39,17 @@ type Service struct {
 	batch     *jobs.Queue                      // many videos: applied to made-up titles
 }
 
+// Its queues' names on the library's scheduler.
+const (
+	SuggestQueue = "suggest"
+	ApplyQueue   = "suggest-all"
+)
+
 // lang is the language to write in, one of calendar.Languages.
 func New(lib *library.Library, api ai.Endpoint, lang string, faces func(id string) []faces.Likeness, birthdays func() map[string]string) *Service {
 	s := &Service{lib: lib, api: api, lang: lang, faces: faces, birthdays: birthdays}
-	s.jobs = jobs.New("suggest", func(id string) (any, error) { return s.suggest(id) })
-	s.batch = jobs.New("suggest-all", func(id string) (any, error) { return nil, s.apply(id) })
+	s.jobs = lib.Jobs().New(SuggestQueue, jobs.Light, func(id string) (any, error) { return s.suggest(id) })
+	s.batch = lib.Jobs().New(ApplyQueue, jobs.Light, func(id string) (any, error) { return nil, s.apply(id) })
 	return s
 }
 
@@ -66,7 +72,7 @@ func (s *Service) Request(id string) error {
 		return err
 	}
 	s.jobs.Forget(id) // a new one, not the last answer
-	s.jobs.Add(id)
+	s.jobs.AddAt(id, jobs.PriorityWaiting)
 	return nil
 }
 
@@ -139,9 +145,6 @@ func (s *Service) apply(id string) error {
 	return err
 }
 
-var languageNames = map[string]string{"en": "English", "es": "Spanish", "ca": "Catalan", "it": "Italian",
-	"fr": "French", "de": "German", "pt": "Portuguese"}
-
 // From archivists' advice on naming home movies (a title names a video, it
 // doesn't sum it up) and on prompting vision models (facts set the scene
 // but don't prove what's on screen; examples over rules).
@@ -184,7 +187,7 @@ func (s *Service) suggest(id string) (Suggestion, error) {
 	if err != nil {
 		return Suggestion{}, err
 	}
-	answer, err := s.api.Ask(context.Background(), fmt.Sprintf(instructions, languageNames[s.lang]), question)
+	answer, err := s.api.Ask(context.Background(), fmt.Sprintf(instructions, calendar.LanguageNames[s.lang]), question)
 	if err != nil {
 		return Suggestion{}, err
 	}

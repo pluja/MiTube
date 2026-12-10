@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"mitube/internal/atomicfile"
+	"mitube/internal/jobs"
 	"mitube/internal/usererr"
 )
 
@@ -331,7 +332,7 @@ func (l *Library) Import(id string) (Video, error) {
 		move(FacesFile)
 		move(FacesImage)
 		move(StoryboardFile)
-	})
+	}, jobs.PriorityWaiting)
 	if err != nil {
 		os.Remove(tmp)
 		return Video{}, err

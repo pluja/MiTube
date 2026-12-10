@@ -42,6 +42,14 @@ const (
 	FacesImage = "faces.jpg"
 )
 
+// The library's job queues, by name.
+const (
+	ProbeQueue      = "probe" // reading each file, and making thumbnails
+	WebCopyQueue    = "web copy"
+	SmallCopyQueue  = "small copy"
+	StoryboardQueue = "storyboard"
+)
+
 var videoExts = map[string]bool{".mp4": true, ".m4v": true, ".webm": true, ".mov": true, ".mkv": true,
 	".avi": true, ".3gp": true, ".mts": true, ".m2ts": true, ".wmv": true, ".mpg": true, ".mpeg": true}
 
@@ -72,11 +80,16 @@ type Library struct {
 	metaMu   sync.Mutex                // one UpdateMeta at a time, without holding mu while it writes
 	touched  map[string]bool           // changed since the running scan began; nil between scans
 	scanned  atomic.Bool               // the first scan has finished
+	watcher  Watcher                   // guarded by mu
 
-	probes      *jobs.Queue // reading each file, and making thumbnails
+	jobs        *jobs.Scheduler
+	probes      *jobs.Queue
 	webCopies   *jobs.Queue
 	lites       *jobs.Queue
 	storyboards *jobs.Queue
+
+	foldersMu sync.Mutex
+	folders   map[string]folder // as FoldersChanged last saw them
 
 	uploading sync.Map // upload IDs with a chunk in flight
 }
@@ -92,12 +105,43 @@ func Open(root string, opt Options) (*Library, error) {
 	if !slices.Contains(calendar.Languages, opt.Language) {
 		opt.Language = "en"
 	}
-	l := &Library{Root: abs, opt: opt, byID: map[string]*Video{}, held: map[string]*Video{}}
-	l.probes = jobs.New("probe", l.probeJob)
-	l.webCopies = jobs.New("web copy", l.makeWebCopyJob)
-	l.lites = jobs.New("small copy", l.makeLiteJob)
-	l.storyboards = jobs.New("storyboard", l.makeStoryboardJob)
+	l := &Library{Root: abs, opt: opt, byID: map[string]*Video{}, held: map[string]*Video{}, jobs: jobs.NewScheduler()}
+	l.probes = l.jobs.New(ProbeQueue, jobs.Light, l.probeJob)
+	l.webCopies = l.jobs.New(WebCopyQueue, jobs.Heavy, l.makeWebCopyJob)
+	l.lites = l.jobs.New(SmallCopyQueue, jobs.Heavy, l.makeLiteJob)
+	l.storyboards = l.jobs.New(StoryboardQueue, jobs.Heavy, l.makeStoryboardJob)
 	return l, nil
+}
+
+// Jobs schedules the library's work, and the work others do on its videos.
+func (l *Library) Jobs() *jobs.Scheduler { return l.jobs }
+
+// Watcher hears of changes to the index. It's told under the library's
+// lock, so it must return quickly and not call the library.
+type Watcher interface {
+	LibraryChanged()        // videos added or removed, or the library read again
+	VideoChanged(id string) // a video's details or files
+}
+
+// Watch: one watcher at a time.
+func (l *Library) Watch(w Watcher) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.watcher = w
+}
+
+// libraryChanged: caller holds l.mu.
+func (l *Library) libraryChanged() {
+	if l.watcher != nil {
+		l.watcher.LibraryChanged()
+	}
+}
+
+// videoChanged: caller holds l.mu.
+func (l *Library) videoChanged(id string) {
+	if l.watcher != nil {
+		l.watcher.VideoChanged(id)
+	}
 }
 
 // Scan writes a meta.json into folders that lack one. Until the first scan
@@ -145,9 +189,10 @@ func (l *Library) Scan() error {
 	}
 	l.videos, l.byID, l.held, l.loose, l.sources, l.settings = shown, byID, held, found.loose, found.sources, settings
 	l.touched = nil
+	l.libraryChanged()
 	l.mu.Unlock()
 	for _, v := range found.videos {
-		l.enqueue(v)
+		l.enqueue(v, jobs.PriorityUpkeep)
 	}
 	log.Printf("library: indexed %d videos (%d more from sources not shown) in %s",
 		len(shown), len(held), time.Since(start).Round(time.Millisecond))
@@ -245,11 +290,15 @@ func (l *Library) walk(dir string, out *scanResult) error {
 func videoFiles(entries []os.DirEntry) []string {
 	var out []string
 	for _, e := range entries {
-		if !e.IsDir() && e.Name() != WebFile && e.Name() != LiteFile && videoExts[strings.ToLower(filepath.Ext(e.Name()))] {
+		if isVideoFile(e) {
 			out = append(out, e.Name())
 		}
 	}
 	return out
+}
+
+func isVideoFile(e os.DirEntry) bool {
+	return !e.IsDir() && e.Name() != WebFile && e.Name() != LiteFile && videoExts[strings.ToLower(filepath.Ext(e.Name()))]
 }
 
 // hasVideoFolders: dir holds folders of videos already, so its one file left
@@ -380,13 +429,13 @@ func writeMeta(dir string, m *Meta) error {
 
 // enqueue marks a video needing a web copy "queued" right away, so the UI
 // never offers an unplayable original in the meantime.
-func (l *Library) enqueue(v *Video) {
-	l.queueFiles(v.ID, v.Meta)
+func (l *Library) enqueue(v *Video, p jobs.Priority) {
+	l.queueFiles(v.ID, v.Meta, p)
 	if v.Decision == Hidden || v.Decision == Imported {
 		return
 	}
 	if needsProbe(v.Meta) || v.Thumb == "" {
-		l.probes.Add(v.ID)
+		l.probes.AddAt(v.ID, p)
 	}
 }
 

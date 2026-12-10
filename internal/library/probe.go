@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"mitube/internal/atomicfile"
+	"mitube/internal/jobs"
 	"mitube/internal/usererr"
 )
 
@@ -229,14 +230,19 @@ func (l *Library) probeJob(id string) (any, error) {
 			v = updated
 		}
 	}
+	var thumbErr error
 	if v.Thumb == "" {
 		// 20% in is usually past fade-ins and titles.
-		if err := frameAt(v.VideoFile(), v.ThumbFile(), v.Duration*0.2, isHDR(p.Transfer)); err != nil {
-			log.Printf("library: thumbnail %s: %v", v.Path, err)
+		if thumbErr = frameAt(v.VideoFile(), v.ThumbFile(), v.Duration*0.2, isHDR(p.Transfer)); thumbErr == nil {
+			l.refreshed(id)
 		}
-		l.refreshed(id)
 	}
-	l.queueFiles(id, v.Meta)
+	// The files an upload needs are as urgent as reading it; those of a
+	// task run's video are only upkeep.
+	l.queueFiles(id, v.Meta, max(l.probes.Priority(id), jobs.PriorityUpkeep))
+	if thumbErr != nil {
+		return nil, fmt.Errorf("thumbnail: %w", thumbErr)
+	}
 	return nil, nil
 }
 

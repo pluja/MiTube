@@ -9,7 +9,7 @@
 // Configuration (flags override environment):
 //
 //	-library  MITUBE_LIBRARY  folder holding the videos    (default ./library)
-//	-data     MITUBE_DATA     accounts, sessions, progress (default ./data)
+//	-data     MITUBE_DATA     accounts, sessions, progress, tasks (default ./data)
 //	-sources  MITUBE_SOURCES  each subfolder is a read-only source (default ./sources)
 //	-addr     MITUBE_ADDR     listen address               (default :8080)
 //	          MITUBE_TRUST_PROXY=1  behind a reverse proxy: trust X-Forwarded-*
@@ -36,12 +36,17 @@ package main
 
 import (
 	"cmp"
+	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"mitube/internal/ai"
@@ -56,6 +61,7 @@ import (
 	"mitube/internal/social"
 	"mitube/internal/subtitles"
 	"mitube/internal/suggest"
+	"mitube/internal/tasks"
 	"mitube/web"
 )
 
@@ -127,7 +133,8 @@ func serve() {
 	faceService := faces.New(lib, faceAPI, ppl.Birthdays)
 	deps := server.Deps{Library: lib, Auth: st, Social: social.NewStore(), Progress: prog, Playlists: pls, People: ppl,
 		Subtitles: subtitles.New(lib, speech, languages), Faces: faceService, Web: web.Dist(),
-		Suggest: suggest.New(lib, vision, lib.Language(), faceService.Likenesses, ppl.Birthdays)}
+		Suggest: suggest.New(lib, vision, lib.Language(), faceService.Likenesses, ppl.Birthdays),
+		Tasks:   must(tasks.Open(filepath.Join(*dataDir, "tasks.json")))}
 	h := server.New(deps, server.Options{TrustProxy: os.Getenv("MITUBE_TRUST_PROXY") == "1"})
 	// Serve right away; a big library on a slow disk can take minutes to scan.
 	go func() {
@@ -136,8 +143,25 @@ func serve() {
 		}
 	}()
 	srv := &http.Server{Addr: *addr, Handler: h, ReadHeaderTimeout: 10 * time.Second}
+	srv.RegisterOnShutdown(h.CloseStreams)
+	stopped, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go func() {
+		if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+			log.Fatal(err)
+		}
+	}()
 	log.Printf("mitube %s serving %s on %s", version, lib.Root, *addr)
-	log.Fatal(srv.ListenAndServe())
+	<-stopped.Done()
+	log.Print("shutting down")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(ctx); err != nil {
+		log.Printf("shutdown: %v", err)
+	}
+	if err := h.Close(); err != nil {
+		log.Printf("tasks: %v", err)
+	}
 }
 
 func resetPassword(name string) {

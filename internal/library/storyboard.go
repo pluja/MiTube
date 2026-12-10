@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+
+	"mitube/internal/jobs"
 )
 
 // The storyboard is what the seek bar shows while seeking: storyboardTiles
@@ -23,9 +25,9 @@ const (
 
 // queueStoryboard: shown videos only, as for copies; one that failed waits
 // for a restart rather than being tried on every rescan.
-func (l *Library) queueStoryboard(id string) {
+func (l *Library) queueStoryboard(id string, p jobs.Priority) {
 	if v, shown := l.Get(id); shown && v.Duration > 0 && v.Storyboard == "" {
-		queueUnlessFailed(l.storyboards, id)
+		queueUnlessFailed(l.storyboards, id, p)
 	}
 }
 

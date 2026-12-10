@@ -1,0 +1,350 @@
+package tasks
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strings"
+
+	"mitube/internal/calendar"
+	"mitube/internal/faces"
+	"mitube/internal/library"
+	"mitube/internal/subtitles"
+	"mitube/internal/suggest"
+	"mitube/internal/usererr"
+)
+
+// Kind is a task in the catalog, as the Tasks page shows it.
+type Kind struct {
+	ID          string   `json:"id"`
+	Group       string   `json:"group"` // Library | Faces | Subtitles | Titles
+	Title       string   `json:"title"`
+	Description string   `json:"description"`
+	Available   bool     `json:"available"`
+	Unavailable string   `json:"unavailable,omitempty"` // why not
+	Scopes      []string `json:"scopes"`                // all | year | person | source; none: it isn't about videos
+	OnlyMissing string   `json:"onlyMissing"`           // choice | always | never
+	Options     []Option `json:"options"`
+	SendsTo     string   `json:"sendsTo,omitempty"` // the host the videos' pictures or sound go to
+}
+
+type Option struct {
+	ID      string   `json:"id"`
+	Title   string   `json:"title"`
+	Choices []Choice `json:"choices"` // the first is the default
+}
+
+type Choice struct {
+	Value string `json:"value"`
+	Title string `json:"title"`
+}
+
+const (
+	missingChoice = "choice"
+	missingAlways = "always"
+	missingNever  = "never"
+)
+
+var everyScope = []string{"all", "year", "person", "source"}
+
+type kind struct {
+	Kind
+	queue    string       // where its items go
+	direct   func() error // done at once instead, with no videos
+	byLength bool         // its work takes longer the longer the video
+	byAudio  bool         // the service it uses charges by the length of the sound
+	// needs picks the videos it's for.
+	needs   func(onlyMissing bool) func(library.Video) bool
+	add     func(id, run string, o Options) error
+	options func(Options) (Options, error) // checks them; nil: it takes none
+}
+
+// catalog: services are set.
+func (m *Manager) catalog() []*kind {
+	lib, subs, titles, recognition := m.svc.Library, m.svc.Subtitles, m.svc.Suggest, m.svc.Faces
+	noCopies := unless(lib.MakesCopies(), "Making copies is turned off (MITUBE_TRANSCODE=off).")
+	noSubtitles := unless(subs.Enabled(), "No transcription service is set up.")
+	noTitles := unless(titles.Enabled(), "No AI model is set up.")
+	noFaces := unless(recognition.Enabled(), "No face recognition service is set up.")
+	return []*kind{
+		{Kind: Kind{ID: "library.rescan", Group: "Library", Title: "Look for new files",
+			Description: "Read the library and sources folders again now, for videos added, moved or removed outside MiTube.",
+			Available:   true, OnlyMissing: missingNever},
+			direct: m.svc.Rescan},
+		{Kind: noCopies(Kind{ID: "library.web", Group: "Library", Title: "Make web copies",
+			Description: "Copies that play in every browser, for videos whose original doesn't (iPhone HEVC, .mov, .mkv).",
+			Scopes:      everyScope, OnlyMissing: missingChoice}),
+			queue: library.WebCopyQueue, byLength: true, add: m.addTo(library.WebCopyQueue),
+			needs: missing(library.Video.NeedsWebCopy, func(v library.Video) bool { return v.Web != "" })},
+		{Kind: noCopies(Kind{ID: "library.small", Group: "Library", Title: "Make small copies",
+			Description: "720p copies of bigger videos, for slow connections.",
+			Scopes:      everyScope, OnlyMissing: missingChoice}),
+			queue: library.SmallCopyQueue, byLength: true, add: m.addTo(library.SmallCopyQueue),
+			needs: missing(library.Video.WorthSmallCopy, func(v library.Video) bool { return v.Lite != "" })},
+		{Kind: Kind{ID: "library.storyboards", Group: "Library", Title: "Make seek previews",
+			Description: "The frames the seek bar shows while you look for a moment.",
+			Available:   true, Scopes: everyScope, OnlyMissing: missingChoice},
+			queue: library.StoryboardQueue, byLength: true, add: m.addTo(library.StoryboardQueue),
+			needs: missing(func(v library.Video) bool { return v.Duration > 0 }, func(v library.Video) bool { return v.Storyboard != "" })},
+		{Kind: Kind{ID: "library.thumbnails", Group: "Library", Title: "Make missing thumbnails",
+			Description: "A picture for videos that have none. Thumbnails already there, chosen or not, are never replaced.",
+			Available:   true, Scopes: everyScope, OnlyMissing: missingAlways},
+			queue: library.ProbeQueue, add: m.addTo(library.ProbeQueue),
+			needs: always(func(v library.Video) bool { return v.Thumb == "" })},
+		{Kind: noFaces(Kind{ID: "faces.scan", Group: "Faces", Title: "Find faces",
+			Description: "Look for faces in the videos not looked at yet, and again in those it failed on.",
+			Scopes:      everyScope, OnlyMissing: missingAlways, SendsTo: recognition.Host()}),
+			queue: faces.QueueName, byLength: true, add: m.addTo(faces.QueueName),
+			needs: among(recognition.Unscanned)},
+		{Kind: noSubtitles(Kind{ID: "subtitles.make", Group: "Subtitles", Title: "Make subtitles",
+			Description: "Write down what's said in videos with sound that have no subtitles yet.",
+			Scopes:      everyScope, OnlyMissing: missingAlways, Options: []Option{languageOption(subs)}, SendsTo: subs.Host()}),
+			queue: subtitles.QueueName, byLength: true, byAudio: true,
+			add:   func(id, run string, o Options) error { return subs.RequestForRun(id, o.Language, run) },
+			needs: among(subs.Missing), options: languageOf(subs)},
+		{Kind: noTitles(Kind{ID: "titles.untitled", Group: "Titles", Title: "Title untitled videos",
+			Description: "Have the AI write a title, and a description where there's none, for videos whose title MiTube made up from a file name or date.",
+			Scopes:      everyScope, OnlyMissing: missingAlways, SendsTo: titles.Host()}),
+			queue: suggest.ApplyQueue, add: m.addTo(suggest.ApplyQueue),
+			needs: among(titles.Untitled)},
+		{Kind: noTitles(Kind{ID: "titles.redo", Group: "Titles", Title: "Redo AI titles",
+			Description: "Have the AI write again the titles it wrote that nobody has changed since.",
+			Scopes:      everyScope, OnlyMissing: missingNever, SendsTo: titles.Host()}),
+			queue: suggest.ApplyQueue, add: m.addTo(suggest.ApplyQueue),
+			needs: among(titles.AITitled)},
+	}
+}
+
+func unless(ok bool, why string) func(Kind) Kind {
+	return func(k Kind) Kind {
+		k.Available = ok
+		if !ok {
+			k.Unavailable, k.SendsTo = why, ""
+		}
+		return k
+	}
+}
+
+func (m *Manager) addTo(queue string) func(id, run string, _ Options) error {
+	q := m.jobs.Queue(queue)
+	if q == nil {
+		panic(fmt.Sprintf("tasks: the library has no queue named %q", queue))
+	}
+	return func(id, run string, _ Options) error {
+		q.AddForRun(id, run)
+		return nil
+	}
+}
+
+// missing: for videos it applies to; with onlyMissing, only those without
+// what it makes.
+func missing(applies, has func(library.Video) bool) func(bool) func(library.Video) bool {
+	return func(onlyMissing bool) func(library.Video) bool {
+		return func(v library.Video) bool { return applies(v) && (!onlyMissing || !has(v)) }
+	}
+}
+
+func always(needs func(library.Video) bool) func(bool) func(library.Video) bool {
+	return func(bool) func(library.Video) bool { return needs }
+}
+
+// among: for the videos a service lists, as it lists them when asked.
+func among(list func() []string) func(bool) func(library.Video) bool {
+	return func(bool) func(library.Video) bool {
+		ids := map[string]bool{}
+		for _, id := range list() {
+			ids[id] = true
+		}
+		return func(v library.Video) bool { return ids[v.ID] }
+	}
+}
+
+func languageOption(subs *subtitles.Service) Option {
+	o := Option{ID: "language", Title: "Language", Choices: []Choice{{"", "Find out which"}}}
+	for _, lang := range subs.Languages() {
+		o.Choices = append(o.Choices, Choice{lang, languageName(lang)})
+	}
+	return o
+}
+
+func languageOf(subs *subtitles.Service) func(Options) (Options, error) {
+	return func(o Options) (Options, error) {
+		if o.Language != "" && !slices.Contains(subs.Languages(), o.Language) {
+			return Options{}, usererr.Error("Pick one of the languages offered.")
+		}
+		return Options{Language: o.Language}, nil
+	}
+}
+
+func languageName(code string) string { return cmp.Or(calendar.LanguageNames[code], code) }
+
+func (m *Manager) kind(id string) *kind {
+	for _, k := range m.kinds {
+		if k.ID == id {
+			return k
+		}
+	}
+	return nil
+}
+
+func (m *Manager) Catalog() []Kind {
+	out := make([]Kind, len(m.kinds))
+	for i, k := range m.kinds {
+		out[i] = k.Kind
+		out[i].Scopes, out[i].Options = nonNil(k.Scopes), nonNil(k.Options)
+	}
+	return out
+}
+
+func nonNil[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
+// Scope says which videos a run is for.
+type Scope struct {
+	Type  string `json:"type"`            // all | year | person | source
+	Value string `json:"value,omitempty"` // "1996", a person's name, a source's name
+}
+
+func (s Scope) query() library.Query {
+	switch s.Type {
+	case "year":
+		return library.Query{Year: s.Value}
+	case "person":
+		return library.Query{Person: s.Value}
+	case "source":
+		return library.Query{Source: s.Value}
+	}
+	return library.Query{}
+}
+
+func (s Scope) label() string {
+	if s.Type == "all" {
+		return "All videos"
+	}
+	return s.Value
+}
+
+func (k *kind) scope(s Scope) (Scope, error) {
+	if !slices.Contains(k.Scopes, s.Type) {
+		return Scope{}, usererr.Error("Pick which videos to run it on.")
+	}
+	s.Value = strings.TrimSpace(s.Value)
+	switch {
+	case s.Type == "all":
+		s.Value = ""
+	case s.Type == "year" && (len(s.Value) != 4 || strings.Trim(s.Value, "0123456789") != ""):
+		return Scope{}, usererr.Error("Pick a year, like 1996.")
+	case s.Value == "":
+		return Scope{}, usererr.Error(fmt.Sprintf("Pick a %s.", s.Type))
+	}
+	return s, nil
+}
+
+// Options tune a run; the catalog says which a kind takes.
+type Options struct {
+	Language string `json:"language,omitempty"` // subtitles: the videos' language; empty lets the service tell
+}
+
+// Request asks for a run, or for an estimate of one.
+type Request struct {
+	Kind        string  `json:"kind"`
+	Scope       Scope   `json:"scope"`
+	OnlyMissing *bool   `json:"onlyMissing"` // for kinds where it's a choice; unset means only missing
+	Options     Options `json:"options"`
+}
+
+// selection is what a request comes to.
+type selection struct {
+	kind        *kind
+	scope       Scope
+	onlyMissing bool
+	options     Options
+	ids         []string
+	length      float64 // of the videos together, in seconds
+}
+
+func (m *Manager) choose(req Request) (selection, error) {
+	k := m.kind(req.Kind)
+	switch {
+	case k == nil:
+		return selection{}, usererr.Error("Pick a task.")
+	case !k.Available:
+		return selection{}, usererr.Error(k.Unavailable)
+	case k.direct != nil:
+		return selection{kind: k}, nil
+	}
+	sel := selection{kind: k}
+	var err error
+	if sel.scope, err = k.scope(req.Scope); err != nil {
+		return selection{}, err
+	}
+	if k.options != nil {
+		if sel.options, err = k.options(req.Options); err != nil {
+			return selection{}, err
+		}
+	}
+	switch k.OnlyMissing {
+	case missingChoice:
+		sel.onlyMissing = req.OnlyMissing == nil || *req.OnlyMissing
+	case missingAlways:
+		sel.onlyMissing = true
+	}
+	needs := k.needs(sel.onlyMissing)
+	all, _ := m.svc.Library.List(sel.scope.query())
+	for _, v := range all {
+		if needs(v) {
+			sel.ids = append(sel.ids, v.ID)
+			sel.length += v.Duration
+		}
+	}
+	return sel, nil
+}
+
+func (sel selection) title() string {
+	parts := []string{sel.kind.Title}
+	if sel.kind.direct == nil {
+		parts = append(parts, sel.scope.label())
+	}
+	if sel.kind.OnlyMissing == missingChoice && !sel.onlyMissing {
+		parts = append(parts, "remaking existing ones")
+	}
+	if sel.options.Language != "" {
+		parts = append(parts, languageName(sel.options.Language))
+	}
+	return strings.Join(parts, " · ")
+}
+
+// Estimate is what a run would do.
+type Estimate struct {
+	Videos       int    `json:"videos"`
+	Seconds      int    `json:"seconds"`                // guessed from past work; 0 until some was timed
+	AudioSeconds int    `json:"audioSeconds,omitempty"` // for services that charge by it
+	SendsTo      string `json:"sendsTo,omitempty"`
+}
+
+func (m *Manager) Estimate(req Request) (Estimate, error) {
+	sel, err := m.choose(req)
+	if err != nil || sel.kind.direct != nil {
+		return Estimate{}, err
+	}
+	e := Estimate{Videos: len(sel.ids), SendsTo: sel.kind.SendsTo}
+	if sel.kind.byAudio {
+		e.AudioSeconds = int(sel.length)
+	}
+	m.mu.Lock()
+	var rate Rate
+	if r := m.state.Measured[sel.kind.queue]; r != nil {
+		rate = *r
+	}
+	m.mu.Unlock()
+	if sel.kind.byLength {
+		e.Seconds = rate.perLength(sel.length)
+	} else {
+		e.Seconds = rate.perVideo(len(sel.ids))
+	}
+	return e, nil
+}
