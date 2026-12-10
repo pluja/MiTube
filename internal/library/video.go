@@ -35,6 +35,8 @@ type Meta struct {
 	Place    string `json:"place,omitempty"`    // town filmed in: "Chaniá, Greece"
 	Location string `json:"location,omitempty"` // GPS position, ISO 6709
 	Probed   int    `json:"probed,omitempty"`   // MiTube's file-reading version (re-read when it learns more)
+	// Checksum of the original, to tell when the file changes.
+	Checksum Checksum `json:"checksum,omitzero"`
 	// Source videos only: the source's name, and the admin's decision:
 	// "" (none yet), published, hidden or imported.
 	Source   string `json:"source,omitempty"`

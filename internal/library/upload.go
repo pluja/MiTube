@@ -2,10 +2,12 @@ package library
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"io/fs"
 	"log"
@@ -107,7 +109,11 @@ func (l *Library) UploadChunk(id string, offset int64, r io.Reader) (Upload, err
 	if err != nil {
 		return u, err
 	}
-	n, err := io.Copy(f, io.LimitReader(r, u.Size-u.Offset+1))
+	var w io.Writer = f
+	if sum := l.uploadSum(id, u.Offset); sum != nil {
+		w = io.MultiWriter(f, sum)
+	}
+	n, err := io.Copy(w, io.LimitReader(r, u.Size-u.Offset+1))
 	cerr := f.Close()
 	u.Offset += n
 	if u.Offset > u.Size {
@@ -120,17 +126,52 @@ func (l *Library) UploadChunk(id string, offset int64, r io.Reader) (Upload, err
 	return u, err
 }
 
+// runningSum takes an upload's checksum as its chunks arrive, so the file
+// needn't be read again once it's whole. It's kept in memory only: an
+// upload resumed after a restart is read again instead.
+type runningSum struct {
+	hash.Hash
+	size int64 // bytes summed
+}
+
+func (s *runningSum) Write(b []byte) (int, error) {
+	s.size += int64(len(b))
+	return s.Hash.Write(b)
+}
+
+// uploadSum is nil unless the upload's running checksum has every byte
+// received so far: a chunk the disk took only part of leaves it behind.
+func (l *Library) uploadSum(id string, offset int64) *runningSum {
+	if offset == 0 {
+		sum := &runningSum{Hash: sha256.New()}
+		l.uploadSums.Store(id, sum)
+		return sum
+	}
+	if s, ok := l.uploadSums.Load(id); ok && s.(*runningSum).size == offset {
+		return s.(*runningSum)
+	}
+	l.uploadSums.Delete(id)
+	return nil
+}
+
 func (l *Library) CancelUpload(id string) {
 	part, state, err := l.uploadPaths(id)
 	if err == nil {
 		os.Remove(part)
 		os.Remove(state)
 	}
+	l.uploadSums.Delete(id)
 }
 
 // FinishUpload: with dateAuto, the date is only the browser's guess (the
 // file's age), so the filming date the camera recorded wins over it.
 func (l *Library) FinishUpload(id string, d Details, dateAuto bool) (Video, error) {
+	// Not while a chunk is being written: the file would move from under
+	// it, and its checksum be taken half-way.
+	if _, busy := l.uploading.LoadOrStore(id, true); busy {
+		return Video{}, usererr.Error("The upload is still busy. Try again in a moment.")
+	}
+	defer l.uploading.Delete(id)
 	u, err := l.UploadStatus(id)
 	if err != nil {
 		return Video{}, err
@@ -138,10 +179,16 @@ func (l *Library) FinishUpload(id string, d Details, dateAuto bool) (Video, erro
 	if u.Offset != u.Size {
 		return Video{}, usererr.Error("The upload isn't complete yet.")
 	}
+	var sum Checksum // none: the new video is read again for one
+	if s, ok := l.uploadSums.Load(id); ok && s.(*runningSum).size == u.Size {
+		sum = checksumFrom(s.(*runningSum), u.Size)
+	}
 	part, state, _ := l.uploadPaths(id)
-	v, err := l.placeVideo(part, "", "video"+strings.ToLower(filepath.Ext(u.Name)), u.Name, d, dateAuto, nil, jobs.PriorityWaiting)
+	v, err := l.placeVideo(part, "", "video"+strings.ToLower(filepath.Ext(u.Name)), u.Name, d, dateAuto,
+		func(_ string, m *Meta) { m.Checksum = sum }, jobs.PriorityWaiting)
 	if err == nil {
 		os.Remove(state)
+		l.uploadSums.Delete(id)
 	}
 	return v, err
 }

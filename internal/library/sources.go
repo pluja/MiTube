@@ -304,7 +304,11 @@ func (l *Library) Import(id string) (Video, error) {
 		return Video{}, err
 	}
 	tmp := filepath.Join(l.uploadDir(), "import-"+v.ID+filepath.Ext(v.Video))
-	if err := copyFile(v.VideoFile(), tmp); err != nil {
+	sum, err := copyFile(v.VideoFile(), tmp)
+	if err == nil && v.Checksum.SHA256 != "" && sum.SHA256 != v.Checksum.SHA256 {
+		err = changedSince(v.Checksum) // a damaged file isn't one to archive
+	}
+	if err != nil {
 		os.Remove(tmp)
 		return Video{}, err
 	}
@@ -313,7 +317,7 @@ func (l *Library) Import(id string) (Video, error) {
 	// Everything the source has made comes along before the video is shown,
 	// or the thumbnail and web copy would be made all over again.
 	got, err := l.placeVideo(tmp, "", file, file, d, v.DateGuessed, func(dir string, m *Meta) {
-		m.AutoTitle = v.AutoTitle
+		m.AutoTitle, m.Checksum = v.AutoTitle, sum
 		if b, err := os.ReadFile(v.ThumbFile()); err == nil {
 			atomicfile.Write(filepath.Join(dir, ThumbFile), b, 0o644)
 		}
@@ -343,19 +347,23 @@ func (l *Library) Import(id string) (Video, error) {
 	return got, nil
 }
 
-func copyFile(from, to string) error {
+// copyFile takes the checksum of what it copies, so the copy needn't be
+// read again for one.
+func copyFile(from, to string) (Checksum, error) {
 	in, err := os.Open(from)
 	if err != nil {
-		return err
+		return Checksum{}, err
 	}
 	defer in.Close()
 	out, err := os.Create(to)
 	if err != nil {
-		return err
+		return Checksum{}, err
 	}
-	if _, err := io.Copy(out, in); err != nil {
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(out, h), in)
+	if err != nil {
 		out.Close()
-		return err
+		return Checksum{}, err
 	}
-	return out.Close()
+	return checksumFrom(h, n), out.Close()
 }

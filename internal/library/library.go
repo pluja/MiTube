@@ -48,6 +48,7 @@ const (
 	WebCopyQueue    = "web copy"
 	SmallCopyQueue  = "small copy"
 	StoryboardQueue = "storyboard"
+	ChecksumQueue   = "checksum" // taking the originals' checksums, and checking them
 )
 
 var videoExts = map[string]bool{".mp4": true, ".m4v": true, ".webm": true, ".mov": true, ".mkv": true,
@@ -87,11 +88,13 @@ type Library struct {
 	webCopies   *jobs.Queue
 	lites       *jobs.Queue
 	storyboards *jobs.Queue
+	checksums   *jobs.Queue
 
 	foldersMu sync.Mutex
 	folders   map[string]folder // as FoldersChanged last saw them
 
-	uploading sync.Map // upload IDs with a chunk in flight
+	uploading  sync.Map // upload IDs with a chunk in flight
+	uploadSums sync.Map // upload ID → *runningSum
 }
 
 func Open(root string, opt Options) (*Library, error) {
@@ -110,6 +113,9 @@ func Open(root string, opt Options) (*Library, error) {
 	l.webCopies = l.jobs.New(WebCopyQueue, jobs.Heavy, l.makeWebCopyJob)
 	l.lites = l.jobs.New(SmallCopyQueue, jobs.Heavy, l.makeLiteJob)
 	l.storyboards = l.jobs.New(StoryboardQueue, jobs.Heavy, l.makeStoryboardJob)
+	// Reading a file takes little CPU, and is done at a low priority for the
+	// disk: in a heavy slot, it would wait for hours of copies, or hold them up.
+	l.checksums = l.jobs.New(ChecksumQueue, jobs.Light, l.checksumJob)
 	return l, nil
 }
 
@@ -436,8 +442,10 @@ func (l *Library) enqueue(v *Video, p jobs.Priority) {
 		return
 	}
 	if needsProbe(v.Meta) || v.Thumb == "" {
-		l.probes.AddAt(v.ID, p)
+		l.probes.AddAt(v.ID, p) // which fingerprints a new video once it's read
+		return
 	}
+	l.fingerprintIfNew(v.ID, v.Meta)
 }
 
 // Get is a copy of a shown video, safe to read while others edit it.
@@ -470,4 +478,5 @@ func (l *Library) Wait() {
 	l.webCopies.Wait()
 	l.lites.Wait()
 	l.storyboards.Wait()
+	l.checksums.Wait()
 }

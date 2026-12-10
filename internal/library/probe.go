@@ -241,6 +241,7 @@ func (l *Library) probeJob(id string) (any, error) {
 	// The files an upload needs are as urgent as reading it; those of a
 	// task run's video are only upkeep.
 	l.queueFiles(id, v.Meta, max(l.probes.Priority(id), jobs.PriorityUpkeep))
+	l.fingerprintIfNew(id, v.Meta)
 	if thumbErr != nil {
 		return nil, fmt.Errorf("thumbnail: %w", thumbErr)
 	}
