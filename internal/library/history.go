@@ -154,6 +154,10 @@ func readHistory(dir string) ([]Change, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseHistory(b)
+}
+
+func parseHistory(b []byte) ([]Change, error) {
 	var h historyFile
 	if err := json.Unmarshal(b, &h); err != nil {
 		return nil, usererr.Error(fmt.Sprintf("This video's %s can't be read (%v). Mend it or move it away, then try again.", HistoryFile, err))

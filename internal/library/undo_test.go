@@ -2,6 +2,7 @@ package library
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -125,5 +126,35 @@ func TestUndoRunPutsBackWhatItCan(t *testing.T) {
 		if v, _ := lib.Get(id); v.Title != want {
 			t.Errorf("%s after undo: %q, want %q", id, v.Title, want)
 		}
+	}
+}
+
+// A history.json that can't be read is reported only where the run changed
+// something, as far as can be told: not for every undo of every run.
+func TestUndoRunReportsOnlyItsOwnDamagedHistories(t *testing.T) {
+	lib := scanned(t, writeMetas(t, map[string]string{"a": "2001-01-01", "b": "2002-01-01", "c": "2003-01-01"}), Options{})
+	for id, run := range map[string]string{"a": "run_1", "b": "run_1", "c": "run_2"} {
+		if _, err := lib.EditMeta(id, ByAI("qwen2.5vl:7b", []string{run}), func(m *Meta) error {
+			m.Title, m.TitleModel = "Titled "+id, "qwen2.5vl:7b"
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{"b", "c"} {
+		v, _ := lib.Get(id)
+		path := filepath.Join(v.Dir(), HistoryFile)
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, b[:len(b)-8], 0o644); err != nil { // a copy cut short
+			t.Fatal(err)
+		}
+	}
+
+	undone := lib.UndoRun("run_1", someone)
+	if undone.Restored != 1 || len(undone.Skipped) != 1 || undone.Skipped[0].ID != "b" {
+		t.Errorf("undone: %+v", undone)
 	}
 }

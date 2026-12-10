@@ -1,12 +1,15 @@
 package library
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 
 	"mitube/internal/usererr"
@@ -130,7 +133,9 @@ func (l *Library) UndoRun(run string, by Author) Undone {
 }
 
 // madeFor finds the changes made for a task run, by video, oldest first. A
-// video whose history can't be read is skipped.
+// history.json that doesn't name the run isn't read through; a video whose
+// history.json names it but can't be read, or can't be read at all, is
+// skipped.
 func (l *Library) madeFor(run string) (map[string][]Change, Undone) {
 	type videoDir struct{ id, title, dir string }
 	l.mu.RLock()
@@ -144,8 +149,16 @@ func (l *Library) madeFor(run string) (map[string][]Change, Undone) {
 	l.mu.RUnlock()
 	made := map[string][]Change{}
 	undone := Undone{Skipped: []Skipped{}}
+	named := []byte(`"` + run + `"`)
 	for _, v := range videos {
-		all, err := readHistory(v.dir)
+		b, err := os.ReadFile(filepath.Join(v.dir, HistoryFile))
+		if errors.Is(err, os.ErrNotExist) || err == nil && !bytes.Contains(b, named) {
+			continue
+		}
+		var all []Change
+		if err == nil {
+			all, err = parseHistory(b)
+		}
 		if err != nil {
 			undone.Skipped = append(undone.Skipped, Skipped{ID: v.id, Title: v.title, Reason: reasonFor(v.id, err)})
 			continue
