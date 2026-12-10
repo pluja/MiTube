@@ -126,6 +126,38 @@ jobs:
           docker logs mitube-ci
           exit 1
 
+      # The image's ffmpeg writes only what MiTube needs, so a video goes
+      # through it here. The runner's full ffmpeg makes the clip.
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      # Like a digitized tape: HEVC with PCM sound (so it needs a web copy),
+      # and 720×576 pixels shown as 16:9 (so its pictures must be wide).
+      - name: Smoke test a video
+        run: |
+          clip="$RUNNER_TEMP/library/2001/2001-04-14_test"
+          mkdir -p "$clip"
+          ffmpeg -v error -f lavfi -i testsrc2=size=720x576:rate=25 -f lavfi -i sine -t 4 \
+            -vf setsar=64/45 -pix_fmt yuv420p -c:v libx265 -x265-params log-level=error -c:a pcm_s16le \
+            "$clip/video.mov"
+          chmod -R a+rwX "$RUNNER_TEMP/library" # the container runs as its own user
+          docker run -d --name mitube-video -v "$RUNNER_TEMP/library:/library" mitube:ci
+
+          fail() { echo "::error::$*"; docker logs mitube-video; ls -la "$clip"; exit 1; }
+          for _ in $(seq 1 60); do
+            [ -f "$clip/thumb.jpg" ] && [ -f "$clip/storyboard.jpg" ] && [ -f "$clip/web.mp4" ] && break
+            sleep 2
+          done
+          for file in thumb.jpg storyboard.jpg web.mp4; do
+            [ -f "$clip/$file" ] || fail "No $file after 2 minutes"
+          done
+          for picture in thumb.jpg storyboard.jpg; do
+            size=$(ffprobe -v error -show_entries stream=width,height -of csv=p=0:s=x "$clip/$picture") ||
+              fail "Can't read $picture"
+            ratio=$(( ${size%x*} * 100 / ${size#*x} ))
+            (( ratio >= 170 && ratio <= 185 )) || fail "$picture is $size: not 16:9 as the video is shown"
+          done
+
       - name: Log in to ghcr.io
         if: env.PUBLISH == 'true'
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
