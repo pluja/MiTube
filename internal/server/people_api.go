@@ -164,23 +164,13 @@ func (s *Server) renamePerson(w http.ResponseWriter, r *http.Request, u *auth.Us
 		return
 	}
 
-	// Faces first: they tell the names typed into a video's people from
-	// those MiTube added by the people as they were.
-	var unfinished []string
-	failedFaces := s.faces.RenamePerson(from, to)
-	if len(failedFaces) > 0 {
-		unfinished = append(unfinished, fmt.Sprintf("their faces in %d of the videos", len(failedFaces)))
-	}
-	reason := s.whyFailed(fmt.Sprintf("renaming %s to %s on their faces", from, to), failedFaces)
-	changed, failed := s.lib.RenamePerson(from, to, library.ByPerson(u.ID, u.Name))
-	if len(failed) > 0 {
-		unfinished = append(unfinished, fmt.Sprintf("%d of %d videos", len(failed), len(failed)+len(changed)))
-	}
-	reason = cmp.Or(reason, s.whyFailed(fmt.Sprintf("renaming %s to %s", from, to), failed))
-	p, err := s.people.Rename(from, to, u)
-	if err != nil {
-		log.Printf("server: renaming %s's profile to %s: %v", from, to, err)
-		unfinished = append(unfinished, "their profile")
+	p, unfinished, reason := s.renameEverywhere(from, to, u)
+	if len(unfinished) == 0 && !strings.EqualFold(from, to) && s.isSomeone(from) {
+		// Given the old name meanwhile, on a face, a video or a profile.
+		p, unfinished, reason = s.renameEverywhere(from, to, u)
+		if len(unfinished) == 0 {
+			unfinished = s.namedIn(from)
+		}
 	}
 	s.live.LibraryChanged()
 	if len(unfinished) > 0 {
@@ -193,6 +183,30 @@ func (s *Server) renamePerson(w http.ResponseWriter, r *http.Request, u *auth.Us
 		return
 	}
 	s.writePerson(w, u, p, nil)
+}
+
+// renameEverywhere renames from to on faces, videos and the profile. It
+// says what still has the old name if a step fails, and why the first
+// video that did failed, if that's written for people.
+func (s *Server) renameEverywhere(from, to string, u *auth.User) (p people.Person, unfinished []string, reason string) {
+	// Faces first: they tell the names typed into a video's people from
+	// those MiTube added by the people as they were.
+	failedFaces := s.faces.RenamePerson(from, to)
+	if len(failedFaces) > 0 {
+		unfinished = append(unfinished, fmt.Sprintf("their faces in %d of the videos", len(failedFaces)))
+	}
+	reason = s.whyFailed(fmt.Sprintf("renaming %s to %s on their faces", from, to), failedFaces)
+	changed, failed := s.lib.RenamePerson(from, to, library.ByPerson(u.ID, u.Name))
+	if len(failed) > 0 {
+		unfinished = append(unfinished, fmt.Sprintf("%d of %d videos", len(failed), len(failed)+len(changed)))
+	}
+	reason = cmp.Or(reason, s.whyFailed(fmt.Sprintf("renaming %s to %s", from, to), failed))
+	p, err := s.people.Rename(from, to, u)
+	if err != nil {
+		log.Printf("server: renaming %s's profile to %s: %v", from, to, err)
+		unfinished = append(unfinished, "their profile")
+	}
+	return p, unfinished, reason
 }
 
 // whyFailed logs why each video failed, and answers why the first did, if
@@ -208,9 +222,24 @@ func (s *Server) whyFailed(doing string, failed map[string]error) (reason string
 	return reason
 }
 
-// isSomeone: the name is on a video, a profile or a face.
+// isSomeone: the name is on a video, a face or a profile.
 func (s *Server) isSomeone(name string) bool {
-	return len(s.lib.WithName(name)) > 0 || s.people.Has(name) || s.faces.Mentions(name)
+	return len(s.namedIn(name)) > 0
+}
+
+// namedIn says what has the name: videos, faces or a profile.
+func (s *Server) namedIn(name string) []string {
+	var out []string
+	if len(s.lib.WithName(name)) > 0 {
+		out = append(out, "some videos")
+	}
+	if s.faces.Mentions(name) {
+		out = append(out, "their faces")
+	}
+	if s.people.Has(name) {
+		out = append(out, "their profile")
+	}
+	return out
 }
 
 // spelling is how name is written already, on a profile or a video, as

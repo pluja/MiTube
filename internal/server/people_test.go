@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"mitube/internal/ai"
 	"mitube/internal/atomicfile"
 	"mitube/internal/faces"
 	"mitube/internal/library"
@@ -197,6 +198,49 @@ func TestRenameStopsAtFacesThatCantBeRead(t *testing.T) {
 	}
 	if f := facesIn(t, kites); f.Faces[0].Person != "Grandma Rose" {
 		t.Errorf("the mended faces.json: %+v", f)
+	}
+}
+
+// A face given the old name while the rename runs doesn't keep it: the
+// rename looks once more before answering, and if the name is back even
+// then, says it's unfinished.
+func TestRenameFinishesWhatGetsTheOldNameMeanwhile(t *testing.T) {
+	for _, times := range []int{1, 100} {
+		var garden, kites string
+		srv, st := setupServerWith(t, library.Options{}, func(d *Deps) {
+			familyVideosIn(t, d.Library.Root, map[string]struct{ people, authors, faces []string }{
+				"2026-02-01_garden": {people: []string{"Grandama"}, faces: []string{"Grandama"}},
+				"2026-02-04_kites":  {},
+			})
+			garden, kites = filepath.Join(d.Library.Root, "2026-02-01_garden"), filepath.Join(d.Library.Root, "2026-02-04_kites")
+			os.WriteFile(filepath.Join(kites, library.FacesFile), []byte("{not json"), 0o644)
+			has := func(dir, name string) bool {
+				b, _ := os.ReadFile(filepath.Join(dir, library.FacesFile))
+				return strings.Contains(string(b), name)
+			}
+			// The faces read birthdays each time they catch up with the
+			// library, which is each time the rename looks for a name. Once
+			// garden's faces are renamed, someone mends kites' faces.json,
+			// naming a face the old name, up to times times.
+			given := 0
+			d.Faces = faces.New(d.Library, ai.Endpoint{}, func() map[string]string {
+				if given < times && !has(garden, "Grandama") && !has(kites, "Grandama") {
+					given++
+					atomicfile.WriteJSON(filepath.Join(kites, library.FacesFile), faces.File{Version: 3, Model: "test", Scan: "s1",
+						Faces: []faces.Face{{Seen: 4, Side: 100, Person: "Grandama"}}}, 0o644)
+				}
+				return nil
+			})
+		})
+		admin, _ := adminAndFamilyOn(t, srv, st)
+
+		code, r := renameIn(t, admin, "Grandama", "Grandma Rose", false)
+		switch {
+		case times == 1 && (code != 200 || facesIn(t, kites).Faces[0].Person != "Grandma Rose"):
+			t.Errorf("named once meanwhile: %d %v; kites' faces %+v", code, r, facesIn(t, kites))
+		case times > 1 && (code != 500 || !strings.Contains(fmt.Sprint(r["error"]), "stopped part way: their faces still have the old name")):
+			t.Errorf("named again each time: %d %v", code, r)
+		}
 	}
 }
 
