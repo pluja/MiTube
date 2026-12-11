@@ -18,7 +18,7 @@
   import { tasksUrl } from '../lib/router.svelte.js';
   import { showToast, showUndo, showError } from '../lib/toast.svelte.js';
   import { appendUnseen } from '../lib/fetching.js';
-  import { decidedText } from '../lib/inbox.js';
+  import { decidedText, inBatches } from '../lib/inbox.js';
   import { duration, plural } from '../lib/format.js';
 
   const pageSize = 60;
@@ -127,8 +127,11 @@
       data.total = 0;
       changed();
       showUndo(decidedText(decision, { count }), async () => {
-        await api.decide({ ids, decision: '' });
-        changed();
+        try {
+          await inBatches(ids, (some) => api.decide({ ids: some, decision: '' }));
+        } finally {
+          changed(); // some may be back even if a later part failed
+        }
         showToast(decidedText('', { count }));
       });
     } catch (e) {
