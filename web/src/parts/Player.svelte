@@ -190,9 +190,11 @@
     else toggleFullscreen();
   }
 
-  // The same keys as YouTube.
+  // The same keys as YouTube, but not while typing, or in a menu or dialog:
+  // their arrows move between items, and the video is behind them.
   function onKey(e) {
-    if (!v || e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea, select, [contenteditable]')) return;
+    if (!v || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target.closest('input, textarea, select, [contenteditable], [role=menu], dialog[open]')) return;
     if (!mini) wake();
     const full = !mini;
     const digit = /^\d$/.test(e.key) && full ? () => seekTo((total * Number(e.key)) / 10) : null;

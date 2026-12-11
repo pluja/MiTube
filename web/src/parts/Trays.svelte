@@ -11,11 +11,11 @@
 
 <style>
   .trays {
-    position: fixed; left: var(--sp-4); bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px)); z-index: 90; width: 300px;
+    position: fixed; left: calc(var(--sp-4) + var(--safe-left)); bottom: calc(var(--sp-4) + var(--safe-bottom)); z-index: 90; width: 300px;
     display: flex; flex-direction: column; gap: var(--sp-2);
   }
   /* On phones, above the mini-player */
   @media (max-width: 655px) {
-    .trays { left: var(--sp-2); right: var(--sp-2); width: auto; bottom: calc(var(--sp-2) + 72px + env(safe-area-inset-bottom, 0px)); }
+    .trays { left: calc(var(--sp-2) + var(--safe-left)); right: calc(var(--sp-2) + var(--safe-right)); width: auto; bottom: calc(var(--sp-2) + 72px + var(--safe-bottom)); }
   }
 </style>

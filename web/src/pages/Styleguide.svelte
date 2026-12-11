@@ -39,6 +39,16 @@
   let dialog = $state(false);
   let people = $state(['Maya', 'Leo']);
   let notes = $state('');
+
+  const names = ['John', 'Johanna', 'Anna Smith', 'María José', 'Sophie Martin', 'Lucas Brown', 'Emma Wilson',
+    'Noah Davies', 'Olivia Taylor', 'Liam Moore', 'Chloé Dubois', 'Mateo García', 'Zoë Clark', 'Søren Berg',
+    'Ana Lima', 'Leo Rossi', 'Mia Novak', 'Ethan Hughes', 'Grace Kim', 'Ingrid Olsen'];
+  const speeds = [{ value: 0.5, label: 'Slow' }, { value: 1, label: 'Normal' }, { value: 2, label: 'Fast' }];
+  let speed = $state(1);
+  let favourite = $state('Anna Smith');
+  let typed = $state('');
+  let tagged = $state(['John']);
+  let filmedBy = $state('');
 </script>
 
 <Page title="Design system">
@@ -135,6 +145,22 @@
       <Checkbox label="Checkbox" hint="With a hint underneath" bind:checked />
       <TextField label="TextField multiline" bind:value={notes} multiline placeholder="Grows as you type" />
       <TagInput label="TagInput" bind:values={people} suggestions={['Grandma', 'Grandpa']} placeholder="Add a name" />
+    </div>
+  </section>
+
+  <section>
+    <h2>Select &amp; suggestions</h2>
+    <p>Over 8 options, a list gets a box that filters them, forgiving accents and typos: try “jonh” or “maria jose”.
+      Free-text fields suggest the same way, and still take a new name.</p>
+    <div class="form">
+      <SelectField label="SelectField, few options" bind:value={speed} options={speeds} />
+      <SelectField label="SelectField, many options" bind:value={favourite} options={names.map((n) => ({ value: n }))} />
+      <TextField label="TextField with suggestions" bind:value={typed} suggestions={names} placeholder="Type “jonh”" />
+      <TagInput label="TagInput with suggestions" bind:values={tagged} suggestions={names} placeholder="Add a name, press Enter" />
+    </div>
+    <div class="row" style="margin-top: var(--sp-4)">
+      <ChipSelect label="Filmed by" any="Anyone" value={filmedBy} onchange={(v) => (filmedBy = v)}
+        options={names.map((n, i) => ({ value: n, count: (i * 7) % 23 + 1 }))} />
     </div>
   </section>
 

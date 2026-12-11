@@ -72,7 +72,7 @@
 
 <style>
   .toast {
-    position: fixed; left: var(--sp-4); bottom: calc(var(--sp-4) + env(safe-area-inset-bottom, 0px)); z-index: 300;
+    position: fixed; left: calc(var(--sp-4) + var(--safe-left)); bottom: calc(var(--sp-4) + var(--safe-bottom)); z-index: 300;
     display: flex; align-items: center; gap: var(--sp-2); max-width: min(560px, calc(100vw - 2 * var(--sp-4)));
     padding: 6px 6px 6px var(--sp-4); border-radius: var(--r-sm);
     background: var(--text); color: var(--bg); font-size: var(--fs-sm);
@@ -88,6 +88,6 @@
   .close:hover { opacity: 1; }
   /* On phones, above the mini-player */
   @media (max-width: 655px) {
-    .toast { left: var(--sp-2); right: var(--sp-2); max-width: none; bottom: calc(var(--sp-2) + 72px + env(safe-area-inset-bottom, 0px)); }
+    .toast { left: calc(var(--sp-2) + var(--safe-left)); right: calc(var(--sp-2) + var(--safe-right)); max-width: none; bottom: calc(var(--sp-2) + 72px + var(--safe-bottom)); }
   }
 </style>

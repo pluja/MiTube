@@ -1,3 +1,5 @@
+import { enterPage, leavePage } from './pageMemory.js';
+
 export const route = $state({ path: location.pathname, search: location.search });
 
 export function query() {
@@ -22,14 +24,16 @@ export async function navigate(url, { replace = false } = {}) {
   const u = new URL(url, location.href);
   if (u.pathname + u.search === location.pathname + location.search) return;
   if (leaveGuard && !(await leaveGuard())) return;
+  leavePage();
   history[replace ? 'replaceState' : 'pushState']({}, '', u);
-  sync();
+  sync(false);
   if (!replace) scrollTo(0, 0);
 }
 
-function sync() {
+function sync(byHistory) {
   route.path = location.pathname;
   route.search = location.search;
+  enterPage(byHistory);
 }
 
 // Back and Forward have changed the address already: it's put back while
@@ -38,7 +42,8 @@ let leavingAnyway = false;
 async function onPopState() {
   if (!leaveGuard || leavingAnyway) {
     leavingAnyway = false;
-    sync();
+    leavePage();
+    sync(true);
     return;
   }
   history.pushState({}, '', route.path + route.search);

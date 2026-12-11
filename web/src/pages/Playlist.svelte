@@ -1,5 +1,4 @@
 <script>
-  import { untrack } from 'svelte';
   import Button from '../ui/Button.svelte';
   import EmptyState from '../ui/EmptyState.svelte';
   import VideoCard from '../ui/VideoCard.svelte';
@@ -9,6 +8,7 @@
   import PlaylistDialog from '../parts/PlaylistDialog.svelte';
   import GuestLinkDialog from '../parts/GuestLinkDialog.svelte';
   import { api } from '../lib/api.js';
+  import { pageData } from '../lib/pageData.svelte.js';
   import { isAdmin } from '../lib/session.svelte.js';
   import { navigate, setTitle, watchUrl } from '../lib/router.svelte.js';
   import { store } from '../lib/store.svelte.js';
@@ -20,17 +20,14 @@
   import { confirmDialog } from '../lib/confirm.svelte.js';
 
   let { id } = $props();
-  let data = $state(null);
-  let error = $state('');
-  let editing = $state(false);
-  let sharing = $state(false);
-
   // Changes to the videos show at once, and are saved one at a time, each
   // with the order as it is by then, so quick clicks build on each other.
   // Until the last is saved, a fetch has an older order: it isn't shown.
   let unsaved = 0;
-  const load = () => api.playlist(id).then((r) => { if (!unsaved) data = r; }, (e) => (error = e.message));
-  $effect(() => { store.version; untrack(load); }); // refresh after edits
+  const page = pageData('playlist', () => api.playlist(id), (shown, fresh) => (unsaved ? shown : fresh)); // fetched again after edits too
+  const data = $derived(page.data);
+  let editing = $state(false);
+  let sharing = $state(false);
 
   const saveInTurn = oneAtATime(() => saveVideos(data.playlist));
   async function changeVideos(items) {
@@ -46,7 +43,7 @@
       showError(e.message);
     }
     unsaved--;
-    if (failed && !unsaved) load(); // the order the server kept
+    if (failed && !unsaved) page.retry(); // the order the server kept
   }
 
   const moveVideo = (from, to) => changeVideos(moveTo(data.items, from, to));
@@ -57,6 +54,7 @@
       if (!data.items.some((x) => x.id === v.id)) return changeVideos(insertAt(data.items, v, at));
     });
   }
+
   $effect(() => { if (data) setTitle(data.playlist.title); });
 
   const p = $derived(data?.playlist);
@@ -76,8 +74,10 @@
   }
 </script>
 
-{#if error}
-  <EmptyState icon="playlist" title="This playlist isn't available">{error}</EmptyState>
+{#if page.error?.status === 404}
+  <EmptyState icon="playlist" title="This playlist isn't available">{page.error.message}</EmptyState>
+{:else if page.error}
+  <EmptyState icon="warning" title="Couldn't load this playlist">{page.error.message} <Button onclick={page.retry}>Try again</Button></EmptyState>
 {:else if p}
   <div class="playlist">
     <aside class="cover">
@@ -104,7 +104,7 @@
       {#each data.items as v, i (v.id)}
         <li>
           <span class="n">{i + 1}</span>
-          <div class="card"><VideoCard video={v} variant="compact" /></div>
+          <div class="card"><VideoCard video={v} variant="compact" href={watchUrl(v.id, id)} /></div>
           {#if p.canEdit}
             <div class="tools">
               <Button variant="ghost" size="sm" icon="chevron-up" label="Move up" disabled={i === 0} onclick={() => moveVideo(i, i - 1)} />
@@ -129,6 +129,17 @@
   <PlaylistDialog bind:open={editing} title="Edit playlist" submitLabel="Save" initial={p}
     canChangeVisibility={p.mine} onsubmit={(fields) => describe(p, fields)} />
   {#if isAdmin()}<GuestLinkDialog bind:open={sharing} target={{ playlistId: p.id, title: p.title }} />{/if}
+{:else}
+  <div class="playlist" aria-hidden="true">
+    <div class="cover">
+      <div class="skeleton blank"></div>
+      <div class="skeleton line heading"></div>
+      <div class="skeleton line"></div>
+    </div>
+    <ol class="items">
+      {#each { length: 6 } as _}<li><span class="n"></span><div class="card"><VideoCard variant="compact" /></div></li>{/each}
+    </ol>
+  </div>
 {/if}
 
 <style>
@@ -148,6 +159,9 @@
   .n { width: 24px; text-align: center; color: var(--text-2); font-size: var(--fs-sm); flex: none; }
   .card { flex: 1; min-width: 0; }
   .tools { display: flex; flex: none; }
+  .cover .skeleton { background: var(--surface-hover); }
+  .line { width: 50%; height: 1.4em; font-size: var(--fs-sm); }
+  .line.heading { width: 80%; font-size: var(--fs-xl); }
   @media (max-width: 900px) {
     .playlist { grid-template-columns: 1fr; }
     .cover { position: static; }

@@ -52,7 +52,8 @@
   .topbar {
     position: sticky; top: 0; z-index: 50;
     display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4);
-    height: var(--topbar-h); padding: 0 var(--sp-4);
+    --edge: var(--sp-4);
+    height: var(--topbar-h); padding: var(--safe-top) calc(var(--edge) + var(--safe-right)) 0 calc(var(--edge) + var(--safe-left));
     background: var(--bg-overlay); backdrop-filter: blur(12px);
   }
   .start, .end { display: flex; align-items: center; gap: var(--sp-2); flex: none; }
@@ -63,7 +64,7 @@
   .who b { display: block; font-size: var(--fs-md); }
   .who span { color: var(--text-2); font-size: var(--fs-xs); }
   @media (max-width: 655px) {
-    .topbar { padding: 0 var(--sp-2); }
+    .topbar { --edge: var(--sp-2); }
     .center { display: none; }
     .search-toggle { display: contents; }
   }

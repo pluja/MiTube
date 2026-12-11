@@ -3,25 +3,27 @@
   import Button from '../ui/Button.svelte';
   import Chip from '../ui/Chip.svelte';
   import ChipSelect from '../ui/ChipSelect.svelte';
+  import EmptyState from '../ui/EmptyState.svelte';
   import VideoGrid from '../parts/VideoGrid.svelte';
   import PersonDialog from '../parts/PersonDialog.svelte';
   import { api } from '../lib/api.js';
+  import { pageData } from '../lib/pageData.svelte.js';
+  import { keep, recall } from '../lib/pageMemory.js';
   import { setTitle, watchUrl, query, navigate, personUrl } from '../lib/router.svelte.js';
-  import { store } from '../lib/store.svelte.js';
   import { ageAt, credits } from '../lib/people.js';
   import { fullDate, isoDate, relTime } from '../lib/format.js';
 
   let { name } = $props();
-  let person = $state(null);
-  let comments = $state([]);
-  let editing = $state(false);
-  let chosen = $state(null); // person: videos they are in; author: videos they filmed
-
-  $effect(() => {
-    store.version;
-    api.person(name).then((p) => (person = p)).catch(() => {});
-    api.personComments(name).then((c) => (comments = c)).catch(() => {});
+  const page = pageData('person', async () => {
+    const [person, comments] = await Promise.all([api.person(name), api.personComments(name)]);
+    return { person, comments };
   });
+  const person = $derived(page.data?.person);
+  const comments = $derived(page.data?.comments ?? []);
+  let editing = $state(false);
+  let chosen = $state(recall('chosen') ?? null); // person: videos they are in; author: videos they filmed
+  keep('chosen', () => chosen);
+
   $effect(() => setTitle(name));
 
   const shown = $derived(chosen ?? (person && !person.videos && person.filmed ? 'author' : 'person'));
@@ -37,7 +39,7 @@
     <div class="info">
       <h1>{name}</h1>
       <p class="meta">
-        {credits(person ?? {})}
+        {#if person}{credits(person)}{/if}
         {#if age != null} · {age} years old (born {fullDate(person.birthday)}){/if}
         {#if person?.accountName} · signs in as {person.accountName}{/if}
       </p>
@@ -67,10 +69,14 @@
     <ChipSelect label="Newest first" name="Sort order" any="Newest first" value={order}
       options={[{ value: 'oldest', label: 'Oldest first' }]} onchange={setOrder} />
   </div>
-  {#if person}{#key shown}<VideoGrid filters={{ [shown]: name, ...(order && { order }) }} />{/key}{/if}
+  {#if page.error}
+    <EmptyState icon="warning" title="Couldn't load this page">{page.error.message} <Button onclick={page.retry}>Try again</Button></EmptyState>
+  {:else if person}
+    {#key shown}<VideoGrid filters={{ [shown]: name, ...(order && { order }) }} />{/key}
+  {/if}
 </div>
 
-{#if person}<PersonDialog bind:open={editing} {person} onsaved={(p) => (person = p)} />{/if}
+{#if person}<PersonDialog bind:open={editing} {person} onsaved={(p) => (page.data.person = p)} />{/if}
 
 <style>
   .person { padding: var(--sp-5) var(--gutter) var(--sp-6); max-width: 1800px; margin: 0 auto; }

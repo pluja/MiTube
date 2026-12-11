@@ -1,17 +1,31 @@
-<!-- A random memory to start from. picks: random videos; "Another one" steps through them. -->
+<!--
+  A random memory to start from. picks: random videos; "Another one" steps through them.
+  Omit picks while they load: a placeholder of the same shape stands in.
+-->
 <script>
   import Thumbnail from '../ui/Thumbnail.svelte';
   import Avatar from '../ui/Avatar.svelte';
   import Button from '../ui/Button.svelte';
   import { fullDate, people } from '../lib/format.js';
   import { watchUrl } from '../lib/router.svelte.js';
+  import { keep, recall } from '../lib/pageMemory.js';
 
   let { picks } = $props();
-  let shown = $state(0);
-  const video = $derived(picks[shown % picks.length]);
+  let shown = $state(recall('pick') ?? 0);
+  keep('pick', () => shown);
+  const video = $derived(picks?.[shown % picks.length]);
 </script>
 
-{#if video}
+{#if !picks}
+  <section class="memory" aria-hidden="true">
+    <div class="skeleton thumb"></div>
+    <div class="text">
+      <div class="skeleton line kicker"></div>
+      <div class="skeleton line heading"></div>
+      <div class="skeleton line"></div>
+    </div>
+  </section>
+{:else if video}
   <section class="memory" aria-label="A random memory">
     <a href={watchUrl(video.id)} tabindex="-1" aria-hidden="true"><Thumbnail {video} preview /></a>
     <div class="text">
@@ -49,5 +63,10 @@
   .faces :global(.avatar + .avatar) { margin-left: -6px; box-shadow: 0 0 0 2px var(--surface); }
   .actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
   .actions :global(.btn.tonal) { background: var(--surface-hover); }
+  .memory .skeleton { background: var(--surface-hover); }
+  .thumb { aspect-ratio: 16 / 9; border-radius: var(--r-md); }
+  .line { width: 70%; height: 1.4em; font-size: var(--fs-sm); }
+  .kicker { width: 30%; font-size: var(--fs-xs); }
+  .heading { width: 90%; font-size: var(--fs-xl); }
   @media (max-width: 760px) { .memory { grid-template-columns: 1fr; } }
 </style>

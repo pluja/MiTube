@@ -396,7 +396,7 @@
   .ai { margin-bottom: var(--sp-5); }
   /* Stays in sight at the bottom while there's something to save; the header's Save scrolls away. */
   .save-bar {
-    position: sticky; bottom: calc(var(--sp-3) + env(safe-area-inset-bottom, 0px)); z-index: 50; align-self: center;
+    position: sticky; bottom: calc(var(--sp-3) + var(--safe-bottom)); z-index: 50; align-self: center;
     display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
     border-radius: var(--r-pill); background: var(--bg); box-shadow: var(--shadow), 0 0 0 1px var(--border);
   }

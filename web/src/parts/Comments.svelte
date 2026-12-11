@@ -1,6 +1,7 @@
 <script>
   import Avatar from '../ui/Avatar.svelte';
   import Button from '../ui/Button.svelte';
+  import EmptyState from '../ui/EmptyState.svelte';
   import Icon from '../ui/Icon.svelte';
   import TimeText from '../ui/TimeText.svelte';
   import CommentComposer from './CommentComposer.svelte';
@@ -13,26 +14,32 @@
   import { showToast } from '../lib/toast.svelte.js';
   import { confirmDialog } from '../lib/confirm.svelte.js';
 
-  let { videoId } = $props();
+  // count: how many the video's details say there are, shown until they're in.
+  let { videoId, count = 0 } = $props();
 
-  let comments = $state([]);
+  let comments = $state(null); // null while loading
+  let error = $state('');
   let replyTo = $state(null);
   let editing = $state(null);
   let expanded = $state({});
 
-  $effect(() => {
-    const id = videoId;
-    comments = [];
-    api.comments(id).then((c) => { if (id === videoId) comments = c; }, () => {}); // offline: there are none to show
-  });
+  function load(id) {
+    comments = null;
+    error = '';
+    api.comments(id).then(
+      (c) => { if (id === videoId) comments = c; },
+      (e) => { if (id === videoId) error = e.message; },
+    );
+  }
+  $effect(() => load(videoId));
 
-  const top = $derived(comments.filter((c) => !c.parent).toReversed());
+  const top = $derived((comments ?? []).filter((c) => !c.parent).toReversed());
   const repliesOf = (id) => comments.filter((c) => c.parent === id);
 
   async function add(text, parent) {
     try {
       const c = await api.addComment(videoId, text, parent);
-      comments = [...comments, c];
+      comments = [...(comments ?? []), c];
       if (parent) { replyTo = null; expanded[parent] = true; }
     } catch (e) { showToast(e.message); throw e; }
   }
@@ -81,8 +88,11 @@
 {/snippet}
 
 <section class="comments" aria-label="Comments">
-  <h2>{plural(comments.length, 'Comment')}</h2>
+  <h2>{plural(comments?.length ?? count, 'Comment')}</h2>
   <CommentComposer onsubmit={(t) => add(t)} />
+  {#if error && !session.offline}
+    <EmptyState icon="warning" title="Couldn't load the comments">{error} <Button onclick={() => load(videoId)}>Try again</Button></EmptyState>
+  {/if}
 
   {#each top as c (c.id)}
     {@const replies = repliesOf(c.id)}

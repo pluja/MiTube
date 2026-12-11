@@ -753,7 +753,10 @@ Keep it small and boring. Before adding something, check whether a helper alread
     settings), `people` (`personOf`, `ageAt`, `nextBirthday`), `fetching` (`appendUnseen` for pages of
     a list that can reorder, `oneAtATime` for fetches news asks for; `watchVideo` uses it), `details`
     (`mergeDetails`: the edit form and the video changing under it), `uploads`, `player`, `playlists`,
-    `offline`. `parts/VideoGrid` is the one video grid (home, person pages).
+    `offline`, `pageData` (what a page fetches: again quietly when the library changes, keeping
+    what's on screen; an error to show with a "Try again" button), `pageMemory` (`keep`/`recall`: a
+    page as it was left, so Back and Forward show it at once, scrolled where it was).
+    `parts/VideoGrid` is the one video grid (home, person pages).
   - Feedback goes through `toast`: `showToast`, `showUndo` for what can be put back, `showError` (it
     stays until dismissed), and `showUndoWindow` for what the server can't take back, done once Undo
     has passed. What can't be undone asks first with `confirm`'s `confirmDialog`, never `confirm()`.
