@@ -260,6 +260,26 @@ func TestMergeTakesTheCommonestSpelling(t *testing.T) {
 	}
 }
 
+// Renaming someone to their name as the address writes it makes the other
+// ways it's written that; once there are none, it's their name already.
+func TestRenameMakesEverySpellingOne(t *testing.T) {
+	srv, st := setupServerWith(t, library.Options{}, func(d *Deps) {
+		familyVideosIn(t, d.Library.Root, map[string]struct{ people, authors, faces []string }{
+			"2026-02-01_garden": {people: []string{"maya", "Ana"}}, // the two videos already there have "Maya"
+		})
+	})
+	admin, _ := adminAndFamilyOn(t, srv, st)
+	if code, r := renameIn(t, admin, "Maya", "Maya", false); code != 200 || r["videos"] != 3.0 {
+		t.Fatalf("one spelling: %d %v", code, r)
+	}
+	if _, r := admin.do("GET", "/api/videos/2026-02-01_garden", nil); fmt.Sprint(r["video"].(map[string]any)["people"]) != "[Maya Ana]" {
+		t.Errorf("the other spelling: %v", r["video"].(map[string]any)["people"])
+	}
+	if code, r := renameIn(t, admin, "Maya", "Maya", false); code != 400 || r["error"] != "That's their name already." {
+		t.Errorf("nothing left to change: %d %v", code, r)
+	}
+}
+
 // A name someone typed into a video's people, merged with one MiTube added
 // for a face, either way round, stays theirs: saying the face isn't them
 // mustn't take it off the video.

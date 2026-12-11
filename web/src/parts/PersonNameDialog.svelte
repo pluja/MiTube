@@ -49,7 +49,8 @@
 
   function rename(e) {
     e.preventDefault();
-    if (busy || !typed || typed === name) return;
+    // Their own name too: it makes other ways it's written ("maya") the same.
+    if (busy || !typed) return;
     save(typed, typed === unfinished);
   }
 
@@ -83,7 +84,7 @@
     {:else if taken && taken === typed}
       <Button variant="danger" disabled={busy} onclick={() => merge(taken)}>Merge into {taken}…</Button>
     {:else}
-      <Button variant="filled" type="submit" form="rename-form" disabled={busy || !typed || typed === name}>
+      <Button variant="filled" type="submit" form="rename-form" disabled={busy || !typed}>
         {unfinished && unfinished === typed ? 'Try again' : 'Rename'}
       </Button>
     {/if}

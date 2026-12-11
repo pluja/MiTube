@@ -147,7 +147,7 @@ func (s *Server) renamePerson(w http.ResponseWriter, r *http.Request, u *auth.Us
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
-	if to == from {
+	if to == from && s.writtenOnlyAs(to) {
 		writeErr(w, http.StatusBadRequest, "That's their name already.")
 		return
 	}
@@ -256,6 +256,20 @@ func (s *Server) spelling(name string) string {
 		}
 	}
 	return cmp.Or(best, name)
+}
+
+// writtenOnlyAs: their profile and videos write name just so, capitals and
+// all, so renaming them to it would change nothing.
+func (s *Server) writtenOnlyAs(name string) bool {
+	if s.people.Has(name) && s.people.Get(name).Name != name {
+		return false
+	}
+	for written := range s.spellings(name) {
+		if written != name {
+			return false
+		}
+	}
+	return true
 }
 
 // spellings counts how often the videos write name each way, in their
