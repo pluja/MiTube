@@ -1,5 +1,9 @@
+<!--
+  suggestions: offered as you type (see Combobox); other text is fine too.
+-->
 <script>
-  let { label, value = $bindable(''), error = '', hint = '', multiline = false, ...rest } = $props();
+  import Combobox from './Combobox.svelte';
+  let { label, value = $bindable(''), error = '', hint = '', multiline = false, suggestions, ...rest } = $props();
   const id = $props.id();
   const describedby = $derived(error || hint ? `${id}-msg` : undefined);
 </script>
@@ -8,6 +12,8 @@
   <label for={id}>{label}</label>
   {#if multiline}
     <textarea {id} bind:value aria-invalid={error ? 'true' : undefined} aria-describedby={describedby} {...rest}></textarea>
+  {:else if suggestions}
+    <Combobox {id} bind:value {suggestions} aria-invalid={error ? 'true' : undefined} aria-describedby={describedby} {...rest} />
   {:else}
     <input {id} bind:value aria-invalid={error ? 'true' : undefined} aria-describedby={describedby} {...rest} />
   {/if}
@@ -17,14 +23,14 @@
 <style>
   .field { display: flex; flex-direction: column; gap: 6px; }
   label { font-size: var(--fs-sm); font-weight: var(--fw-medium); }
-  input, textarea {
+  .field :global(input), textarea {
     height: 44px; padding: 0 var(--sp-3); border-radius: var(--r-sm);
     border: 1px solid var(--border-strong); background: var(--bg); font-size: var(--fs-md);
   }
   textarea { height: auto; min-height: 96px; max-height: 50vh; padding: 10px var(--sp-3); resize: vertical; field-sizing: content; line-height: 1.45; }
-  input:focus, textarea:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
-  input[readonly] { background: var(--surface); }
+  .field :global(input):focus, textarea:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+  .field :global(input[readonly]) { background: var(--surface); }
   .msg { font-size: var(--fs-xs); color: var(--text-2); }
-  .invalid input, .invalid textarea { border-color: var(--brand); }
+  .invalid :global(input), .invalid textarea { border-color: var(--brand); }
   .invalid .msg { color: var(--brand); }
 </style>
