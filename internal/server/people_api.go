@@ -164,17 +164,19 @@ func (s *Server) renamePerson(w http.ResponseWriter, r *http.Request, u *auth.Us
 		return
 	}
 
+	// Faces first: they tell the names typed into a video's people from
+	// those MiTube added by the people as they were.
 	var unfinished []string
-	changed, failed := s.lib.RenamePerson(from, to, library.ByPerson(u.ID, u.Name))
-	if len(failed) > 0 {
-		unfinished = append(unfinished, fmt.Sprintf("%d of %d videos", len(failed), len(failed)+len(changed)))
-	}
-	reason := s.whyFailed(fmt.Sprintf("renaming %s to %s", from, to), failed)
 	failedFaces := s.faces.RenamePerson(from, to)
 	if len(failedFaces) > 0 {
 		unfinished = append(unfinished, fmt.Sprintf("their faces in %d of the videos", len(failedFaces)))
 	}
-	reason = cmp.Or(reason, s.whyFailed(fmt.Sprintf("renaming %s to %s on their faces", from, to), failedFaces))
+	reason := s.whyFailed(fmt.Sprintf("renaming %s to %s on their faces", from, to), failedFaces)
+	changed, failed := s.lib.RenamePerson(from, to, library.ByPerson(u.ID, u.Name))
+	if len(failed) > 0 {
+		unfinished = append(unfinished, fmt.Sprintf("%d of %d videos", len(failed), len(failed)+len(changed)))
+	}
+	reason = cmp.Or(reason, s.whyFailed(fmt.Sprintf("renaming %s to %s", from, to), failed))
 	p, err := s.people.Rename(from, to, u)
 	if err != nil {
 		log.Printf("server: renaming %s's profile to %s: %v", from, to, err)

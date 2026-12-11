@@ -59,23 +59,25 @@ func (s *Service) unindexed() []library.Video {
 // renaming is a video's faces.json with a person renamed, made and written
 // without the lock.
 type renaming struct {
-	iv    *indexed
-	edits int // iv's when planned
-	dir   string
-	file  File
+	iv     *indexed
+	edits  int // iv's when planned
+	dir    string
+	people []string // the video's when planned
+	file   File
 }
 
 // RenamePerson gives the faces named from, and those said not to be from,
 // the name to instead, in every video, shown or not: one person had two
-// names. The people in each video's meta.json are the library's to rename.
-// The faces.json files are written without the lock, as one person can be
-// in hundreds of videos; a video decided about or scanned meanwhile is
-// renamed again under it. It answers the videos whose faces keep the old
+// names. The people in each video's meta.json are the library's to rename,
+// after this: until then they tell which names someone typed (see
+// renamedAdded). The faces.json files are written without the lock, as one
+// person can be in hundreds of videos; a video decided about or scanned
+// meanwhile is renamed again under it. It answers the videos whose faces keep the old
 // name, and why; run again, it renames what's left.
 func (s *Service) RenamePerson(from, to string) (failed map[string]error) {
 	s.sync()
 	failed = renameUnindexed(s.unindexed(), from, to)
-	planned := s.planRename(from)
+	planned := s.planRename(from, to)
 	saved, err := saveRenamed(planned, from, to)
 	for _, p := range planned[saved:] {
 		failed[p.iv.v.ID] = err
@@ -90,15 +92,14 @@ func renameUnindexed(videos []library.Video, from, to string) map[string]error {
 	failed := map[string]error{}
 	for _, v := range videos {
 		f, mentions, err := readMentioning(v.Dir(), from)
-		if !mentions {
-			continue
-		}
-		if err == nil {
-			f.rename(from, to)
-			err = atomicfile.WriteJSON(filepath.Join(v.Dir(), library.FacesFile), f, 0o644)
-		}
-		if err != nil {
+		switch {
+		case err != nil && mentions:
 			failed[v.ID] = err
+		case err == nil && f.renames(from, to, v.People):
+			f.rename(from, to, v.People)
+			if err := atomicfile.WriteJSON(filepath.Join(v.Dir(), library.FacesFile), f, 0o644); err != nil {
+				failed[v.ID] = err
+			}
 		}
 	}
 	return failed
@@ -138,7 +139,7 @@ func saveRenamed(planned []renaming, from, to string) (int, error) {
 	files := make([]atomicfile.File, len(planned))
 	for i := range planned {
 		p := &planned[i]
-		p.file.rename(from, to)
+		p.file.rename(from, to, p.people)
 		b, err := atomicfile.JSON(p.file)
 		if err != nil {
 			return 0, err
@@ -164,14 +165,16 @@ func (s *Service) commitRename(saved []renaming, from, to string) (failed map[st
 		// What was saved may lack a decision taken meanwhile, or a decision
 		// or scan may have written over it: saved again as the index has
 		// it, even if the decision took the name off.
+		people := p.people
 		if iv != p.iv || iv.edits != p.edits {
+			people = iv.v.People
 			if err := saveRenamedNow(iv, from, to); err != nil {
 				failed[iv.v.ID] = err
 				continue
 			}
 		}
 		had[iv] = iv.names()
-		named = append(named, s.idx.rename(iv, from, to)...)
+		named = append(named, s.idx.rename(iv, from, to, people)...)
 	}
 	s.idx.forget(from)
 	s.idx.offer(to, named)
@@ -181,13 +184,13 @@ func (s *Service) commitRename(saved []renaming, from, to string) (failed map[st
 	return failed
 }
 
-// planRename copies the faces.json of each video that mentions name.
-func (s *Service) planRename(name string) []renaming {
+// planRename copies the faces.json of each video the rename changes.
+func (s *Service) planRename(from, to string) []renaming {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []renaming
 	for _, iv := range s.idx.videos {
-		if !iv.file.mentions(name) {
+		if !iv.file.renames(from, to, iv.v.People) {
 			continue
 		}
 		// Decisions change the lists in place, so the copy read without
@@ -198,7 +201,7 @@ func (s *Service) planRename(name string) []renaming {
 			file.Faces[i].Not = slices.Clone(file.Faces[i].Not)
 		}
 		file.Added = slices.Clone(iv.file.Added)
-		out = append(out, renaming{iv: iv, edits: iv.edits, dir: iv.v.Dir(), file: file})
+		out = append(out, renaming{iv: iv, edits: iv.edits, dir: iv.v.Dir(), people: iv.v.People, file: file})
 	}
 	return out
 }
@@ -208,13 +211,13 @@ func (s *Service) planRename(name string) []renaming {
 func saveRenamedNow(iv *indexed, from, to string) error {
 	file := iv.file
 	file.Faces = slices.Clone(iv.file.Faces)
-	file.rename(from, to)
+	file.rename(from, to, iv.v.People)
 	return atomicfile.WriteJSON(filepath.Join(iv.v.Dir(), library.FacesFile), file, 0o644)
 }
 
 // rename does to the video's faces in the index what File.rename did to
 // its faces.json, and answers the faces now named to.
-func (x *index) rename(iv *indexed, from, to string) (named []*entry) {
+func (x *index) rename(iv *indexed, from, to string, people []string) (named []*entry) {
 	for _, e := range iv.entries {
 		next := *e.face
 		next.rename(from, to)
@@ -228,7 +231,7 @@ func (x *index) rename(iv *indexed, from, to string) (named []*entry) {
 			named = append(named, e)
 		}
 	}
-	iv.file.Added = library.RenamedIn(iv.file.Added, from, to)
+	iv.file.Added = renamedAdded(iv.file.Added, people, from, to)
 	iv.edits++
 	return named
 }
@@ -239,11 +242,33 @@ func (f File) mentions(name string) bool {
 	})
 }
 
-func (f *File) rename(from, to string) {
+// renames: renaming from to changes the file of a video with people. One
+// that doesn't mention from may still say MiTube added to, while from was
+// typed (see renamedAdded).
+func (f File) renames(from, to string, people []string) bool {
+	return f.mentions(from) || hasName(people, from) && hasName(f.Added, to)
+}
+
+// rename gives to wherever the file has from. people are the video's,
+// before the library renames them.
+func (f *File) rename(from, to string, people []string) {
 	for i := range f.Faces {
 		f.Faces[i].rename(from, to)
 	}
-	f.Added = library.RenamedIn(f.Added, from, to)
+	f.Added = renamedAdded(f.Added, people, from, to)
+}
+
+// renamedAdded is added, the names MiTube put in the video's people, with
+// from renamed to. If someone typed either name into the people, the one
+// name they become is theirs too: never MiTube's to take off.
+func renamedAdded(added, people []string, from, to string) []string {
+	typed := func(name string) bool { return hasName(people, name) && !hasName(added, name) }
+	if !typed(from) && !typed(to) {
+		return library.RenamedIn(added, from, to)
+	}
+	return slices.DeleteFunc(slices.Clone(added), func(name string) bool {
+		return fold(name) == fold(from) || fold(name) == fold(to)
+	})
 }
 
 // rename gives the face to wherever it has from. A face named to isn't

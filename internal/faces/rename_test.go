@@ -152,7 +152,7 @@ func TestRenameKeepsADecisionTakenMeanwhile(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		planned := s.planRename("Grandama")
+		planned := s.planRename("Grandama", "Grandma Rose")
 		if when == "before saving" {
 			decide()
 		}
@@ -189,7 +189,7 @@ func TestRenameKeepsADecisionThatDropsTheName(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		planned := s.planRename("Grandama")
+		planned := s.planRename("Grandama", "Grandma Rose")
 		if when == "before saving" {
 			decide()
 		}

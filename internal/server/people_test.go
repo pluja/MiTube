@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -196,5 +197,30 @@ func TestRenameStopsAtFacesThatCantBeRead(t *testing.T) {
 	}
 	if f := facesIn(t, kites); f.Faces[0].Person != "Grandma Rose" {
 		t.Errorf("the mended faces.json: %+v", f)
+	}
+}
+
+// A name someone typed into a video's people, merged with one MiTube added
+// for a face, either way round, stays theirs: saying the face isn't them
+// mustn't take it off the video.
+func TestMergeKeepsTypedNamesTyped(t *testing.T) {
+	var root string
+	srv, st := setupServerWith(t, library.Options{}, func(d *Deps) {
+		root = d.Library.Root
+		familyVideosIn(t, root, map[string]struct{ people, authors, faces []string }{
+			"2026-03-01_lake": {people: []string{"Uncle Tom", "Tommy"}, faces: []string{"Tommy"}},
+			"2026-03-02_farm": {people: []string{"Tommy", "Uncle Tom"}, faces: []string{"Uncle Tom"}},
+			"2026-03-03_zoo":  {people: []string{"Tommy"}, faces: []string{"Tommy"}},
+		})
+	})
+	admin, _ := adminAndFamilyOn(t, srv, st)
+
+	if code, r := renameIn(t, admin, "Tommy", "Uncle Tom", true); code != 200 {
+		t.Fatalf("merge: %d %v", code, r)
+	}
+	for id, added := range map[string][]string{"2026-03-01_lake": nil, "2026-03-02_farm": nil, "2026-03-03_zoo": {"Uncle Tom"}} {
+		if got := facesIn(t, filepath.Join(root, id)).Added; !slices.Equal(got, added) {
+			t.Errorf("%s: the names MiTube added are %v, want %v", id, got, added)
+		}
 	}
 }
