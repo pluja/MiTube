@@ -21,6 +21,7 @@
   let { onpreview } = $props();
 
   const pageSize = 60;
+  const mostAtOnce = 1000; // the most the server sends at once
   let groups = $state([]);
   let total = $state(0);
   const working = new SvelteSet(); // ids of copies being dealt with: only theirs wait
@@ -39,7 +40,7 @@
   }
   // As many as are shown, so the list stays where it is while you work down it.
   async function refresh() {
-    const page = await fetchPage(0, Math.max(pageSize, groups.length));
+    const page = await fetchPage(0, Math.min(Math.max(pageSize, groups.length), mostAtOnce));
     if (page) [groups, total] = [page.groups, page.total];
   }
   async function showMore() {

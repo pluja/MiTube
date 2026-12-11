@@ -22,6 +22,7 @@
   import { duration, plural } from '../lib/format.js';
 
   const pageSize = 60;
+  const mostAtOnce = 1000; // the most the server sends at once
   let data = $state(null); // { loose, sources, items, total, hidden }
   let loadError = $state('');
   let showHidden = $state(false);
@@ -46,7 +47,7 @@
   // As many as are shown, so the list stays where it is while you work down it.
   async function refresh() {
     const hidden = showHidden;
-    const limit = data && listedHidden === hidden ? Math.max(pageSize, data.items.length) : pageSize;
+    const limit = data && listedHidden === hidden ? Math.min(Math.max(pageSize, data.items.length), mostAtOnce) : pageSize;
     try {
       const r = await fetchList(0, limit);
       if (!r) return;
