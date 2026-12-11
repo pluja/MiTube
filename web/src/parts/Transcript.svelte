@@ -3,8 +3,9 @@
   plays, the line being said is marked and kept in view, unless the list was scrolled in the last
   few seconds. Searching keeps the lines that say it.
   Admins can fix the words of its lines; their times stay. draft holds the lines being fixed,
-  { version, lines, texts }: bound, so the page keeps them when a change of layout mounts this
-  again elsewhere. Unsaved fixes ask before the page is left or the transcript closed.
+  { videoId, version, lines, texts }: bound, so the page keeps them when a change of layout mounts
+  this again elsewhere; a draft for another video is left alone. Unsaved fixes ask before the page
+  is left or the transcript closed.
   It loads again when the video's subtitles change. onclose: it was closed, by close() too.
   onsaved(video): the fixes were saved, which renamed the subtitles file.
 -->
@@ -49,11 +50,12 @@
   const subtitles = $derived(`${video.id}/${video.subtitles}`);
   $effect(() => { subtitles; untrack(load); });
 
+  const fixing = $derived(draft?.videoId === video.id ? draft : null);
   // While fixing, the lines are those the fixes started from, even if the subtitles change meanwhile.
-  const lines = $derived(draft?.lines ?? transcript?.lines ?? []);
+  const lines = $derived(fixing?.lines ?? transcript?.lines ?? []);
   const shown = $derived(searchLines(lines, query));
   const current = $derived(player.video?.id === video.id ? lineAt(lines, player.time) : -1);
-  const fixes = $derived(draft ? changedLines(draft.lines, draft.texts) : []);
+  const fixes = $derived(fixing ? changedLines(fixing.lines, fixing.texts) : []);
 
   // Its rows are the lines in order while nothing is searched for. The list is
   // positioned, so a row's offsetTop counts from its top; scrolling the row
@@ -61,7 +63,7 @@
   $effect(() => {
     const row = current >= 0 && !query ? list?.children[current] : null;
     if (!row || Date.now() - scrolledAt < LEFT_ALONE_FOR) return;
-    if (draft && list.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;
+    if (fixing && list.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return;
     const top = row.offsetTop, bottom = top + row.offsetHeight;
     if (top < list.scrollTop || bottom > list.scrollTop + list.clientHeight) list.scrollTop = top - list.clientHeight / 3;
   });
@@ -75,7 +77,8 @@
     return () => { for (const kind of kinds) list.removeEventListener(kind, byHand); };
   });
 
-  const startFixing = () => (draft = { version: transcript.version, lines: transcript.lines, texts: transcript.lines.map((line) => line.text) });
+  const startFixing = () => (draft = { videoId: video.id, version: transcript.version, lines: transcript.lines,
+    texts: transcript.lines.map((line) => line.text) });
 
   const confirmDiscard = () => confirmDialog({ title: 'Discard your fixes?', message: "The lines you fixed in the transcript aren't saved yet.",
     confirmLabel: 'Discard', cancelLabel: 'Keep fixing', danger: true });
@@ -87,16 +90,15 @@
     return () => removeEventListener('beforeunload', warn);
   });
   function saveByKey(e) {
-    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 's' || !draft) return;
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 's' || !fixing) return;
     e.preventDefault();
     if (fixes.length && !saving) save();
   }
 
   function cancel() {
-    const fixing = draft;
-    const discarded = fixes.length;
+    const discarded = fixing, count = fixes.length;
     draft = null;
-    if (discarded) showUndo('Fixes discarded', () => (draft = fixing));
+    if (count) showUndo('Fixes discarded', () => (draft = discarded));
   }
 
   export async function close() {
@@ -108,7 +110,7 @@
   async function save() {
     saving = true;
     try {
-      const saved = await api.fixTranscript(video.id, draft.version, fixes);
+      const saved = await api.fixTranscript(video.id, fixing.version, fixes);
       asked++; // a transcript still loading is older
       [transcript, error, draft] = [saved.transcript, '', null];
       onsaved(saved.video);
@@ -124,15 +126,15 @@
 
 <section class="transcript" aria-label="Transcript">
   <header>
-    <h2><Icon name="captions" size={20} /> {draft ? 'Fixing the transcript' : 'Transcript'}</h2>
+    <h2><Icon name="captions" size={20} /> {fixing ? 'Fixing the transcript' : 'Transcript'}</h2>
     <div class="tools">
-      {#if transcript && !draft && isAdmin()}<Button size="sm" variant="ghost" icon="edit" onclick={startFixing}>Edit</Button>{/if}
+      {#if transcript && !fixing && isAdmin()}<Button size="sm" variant="ghost" icon="edit" onclick={startFixing}>Edit</Button>{/if}
       <Button size="sm" variant="ghost" icon="close" label="Close the transcript" onclick={close} />
     </div>
   </header>
-  {#if !draft && error}
+  {#if !fixing && error}
     <div class="note"><p class="err">{error}</p><Button size="sm" onclick={load}>Try again</Button></div>
-  {:else if !transcript && !draft}
+  {:else if !transcript && !fixing}
     <p class="note">Loading…</p>
   {:else}
     <label class="find">
@@ -143,10 +145,10 @@
     <ol class="lines" bind:this={list}>
       {#each shown as { line, index, range } (index)}
         <li class:current={index === current} aria-current={index === current ? 'true' : undefined}>
-          {#if draft}
+          {#if fixing}
             <div class="fix">
               <button type="button" class="t" title="Play from here" onclick={() => seekTo(line.start)}>{clock(line.start)}</button>
-              <textarea bind:value={draft.texts[index]} rows="1" maxlength={MAX_LINE} placeholder="Taken out when you save"
+              <textarea bind:value={fixing.texts[index]} rows="1" maxlength={MAX_LINE} placeholder="Taken out when you save"
                 aria-label="The line at {clock(line.start)}"></textarea>
             </div>
           {:else}
@@ -158,7 +160,7 @@
         </li>
       {/each}
     </ol>
-    {#if draft}
+    {#if fixing}
       <footer>
         <p>{fixes.length ? `${plural(fixes.length, 'line')} fixed` : 'The times stay as they are.'}</p>
         <Button size="sm" variant="ghost" onclick={cancel} disabled={saving}>Cancel</Button>
