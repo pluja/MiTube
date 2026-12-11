@@ -173,6 +173,7 @@
 
   // A source video's file stays where it is, so hiding it can be undone.
   async function hide() {
+    if (dirty && !(await confirmDiscard())) return;
     const { title, decision = '' } = video;
     try {
       await api.trashVideo(id);
