@@ -245,6 +245,13 @@ func (r Rate) perVideo(videos int) int {
 	return int(float64(videos) * r.Seconds / float64(r.Videos))
 }
 
+// leftAsItWas: the work found the video's subtitles fixed by hand and left
+// them, at once, which says nothing of how long making them takes.
+func leftAsItWas(result any) bool {
+	made, ok := result.(subtitles.Made)
+	return ok && made.KeptFixed
+}
+
 func (m *Manager) measure(c jobs.Change, v library.Video) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

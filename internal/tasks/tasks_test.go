@@ -843,6 +843,12 @@ func TestRedoingSubtitlesLeavesThoseFixedByHand(t *testing.T) {
 	if asked := service.asked(); len(asked) != 0 {
 		t.Errorf("the sound was sent: %q", asked)
 	}
+	// Leaving them took no time that says how long making subtitles takes.
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if rate := m.state.Measured[subtitles.QueueName]; rate != nil && rate.Videos > 0 {
+		t.Errorf("timed: %+v", *rate)
+	}
 }
 
 func TestNewFoldersAreNoticed(t *testing.T) {
