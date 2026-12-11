@@ -149,7 +149,7 @@
             <div class="fix">
               <button type="button" class="t" title="Play from here" onclick={() => seekTo(line.start)}>{clock(line.start)}</button>
               <textarea bind:value={fixing.texts[index]} rows="1" maxlength={MAX_LINE} placeholder="Taken out when you save"
-                aria-label="The line at {clock(line.start)}"></textarea>
+                readonly={saving} aria-label="The line at {clock(line.start)}"></textarea>
             </div>
           {:else}
             <button type="button" onclick={() => seekTo(line.start)}>
