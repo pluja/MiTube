@@ -341,8 +341,12 @@ func (l *Library) Import(id string) (Video, error) {
 		if move(v.Lite) {
 			m.Lite = v.Lite
 		}
-		if move(v.Subtitles) {
-			m.Subtitles, m.SubtitlesEdited = v.Subtitles, v.SubtitlesEdited
+		// The subtitles as they are now, which no fix changes while they move:
+		// one saved meanwhile would stay behind with the source.
+		l.subtitlesMu.Lock()
+		defer l.subtitlesMu.Unlock()
+		if now, _ := l.Find(v.ID); move(now.Subtitles) {
+			m.Subtitles, m.SubtitlesEdited = now.Subtitles, now.SubtitlesEdited
 		}
 		move(FacesFile)
 		move(FacesImage)

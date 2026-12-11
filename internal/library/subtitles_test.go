@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSubtitleLinesFromOtherTools(t *testing.T) {
@@ -233,6 +234,46 @@ func TestImportKeepsSubtitlesFixedByHand(t *testing.T) {
 	}
 	if _, err := lib.SetSubtitles(got.ID, "en", []Cue{{Start: 0, End: 1, Text: "Hire, hire!"}}); err != ErrSubtitlesFixed {
 		t.Errorf("made again over the imported fixes: %v", err)
+	}
+}
+
+// Importing waits for subtitles being fixed, and takes them as fixed: a fix
+// saved meanwhile would stay behind with the source.
+func TestImportWaitsForSubtitlesBeingFixed(t *testing.T) {
+	root, data, sources := t.TempDir(), t.TempDir(), t.TempDir()
+	os.MkdirAll(filepath.Join(sources, "NAS"), 0o755)
+	makeClip(t, filepath.Join(sources, "NAS", "kites.mp4"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac")
+	lib := scanned(t, root, Options{Sources: sources, Data: data})
+	lib.Wait()
+	waiting, _ := lib.Inbox(false, 0, 10)
+	if len(waiting) != 1 {
+		t.Fatalf("waiting: %d", len(waiting))
+	}
+	src := waiting[0].ID
+	if _, err := lib.SetSubtitles(src, "en", []Cue{{Start: 0, End: 1, Text: "Hire, hire!"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	lib.subtitlesMu.Lock() // as a fix being saved does
+	imported := make(chan Video, 1)
+	go func() {
+		v, err := lib.Import(src)
+		if err != nil {
+			t.Error(err)
+		}
+		imported <- v
+	}()
+	var v Video
+	select {
+	case v = <-imported:
+		t.Error("imported while subtitles were being fixed")
+		lib.subtitlesMu.Unlock()
+	case <-time.After(500 * time.Millisecond):
+		lib.subtitlesMu.Unlock()
+		v = <-imported
+	}
+	if v.Subtitles != "kites.en.vtt" {
+		t.Errorf("imported subtitles: %q", v.Subtitles)
 	}
 }
 
