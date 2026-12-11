@@ -307,8 +307,8 @@ can read the files again to see if they're still the same. Two tasks on the Task
 Reading files runs at a low priority, one file at a time, beside the copies MiTube makes.
 
 Fingerprints also find the same file in more than one place. The Inbox lists them under **Possible
-duplicates**, with each copy's thumbnail, folder and size: move the copy you don't want to the
-trash, or hide a source's copy.
+duplicates**, with each copy's thumbnail (it plays that copy, to compare them), folder and size:
+move the copy you don't want to the trash, or hide a source's copy.
 
 ## Adding and editing videos
 
