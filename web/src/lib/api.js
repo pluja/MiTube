@@ -77,6 +77,8 @@ export const api = {
   deleteComment: (id, cid) => req('DELETE', `/api/videos/${enc(id)}/comments/${enc(cid)}`),
   like: (id, liked) => req('PUT', `/api/videos/${enc(id)}/like`, { liked }),
   view: (id) => req('POST', `/api/videos/${enc(id)}/view`),
+  /** { subtitles: the file, lines: [{ start, end, text }] }, times in seconds. */
+  transcript: (id) => req('GET', `/api/videos/${enc(id)}/transcript`),
 
   openGuest: (token, pin) => req('POST', '/api/guest/open', { token, pin }),
 

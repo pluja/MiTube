@@ -5,12 +5,14 @@
   import VideoCard from '../ui/VideoCard.svelte';
   import ExpandableText from '../ui/ExpandableText.svelte';
   import EmptyState from '../ui/EmptyState.svelte';
+  import Button from '../ui/Button.svelte';
   import Comments from '../parts/Comments.svelte';
   import VideoActions from '../parts/VideoActions.svelte';
   import Chapters from '../parts/Chapters.svelte';
   import Cast from '../parts/Cast.svelte';
   import PlaylistQueue from '../parts/PlaylistQueue.svelte';
   import ConversionNotice from '../parts/ConversionNotice.svelte';
+  import Transcript from '../parts/Transcript.svelte';
   import { api } from '../lib/api.js';
   import { watchVideo } from '../lib/live.svelte.js';
   import { showToast } from '../lib/toast.svelte.js';
@@ -26,6 +28,7 @@
   let slot = $state();
   const listId = $derived(query().get('list'));
   let castOpen = $state(false);
+  let transcriptOpen = $state(false);
   // The same query as the layout's below: in one column, the playlist comes
   // before the comments rather than after them.
   const twoColumns = new MediaQuery('min-width: 1017px');
@@ -41,6 +44,7 @@
     const want = id;
     error = '';
     castOpen = false;
+    transcriptOpen = false;
     api.video(want)
       .then((r) => { if (want === id) data = r; })
       .catch((e) => {
@@ -60,9 +64,10 @@
     return () => untrack(detachPlayer);
   });
 
-  // Handing the player the web copy keeps the playback position.
+  // Handing the player the web copy keeps the playback position. The transcript
+  // follows the subtitles, which may be made again or fixed meanwhile.
   const converting = $derived(!!data?.video.transcode);
-  $effect(() => { if (converting) return watchVideo(id, refreshVideo); });
+  $effect(() => { if (converting || transcriptOpen) return watchVideo(id, refreshVideo); });
   let failing = false; // told once, not at each step of the conversion
   async function refreshVideo() {
     try {
@@ -70,7 +75,7 @@
       failing = false;
       if (v.id !== data?.video.id) return;
       data.video = v;
-      if (v.web && player.video?.id === v.id) player.video = v;
+      if (player.video?.id === v.id && (v.web || v.subtitles !== player.video.subtitles)) player.video = v;
     } catch (e) {
       if (!failing) showToast(e.message);
       failing = true;
@@ -128,9 +133,17 @@
             {#if v.camera}<a href={filterUrl('camera', v.camera)}>{v.camera}</a> · {/if}
             {v.width && v.height ? `${v.width}×${v.height} · ` : ''}{bytes(v.size)} · <code>{v.source ? v.path : `${v.path}/${v.video}`}</code>
           </p>
+          {#if v.captions}
+            <div class="transcript-toggle">
+              <Button size="sm" icon="captions" pressed={transcriptOpen} onclick={() => (transcriptOpen = !transcriptOpen)}>Transcript</Button>
+            </div>
+          {/if}
           <Chapters video={v} />
           <Cast video={v} cast={data.cast} bind:open={castOpen} />
           {#if data.social.likes.length}<p class="liked-by">{likedBy(data.social.likes)}</p>{/if}
+          {#if transcriptOpen && v.captions && !twoColumns.current}
+            <div class="panel"><Transcript video={v} onclose={() => (transcriptOpen = false)} /></div>
+          {/if}
           {#if listId && !twoColumns.current}<div class="queue"><PlaylistQueue {listId} currentId={id} /></div>{/if}
           <Comments videoId={v.id} count={data.social.comments} />
         </div>
@@ -140,6 +153,9 @@
     </div>
 
     <aside class="secondary" aria-label="Up next">
+      {#if transcriptOpen && data?.video.captions && twoColumns.current}
+        <div class="panel"><Transcript video={data.video} onclose={() => (transcriptOpen = false)} /></div>
+      {/if}
       {#if listId && twoColumns.current}<PlaylistQueue {listId} currentId={id} />{/if}
       {#if data}
         {#each data.related as r (r.id)}<VideoCard video={r} variant="compact" />{/each}
@@ -185,6 +201,9 @@
   .file a:hover, .desc-head a:hover { text-decoration: underline; }
   .liked-by { margin-top: var(--sp-2); color: var(--text-2); font-size: var(--fs-xs); }
   .queue { margin-top: var(--sp-4); }
+  .transcript-toggle { margin-top: var(--sp-3); }
+  .details .panel { margin-top: var(--sp-4); }
+  .secondary .panel { margin-bottom: var(--sp-2); }
 
   .secondary { display: flex; flex-direction: column; gap: var(--sp-2); }
   .sk-title { height: 28px; width: 60%; margin-top: var(--sp-3); border-radius: 4px; background: var(--surface); }

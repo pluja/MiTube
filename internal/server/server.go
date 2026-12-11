@@ -139,6 +139,7 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("DELETE /api/videos/{id}/comments/{cid}", s.user(s.deleteComment))
 	m.HandleFunc("PUT /api/videos/{id}/like", s.user(s.setLike))
 	m.HandleFunc("POST /api/videos/{id}/view", s.user(s.addView))
+	m.HandleFunc("GET /api/videos/{id}/transcript", s.user(s.transcript))
 
 	m.HandleFunc("GET /api/admin/users", s.admin(s.listUsers))
 	m.HandleFunc("DELETE /api/admin/users/{id}", s.admin(s.removeUser))
