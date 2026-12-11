@@ -128,12 +128,12 @@ export const api = {
   resumeAllTasks: () => req('POST', '/api/admin/tasks/resume'),
   setTaskSettings: (settings) => req('PUT', '/api/admin/tasks/settings', settings),
   inbox: (params = {}) => req('GET', `/api/admin/inbox?${qs(params)}`),
-  /** { ids, decision } or { all: true, decision }; decision: published | hidden | '' (put back) */
+  /** { ids, decision } or { all: true, decision }; decision: published | hidden | '' (put back). Answers { videos, ids }. */
   decide: (body) => req('POST', '/api/admin/inbox/decide', body),
   importVideo: (id) => req('POST', `/api/admin/videos/${enc(id)}/import`),
   setSource: (name, settings) => req('PUT', `/api/admin/sources/${enc(name)}`, settings),
   splitFolder: (path) => req('POST', '/api/admin/inbox/split', { path }),
-  /** { groups: [{ sha256, videos: [{ id, title, path, size, source, waiting, thumb }] }], total }, biggest first. */
+  /** { groups: [{ sha256, videos: [{ id, title, path, size, source, decision, waiting, thumb }] }], total }, biggest first. */
   duplicates: (params = {}) => req('GET', `/api/admin/inbox/duplicates?${qs(params)}`),
 };
 

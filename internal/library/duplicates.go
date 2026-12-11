@@ -14,13 +14,14 @@ type Duplicates struct {
 }
 
 type Duplicate struct {
-	ID      string `json:"id"`
-	Title   string `json:"title"`
-	Path    string `json:"path"`
-	Size    int64  `json:"size"`
-	Source  string `json:"source,omitempty"`
-	Waiting bool   `json:"waiting,omitempty"` // in the Inbox
-	Thumb   string `json:"thumb,omitempty"`
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Path     string `json:"path"`
+	Size     int64  `json:"size"`
+	Source   string `json:"source,omitempty"`
+	Decision string `json:"decision,omitempty"` // a source video's, to put back after hiding it
+	Waiting  bool   `json:"waiting,omitempty"`  // in the Inbox
+	Thumb    string `json:"thumb,omitempty"`
 }
 
 // FindDuplicates looks among the videos shown and those waiting in the
@@ -31,7 +32,7 @@ func (l *Library) FindDuplicates(offset, limit int) (groups []Duplicates, total 
 	add := func(v *Video, waiting bool) {
 		if sum := v.Checksum.SHA256; sum != "" {
 			bySum[sum] = append(bySum[sum], Duplicate{ID: v.ID, Title: v.Title, Path: v.Path, Size: v.Size,
-				Source: v.Source, Waiting: waiting, Thumb: v.Thumb})
+				Source: v.Source, Decision: v.Decision, Waiting: waiting, Thumb: v.Thumb})
 		}
 	}
 	l.mu.RLock()

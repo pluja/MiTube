@@ -36,7 +36,8 @@ func (s *Server) writeChecksum(w http.ResponseWriter, id string) {
 }
 
 func (s *Server) duplicates(w http.ResponseWriter, r *http.Request, _ *auth.User) {
-	offset, limit := page(r, 60, 60)
+	// The page asks again for as many as it shows, however far down it is.
+	offset, limit := page(r, 60, 1000)
 	groups, total := s.lib.FindDuplicates(offset, limit)
 	for _, g := range groups {
 		for i, v := range g.Videos {

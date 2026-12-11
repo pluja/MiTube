@@ -789,11 +789,11 @@ accepts a guest session, but only for that guest's one video.
 | POST | `/api/admin/videos/{id}/history/{change}/restore` | put the field back as it was before the change, unless it changed since; answers the video (admin) |
 | POST/PUT | `/api/admin/videos/{id}/thumbnail` | thumbnail from a frame / from an image (admin) |
 | GET | `/api/admin/inbox?hidden=&offset=&limit=` | sources, folders to split, source videos waiting (or hidden) (admin) |
-| POST | `/api/admin/inbox/split` · `/api/admin/inbox/decide` | split a folder; publish / hide / put back source videos (admin) |
+| POST | `/api/admin/inbox/split` · `/api/admin/inbox/decide` | split a folder; publish / hide / put back source videos, answering `{videos, ids}`: which, for an undo (admin) |
 | PUT | `/api/admin/sources/{name}` | a source's settings: auto, minimum length, folders (admin) |
 | POST | `/api/admin/videos/{id}/import` | copy a source video into the library (admin) |
 | GET | `/api/admin/videos/{id}/checksum` · POST `/api/admin/videos/{id}/checksum/accept` | the original's fingerprint, `{checksum, status}` (`null` until there is one; the reading's job status); accept the file as it is now: forget its fingerprint and take a new one, unless the file is missing (admin) |
-| GET | `/api/admin/inbox/duplicates?offset=&limit=` | files there more than once, biggest first: `{groups: [{sha256, videos: [{id, title, path, size, source, waiting, thumb}]}], total}`; hidden source videos don't count (admin) |
+| GET | `/api/admin/inbox/duplicates?offset=&limit=` | files there more than once, biggest first: `{groups: [{sha256, videos: [{id, title, path, size, source, decision, waiting, thumb}]}], total}`; hidden source videos don't count (admin) |
 | GET | `/media/{id}/video` · `/original` · `/thumb` · `/subtitles` | stream (web copy if any), original download, thumbnail, WebVTT subtitles |
 | GET/POST | `/api/admin/videos/{id}/subtitles` | subtitles: status / make them for one video (admin); for many, a task |
 | GET/POST | `/api/admin/videos/{id}/suggest` | AI title: the suggestion / ask for one (admin); for many, a task |
