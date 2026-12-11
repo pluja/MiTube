@@ -84,6 +84,17 @@ describe('fetchFirst', () => {
     assert.equal(r.total, 4);
   });
 
+  it('stops fetching once it is no longer wanted', async () => {
+    const { asked, fetchPage } = pagesOf(list);
+    let wanted = true;
+    const r = await fetchFirst(9, 3, async (offset, limit) => {
+      wanted = false; // say, other filters were chosen meanwhile
+      return fetchPage(offset, limit);
+    }, () => wanted);
+    assert.deepEqual(asked, [[0, 3]]);
+    assert.equal(r.fetched, 3);
+  });
+
   it('shows a video once when the list moved between pages', async () => {
     const answers = [{ items: [{ id: 'a' }, { id: 'b' }], total: 4 }, { items: [{ id: 'b' }, { id: 'c' }], total: 4 }];
     const r = await fetchFirst(4, 2, async () => answers.shift());

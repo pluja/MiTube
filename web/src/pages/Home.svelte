@@ -13,12 +13,12 @@
   import PeopleShelf from '../parts/PeopleShelf.svelte';
   import { isoDate, plural, untilDay } from '../lib/format.js';
   import { api } from '../lib/api.js';
-  import { keepShuffled } from '../lib/home.js';
+  import { randomlyShown } from '../lib/home.js';
   import { pageData } from '../lib/pageData.svelte.js';
   import { setTitle, filterUrl, personUrl } from '../lib/router.svelte.js';
   import { store } from '../lib/store.svelte.js';
 
-  const home = pageData('home', () => api.home(isoDate()), keepShuffled);
+  const home = pageData('home', () => api.home(isoDate(), home.data && randomlyShown(home.data)));
 
   const chips = $derived([
     ...store.facets.years.map((y) => ({ key: 'year', value: y.value, label: y.value })),

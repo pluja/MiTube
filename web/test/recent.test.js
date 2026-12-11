@@ -13,4 +13,15 @@ describe('recentMap', () => {
     assert.equal(recent.get('/b'), undefined);
     assert.equal(recent.get('/c'), 4);
   });
+
+  it('forgets one entry, or everything when cleared', () => {
+    const recent = recentMap(2);
+    recent.set('/a', 1);
+    recent.set('/b', 2);
+    recent.delete('/a');
+    assert.equal(recent.get('/a'), undefined);
+    assert.equal(recent.get('/b'), 2);
+    recent.clear();
+    assert.equal(recent.get('/b'), undefined);
+  });
 });

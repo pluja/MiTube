@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -751,6 +752,34 @@ func TestHome(t *testing.T) {
 	}
 	if _, later := fam.do("GET", "/api/home?date=2027-02-01", nil); later["birthday"] != nil {
 		t.Errorf("no birthday is near in February: %v", later["birthday"])
+	}
+
+	// The random parts the page shows come back as they are now, in the same
+	// order, less what's gone or, for the unwatched, watched since.
+	admin.do("PATCH", "/api/admin/videos/2024-12-24_carols", map[string]any{"title": "Carols, renamed", "date": "2024-12-24"})
+	event := home["events"].([]any)[1].(map[string]any)["id"].(string)
+	_, kept := fam.do("GET", "/api/home?date=2026-12-25&pick=2024-12-24_carols&pick=gone&pick=2023-12-28_lights"+
+		"&unwatched=2023-12-28_lights&unwatched=2024-12-24_carols&event="+url.QueryEscape(event), nil)
+	ids := func(cards any) (out []string) {
+		for _, c := range cards.([]any) {
+			out = append(out, c.(map[string]any)["id"].(string))
+		}
+		return out
+	}
+	if got := ids(kept["picks"]); !slices.Equal(got, []string{"2024-12-24_carols", "2023-12-28_lights"}) {
+		t.Errorf("picks kept: %v", got)
+	} else if title := kept["picks"].([]any)[0].(map[string]any)["title"]; title != "Carols, renamed" {
+		t.Errorf("a kept pick as it was: %v", title)
+	}
+	if got := ids(kept["unwatched"].(map[string]any)["items"]); !slices.Equal(got, []string{"2024-12-24_carols"}) {
+		t.Errorf("unwatched kept: %v, want only the one nobody watched", got)
+	}
+	if got := ids(kept["events"]); !slices.Equal(got, []string{event}) {
+		t.Errorf("events kept: %v", got)
+	}
+	if _, drawn := fam.do("GET", "/api/home?date=2026-12-25&pick=gone&unwatched=2023-12-28_lights", nil); len(drawn["picks"].([]any)) == 0 ||
+		len(drawn["unwatched"].(map[string]any)["items"].([]any)) == 0 {
+		t.Errorf("none of those shown is left: want new ones, got %v and %v", drawn["picks"], drawn["unwatched"])
 	}
 }
 

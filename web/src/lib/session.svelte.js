@@ -3,6 +3,7 @@ import { clearProgress, syncProgress } from './progress.svelte.js';
 import { closePlayer } from './player.svelte.js';
 import { navigate } from './router.svelte.js';
 import { clearOffline } from './offline.svelte.js';
+import { forgetPages } from './pageMemory.js';
 import { load, store } from './storage.js';
 
 // features: optional services the server has set up ({ subtitles, subtitlesHost })
@@ -50,9 +51,9 @@ export async function logout() {
   navigate('/', { replace: true });
 }
 
-// Saved videos, progress and cached pages belong to whoever signed in
-// last. A session that simply expired never runs logout, so they are also
-// wiped when someone else signs in on this device.
+// Saved videos, progress, cached pages and pages kept for Back belong to
+// whoever signed in last. A session that simply expired never runs logout,
+// so they are also wiped when someone else signs in on this device.
 async function claimDevice(user) {
   if (load('owner') !== user.id) await forgetDevice();
   store('owner', user.id);
@@ -64,4 +65,5 @@ async function forgetDevice() {
   await clearOffline();
   try { for (const k of await caches.keys()) await caches.delete(k); } catch {}
   store('owner', null);
+  forgetPages(); // last: logout leaves the page right after, with nothing kept of it
 }

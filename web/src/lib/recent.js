@@ -8,5 +8,7 @@ export function recentMap(size) {
       entries.set(key, value);
       if (entries.size > size) entries.delete(entries.keys().next().value);
     },
+    delete: (key) => entries.delete(key),
+    clear: () => entries.clear(),
   };
 }

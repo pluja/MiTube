@@ -778,7 +778,7 @@ accepts a guest session, but only for that guest's one video.
 | PUT | `/api/videos/{id}/like` · POST `/api/videos/{id}/view` | likes, views |
 | GET | `/api/progress` · PUT `/api/progress/{id}` | where you stopped watching |
 | GET | `/api/facets?` same filters as `/api/videos` | years, tags, people, places, cameras, sources with counts, each among videos matching the other filters; `loading` while the first scan runs |
-| GET | `/api/home?date=YYYY-MM-DD` | the home page: random picks, on this day, through the years, a birthday coming up, unwatched, events, just added |
+| GET | `/api/home?date=YYYY-MM-DD&pick=&unwatched=&event=` | the home page: random picks, on this day, through the years, a birthday coming up, unwatched, events, just added. The ids of the random parts shown (each repeated) keep them, as they are now and less what's gone or since watched; a part with none left is drawn again |
 | GET | `/api/events[/{id}]` | events (birthdays, occasions, trips), newest first; one event |
 | GET | `/api/people[/{name}[/comments]]` | people with video counts; one profile; their comments |
 | PUT | `/api/people/{name}` · `/api/people/{name}/photo` | profile (bio, birthday) · photo. Admin or the linked person |

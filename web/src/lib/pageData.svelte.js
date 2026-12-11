@@ -1,4 +1,5 @@
 import { untrack } from 'svelte';
+import { oneAtATime } from './fetching.js';
 import { keep, recall } from './pageMemory.js';
 import { store } from './store.svelte.js';
 import { showToast } from './toast.svelte.js';
@@ -11,25 +12,28 @@ import { showToast } from './toast.svelte.js';
  *
  * Answers { data, error, retry }: data is null until the first answer;
  * error is set when that fails. A later failure is a toast, as the page
- * still shows what it had.
+ * still shows what it had, unless it's gone (404, deleted say): then data
+ * is null again and error set, so what was deleted doesn't stay on screen.
  */
 export function pageData(name, fetch, merge = (shown, fresh) => fresh) {
   const page = $state({ data: recall(name) ?? null, error: null, retry });
-  let asked = 0;
 
-  async function load() {
-    const id = ++asked;
+  // One at a time, so answers come in order, and news during a slow fetch
+  // makes one more instead of a new fetch the last one's answer gives way to.
+  const load = oneAtATime(async () => {
     try {
       const fresh = await fetch();
-      if (id !== asked) return;
       page.data = page.data ? merge(page.data, fresh) : fresh;
       page.error = null;
     } catch (e) {
-      if (id !== asked) return;
-      if (page.data) refreshFailed(e);
-      else page.error = e;
+      if (page.data && e.status !== 404) {
+        refreshFailed(e);
+      } else {
+        page.data = null;
+        page.error = e;
+      }
     }
-  }
+  });
 
   function retry() {
     page.error = null;

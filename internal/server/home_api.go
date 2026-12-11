@@ -22,7 +22,8 @@ const (
 // home is everything the home page shows. The client sends its date, so
 // "today" is the viewer's, not the server's.
 func (s *Server) home(w http.ResponseWriter, r *http.Request, _ *auth.User) {
-	today := r.URL.Query().Get("date")
+	q := r.URL.Query()
+	today := q.Get("date")
 	t, err := time.Parse(time.DateOnly, today)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "Send today's date as YYYY-MM-DD.")
@@ -48,6 +49,20 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 		}
 	}
 
+	// The page sends the random parts it shows, so a refresh keeps them as
+	// they are now: less what's gone or, for the unwatched, watched since.
+	// One with nothing left is drawn again.
+	byID := make(map[string]library.Video, len(all))
+	for _, v := range all {
+		byID[v.ID] = v
+	}
+	if shown := stillShown(q["pick"], byID, func(v library.Video) bool { return v.Thumb != "" }); len(shown) > 0 {
+		picks = shown
+	}
+	if shown := stillShown(q["unwatched"], byID, func(v library.Video) bool { return s.social.Views(v.Dir()) == 0 }); len(shown) > 0 {
+		unseen = shown
+	}
+
 	var added []library.Video
 	for _, v := range all {
 		if at, err := time.Parse(time.RFC3339, v.Added); err == nil && t.Sub(at) < justAdded {
@@ -58,7 +73,11 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 
 	birthdays := s.people.Birthdays()
 	events := s.lib.Events(birthdays)
-	rand.Shuffle(len(events), func(i, j int) { events[i], events[j] = events[j], events[i] })
+	if shown := shownEvents(q["event"], events); len(shown) > 0 {
+		events = shown
+	} else {
+		rand.Shuffle(len(events), func(i, j int) { events[i], events[j] = events[j], events[i] })
+	}
 
 	onThisDay, exact := s.lib.OnThisDay(today)
 	theme, throughTheYears := s.lib.ThroughTheYears(today)
@@ -71,6 +90,29 @@ func (s *Server) home(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 		"events":          nonNil(events[:min(homeEvents, len(events))]),
 		"added":           s.cards(added[:min(homeRow, len(added))]),
 	})
+}
+
+// stillShown is the videos with these ids, in that order, that are still in
+// the library and still fit.
+func stillShown(ids []string, byID map[string]library.Video, fits func(library.Video) bool) []library.Video {
+	var out []library.Video
+	for _, id := range ids[:min(len(ids), homeRow)] {
+		if v, ok := byID[id]; ok && fits(v) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// shownEvents is the events with these ids, in that order, that still are.
+func shownEvents(ids []string, events []library.Event) []library.Event {
+	var out []library.Event
+	for _, id := range ids[:min(len(ids), homeEvents)] {
+		if i := slices.IndexFunc(events, func(e library.Event) bool { return e.ID == id }); i >= 0 {
+			out = append(out, events[i])
+		}
+	}
+	return out
 }
 
 // upcomingBirthday is the first birthday within a fortnight, with a video

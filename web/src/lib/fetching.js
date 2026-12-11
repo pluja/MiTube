@@ -16,9 +16,10 @@ export function appendUnseen(items, page) {
  * The first `count` items of a list again, as one list to show instead of
  * the one on screen: fetchPage(offset, limit) answers { items, total, … }
  * and is asked for `most` at a time at most. Answers the last page's fields
- * with the items, and how far into the list they reach as `fetched`.
+ * with the items, and how far into the list they reach as `fetched`. Stops
+ * early once wanted() says the answer won't be shown.
  */
-export async function fetchFirst(count, most, fetchPage) {
+export async function fetchFirst(count, most, fetchPage, wanted = () => true) {
   let items = [];
   let fetched = 0;
   let page;
@@ -26,7 +27,7 @@ export async function fetchFirst(count, most, fetchPage) {
     page = await fetchPage(fetched, Math.min(most, count - fetched));
     items = appendUnseen(items, page.items);
     fetched += page.items.length;
-  } while (fetched < count && page.items.length && fetched < page.total);
+  } while (fetched < count && page.items.length && fetched < page.total && wanted());
   return { ...page, items, fetched };
 }
 
