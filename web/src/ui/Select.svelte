@@ -183,13 +183,13 @@
   {#if open}
     <Popup anchor={button} onoutside={() => hide(quietly)}>
       {#if filterable}
-        <div class="filter">
+        <label class="filter">
           <Icon name="search" size={20} />
           <input bind:this={filterBox} value={query} oninput={(e) => filter(e.currentTarget.value)} {onkeydown}
             role="combobox" aria-expanded="true" aria-controls={listId} aria-autocomplete="list"
             aria-activedescendant={activeId} aria-label={name} placeholder="Type to search"
             autocomplete="off" spellcheck="false" />
-        </div>
+        </label>
       {/if}
       {#if shown.length}
         <OptionList id={listId} label={name} {items} {active} onpick={(i) => choose(i, quietly)} onhover={(i) => (active = i)} />

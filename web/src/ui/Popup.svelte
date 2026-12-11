@@ -14,6 +14,7 @@
   let sheet = $state(false);
   let content; // the panel's natural { width, height }, measured again when its list changes
   let placed = null; // where it went last, so it can stay there
+  let pressedOutside = false; // a click outside counts only if it started there: not a drag out of the panel
 
   // The visual viewport, not the layout one: on phones the keyboard covers the bottom of the latter.
   function visibleArea() {
@@ -99,9 +100,12 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="layer" class:catch={onoutside} class:sheet popover="manual" bind:this={layer}
-  onmousedown={(e) => e.target === layer && e.preventDefault()}
-  onclick={(e) => e.target === layer && onoutside?.()}>
-  <div class="panel" class:sheet bind:this={panel}>{@render children()}</div>
+  onmousedown={(e) => (pressedOutside = e.target === layer) && e.preventDefault()}
+  onclick={(e) => e.target === layer && pressedOutside && onoutside?.()}>
+  <!-- Pressing anywhere but a text box leaves focus where it is, so the keys still reach the field. -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="panel" class:sheet bind:this={panel}
+    onmousedown={(e) => !e.target.closest('input, textarea') && e.preventDefault()}>{@render children()}</div>
 </div>
 
 <style>

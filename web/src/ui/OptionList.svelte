@@ -40,10 +40,9 @@
   }
 </script>
 
-<!-- Keys are handled by the field, which keeps focus: pressing the mouse here would take it away. -->
+<!-- Keys are handled by the field, which keeps focus (the Popup sees to that). -->
 <!-- svelte-ignore a11y_click_events_have_key_events -->
-<ul {id} role="listbox" aria-label={label} tabindex="-1" bind:this={list}
-  onmousedown={(e) => e.preventDefault()} onclick={click} onpointermove={pointermove}>
+<ul {id} role="listbox" aria-label={label} tabindex="-1" bind:this={list} onclick={click} onpointermove={pointermove}>
   {#each items as item, i}
     {@const [start, end] = item.range ?? [0, 0]}
     <li id="{id}-{i}" role="option" aria-selected={i === active} class:active={i === active} data-index={i}>
