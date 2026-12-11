@@ -2,6 +2,7 @@
 
 const MARKS = /\p{M}/gu;
 const WORDS = /[\p{L}\p{N}]+/gu;
+const NUMBERS = /\d+/g;
 // Letters that don't decompose into a base letter and an accent.
 const LETTERS = { ø: 'o', ł: 'l', đ: 'd', ħ: 'h', ı: 'i', ß: 'ss', æ: 'ae', œ: 'oe' };
 
@@ -94,6 +95,9 @@ function match(query, text) {
     const word = starts.find((s) => text.startsWith(query, s));
     return word === undefined ? [SUBSTRING, at, at + query.length] : [WORD_START, word, word + query.length];
   }
+  // Past here a match is fuzzy, and fuzzy only in words: the numbers typed must be there as typed.
+  const numbers = query.match(NUMBERS) ?? [];
+  if (!numbers.every((n) => text.includes(n))) return null;
   const max = allowedEdits(query);
   if (max) {
     let best = null;
@@ -111,7 +115,8 @@ function match(query, text) {
 /*
   The options that match the query, best first: the whole text, its start, the
   start of any word in it, anywhere in it, within a typo or two (of the whole
-  text or the start of a word), then its letters in order. Options that match
+  text or the start of a word), then its letters in order. Typos are only
+  forgiven in words: numbers have to be there as typed. Options that match
   equally keep their order. Each comes as { option, text, range }, range being
   [start, end) of the matched part of text, or null.
 */

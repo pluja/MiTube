@@ -104,6 +104,12 @@ describe('rank', () => {
     assert.deepEqual(found('2024', ['2023', '2024', '2014']), ['2024']);
   });
 
+  it('needs the numbers typed, as typed, before forgiving a typo in the words', () => {
+    assert.deepEqual(found('2024 hol', ['2023 Holidays', '2024 Holidays']), ['2024 Holidays']);
+    assert.deepEqual(found('holidyas 2024', ['Holidays 2023', 'Holidays 2024']), ['Holidays 2024']);
+    assert.deepEqual(found('hlidays 2024', ['Holidays 2023', 'Holidays 2024']), ['Holidays 2024']);
+  });
+
   it('matches punctuation and digits as typed', () => {
     assert.deepEqual(found('2024/hol', ['2024/Holidays', 'Exports']), ['2024/Holidays']);
     assert.deepEqual(found('(1', ['Camera (1)', 'Camera 1']), ['Camera (1)']);
