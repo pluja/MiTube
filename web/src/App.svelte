@@ -16,6 +16,7 @@
   import UploadTray from './parts/UploadTray.svelte';
   import Playlist from './pages/Playlist.svelte';
   import Offline from './pages/Offline.svelte';
+  import Liked from './pages/Liked.svelte';
   import People from './pages/People.svelte';
   import Person from './pages/Person.svelte';
   import Inbox from './pages/Inbox.svelte';
@@ -49,6 +50,7 @@
     const ev = p.match(/^\/event\/([^/]+)$/);
     if (ev) return { C: Event, props: { id: decodeURIComponent(ev[1]) } };
     if (p === '/offline') return { C: Offline };
+    if (p === '/liked') return { C: Liked };
     if (p === '/people') return { C: People };
     const pe = p.match(/^\/person\/([^/]+)$/);
     if (pe) return { C: Person, props: { name: decodeURIComponent(pe[1]) } };

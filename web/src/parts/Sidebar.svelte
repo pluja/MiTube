@@ -40,8 +40,9 @@
   {@render item('/events', 'Events', 'calendar')}
   {#if variant === 'rail'}
     {@render item('/people', 'People', 'group')}
-  {:else if offlineSupported}
-    {@render item('/offline', 'Saved offline', 'offline')}
+  {:else}
+    {@render item('/liked', 'Liked videos', 'heart')}
+    {#if offlineSupported}{@render item('/offline', 'Saved offline', 'offline')}{/if}
   {/if}
   {#if isAdmin()}
     {@render item('/inbox', 'Inbox', 'inbox', false, variant === 'rail' ? 0 : inboxCount)}

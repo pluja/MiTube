@@ -171,4 +171,18 @@ func (s *Store) ByAuthor(authorID string, n int) []Authored {
 	return out[:min(n, len(out))]
 }
 
+// LikedBy are the folders of the videos the user likes. Only folders
+// loaded so far are searched, as with ByAuthor.
+func (s *Store) LikedBy(userID string) map[string]bool {
+	liked := map[string]bool{}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for dir, d := range s.cache {
+		if slices.ContainsFunc(d.Likes, func(l Like) bool { return l.UserID == userID }) {
+			liked[dir] = true
+		}
+	}
+	return liked
+}
+
 var ErrNotFound = usererr.NotFound("Comment not found.")

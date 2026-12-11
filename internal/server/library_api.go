@@ -21,7 +21,7 @@ func (s *Server) cards(vs []library.Video) []card {
 	return out
 }
 
-func (s *Server) listVideos(w http.ResponseWriter, r *http.Request, _ *auth.User) {
+func (s *Server) listVideos(w http.ResponseWriter, r *http.Request, u *auth.User) {
 	lq, picturesErr := s.searchQuery(r)
 	if id := r.URL.Query().Get("event"); id != "" {
 		e, ok := s.lib.Event(id, s.people.Birthdays())
@@ -31,9 +31,25 @@ func (s *Server) listVideos(w http.ResponseWriter, r *http.Request, _ *auth.User
 		}
 		lq.IDs = e.Videos
 	}
+	if r.URL.Query().Get("liked") != "" {
+		lq.IDs = s.likedAmong(lq.IDs, u)
+	}
 	lq.Offset, lq.Limit = page(r, 60, 200)
 	items, total := s.lib.List(lq)
 	writeJSON(w, map[string]any{"items": s.cards(items), "total": total, "picturesFailed": picturesErr != nil})
+}
+
+// likedAmong are the videos of ids (all of them if nil) that u likes.
+func (s *Server) likedAmong(ids []string, u *auth.User) []string {
+	liked := s.social.LikedBy(u.ID)
+	among, _ := s.lib.List(library.Query{IDs: ids})
+	kept := []string{} // not nil, which would mean all of them
+	for _, v := range among {
+		if liked[v.Dir()] {
+			kept = append(kept, v.ID)
+		}
+	}
+	return kept
 }
 
 func libraryQuery(r *http.Request) library.Query {

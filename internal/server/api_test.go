@@ -483,6 +483,48 @@ func joinAs(t *testing.T, srv *httptest.Server, admin *client, name string) *cli
 	return c
 }
 
+// Someone's liked videos are theirs to see, and the other filters narrow
+// them.
+func TestLikedVideos(t *testing.T) {
+	admin, leo := adminAndFamily(t)
+	list := func(c *client, query string) []string {
+		t.Helper()
+		code, r := c.do("GET", "/api/videos?"+query, nil)
+		if code != 200 {
+			t.Fatalf("%s: %d %v", query, code, r)
+		}
+		ids := []string{}
+		for _, v := range r["items"].([]any) {
+			ids = append(ids, v.(map[string]any)["id"].(string))
+		}
+		return ids
+	}
+	like := func(id string, liked bool) {
+		t.Helper()
+		if code, r := leo.do("PUT", "/api/videos/"+id+"/like", map[string]bool{"liked": liked}); code != 200 {
+			t.Fatalf("like %s: %d %v", id, code, r)
+		}
+	}
+	like("2026-01-01_shared", true)
+	like("2026-01-02_private", true)
+	if got := list(leo, "liked=1"); len(got) != 2 {
+		t.Errorf("Leo's liked videos: %v", got)
+	}
+	if got := list(leo, "liked=1&q=private"); !slices.Equal(got, []string{"2026-01-02_private"}) {
+		t.Errorf("searched among them: %v", got)
+	}
+	like("2026-01-02_private", false)
+	if got := list(leo, "liked=1"); !slices.Equal(got, []string{"2026-01-01_shared"}) {
+		t.Errorf("after an unlike: %v", got)
+	}
+	if got := list(admin, "liked=1"); len(got) != 0 {
+		t.Errorf("Alex liked nothing, yet sees %v", got)
+	}
+	if got := list(admin, ""); len(got) != 2 {
+		t.Errorf("all videos: %v", got)
+	}
+}
+
 func TestDownloadIsAdminChoice(t *testing.T) {
 	admin, fam := adminAndFamily(t)
 	const original = "/media/2026-01-01_shared/original"

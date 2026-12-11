@@ -31,7 +31,8 @@ with the titles, dates and comments.
 
 **Watching**
 - A home page, search and a watch page like YouTube's, in a light or dark theme.
-- Comments, replies, likes and playlists; a video you leave picks up where you left off.
+- Comments, replies, likes and playlists; the videos you liked are listed for you under *Liked
+  videos*, and a video you leave picks up where you left off.
 - A player with chapters, playback speed, quality, subtitles, picture in picture and keyboard
   shortcuts. On a phone you tap to show the controls and double tap to skip.
 - Videos your browser can't play (iPhone HEVC, old camcorder files, AVI…) are converted in the
@@ -768,7 +769,7 @@ accepts a guest session, but only for that guest's one video.
 |---|---|---|
 | GET | `/api/auth/me` · POST `/api/auth/login` · `/logout` · `/setup` · `/join` | accounts |
 | POST | `/api/guest/open` | open a guest link (with PIN) |
-| GET | `/api/videos?q=&tag=&year=&person=&source=&place=&camera=&from=&to=&event=&order=&offset=&limit=` | list / search: best match first (newest first without `q`), or `order=newest` / `oldest`; videos found by what's in their pictures follow, with `seenAt` (seconds); `picturesFailed` if the pictures couldn't be searched |
+| GET | `/api/videos?q=&tag=&year=&person=&source=&place=&camera=&from=&to=&event=&liked=&order=&offset=&limit=` | list / search: best match first (newest first without `q`), or `order=newest` / `oldest`; `liked=1` keeps the videos the asking user liked; videos found by what's in their pictures follow, with `seenAt` (seconds); `picturesFailed` if the pictures couldn't be searched |
 | GET | `/api/videos/{id}` | one video + likes/views + related |
 | GET/POST/PATCH/DELETE | `/api/videos/{id}/comments[/{cid}]` | comments |
 | PUT | `/api/videos/{id}/like` · POST `/api/videos/{id}/view` | likes, views |
