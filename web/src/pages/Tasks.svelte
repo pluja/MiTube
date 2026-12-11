@@ -15,7 +15,8 @@
   import { navigate, query } from '../lib/router.svelte.js';
   import { showToast, showError } from '../lib/toast.svelte.js';
   import { confirmDialog } from '../lib/confirm.svelte.js';
-  import { busyQueues, groupCatalog, outcome, startsAtOnce } from '../lib/tasks.js';
+  import { watchRun, finished } from '../lib/runs.svelte.js';
+  import { busyQueues, groupCatalog, startsAtOnce } from '../lib/tasks.js';
 
   let overview = $state(null); // { catalog, runs, queues, paused, history, settings }
   let loadError = $state(''); // the first load's: once there's a page, a toast says it
@@ -29,43 +30,21 @@
   const groupIcons = { Library: 'library', Faces: 'person', Subtitles: 'captions', Titles: 'edit', Search: 'search' };
   const kindOf = (run) => overview.catalog.find((k) => k.id === run.kind);
 
-  // The overview fetched, shown unless a later ask overtook it; null if it failed.
+  // The overview, unless a later ask overtook it. Fetched again when a run
+  // finishes: it moves to the history, which the stream doesn't carry.
   let asked = 0;
   async function load() {
     const mine = ++asked;
     try {
       const answer = await api.tasks();
       if (mine === asked) [overview, loadError] = [answer, ''];
-      return answer;
     } catch (e) {
-      if (mine !== asked) return null;
+      if (mine !== asked) return;
       if (overview) showError(e.message);
       else loadError = e.message;
-      return null;
     }
   }
-  $effect(() => { if (isAdmin()) load(); });
-
-  // A finished run moves to the history, which the stream doesn't carry:
-  // once a run known to be unfinished is gone from the stream, fetch again.
-  const unfinished = new Set();
-  function noticeFinished() {
-    const running = new Set((live.tasks?.runs ?? []).map((r) => r.id));
-    for (const id of running) unfinished.add(id);
-    const gone = [...unfinished].filter((id) => !running.has(id));
-    if (gone.length) tellFinished(gone);
-  }
-  $effect(() => { live.tasks; untrack(noticeFinished); });
-  async function tellFinished(ids) {
-    for (const id of ids) unfinished.delete(id); // told once, however often the stream ticks before the answer
-    const answer = await load();
-    if (!answer) return;
-    // One the stream hasn't shown yet is still unfinished: keep watching for it.
-    for (const id of ids) if (answer.runs.some((r) => r.id === id)) unfinished.add(id);
-    const runs = answer.history.filter((r) => ids.includes(r.id));
-    if (runs.length === 1) showToast(`${runs[0].title}: ${outcome(runs[0]).text}`);
-    else if (runs.length) showToast(`${runs.length} tasks finished`);
-  }
+  $effect(() => { finished.version; if (isAdmin()) untrack(load); });
 
   // /tasks?start=<kind> opens that task's form.
   $effect(() => {
@@ -91,13 +70,7 @@
   }
   function started(run) {
     showToast(`Started: ${run.title}`);
-    watchFor(run);
-  }
-
-  // A quick run may be over before the stream ever shows it running.
-  function watchFor(run) {
-    unfinished.add(run.id);
-    noticeFinished();
+    watchRun(run);
   }
 
   async function controlRun(run, action) {
@@ -109,7 +82,7 @@
       showError(e.message);
       return;
     }
-    watchFor(run);
+    watchRun(run);
     if (action === 'retry') load(); // it leaves the history
   }
 

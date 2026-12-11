@@ -1,8 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  busyQueues, estimateText, fingerprintState, groupCatalog, onlyMissingChoice, outcome, queueText, runProgress, runShare,
-  skippedByVideo, skippedText, startsAtOnce, stateText, taskRequest, undoable, undoQuestion, undoText,
+  busyQueues, estimateText, finishedText, finishWatcher, fingerprintState, groupCatalog, onlyMissingChoice, outcome, queueText,
+  runProgress, runShare, runsShare, runsText, skippedByVideo, skippedText, startsAtOnce, stateText, taskRequest, undoable,
+  undoQuestion, undoText,
 } from '../src/lib/tasks.js';
 
 const kind = (fields) => ({ id: 'library.web', group: 'Library', scopes: ['all', 'year', 'person', 'source'], onlyMissing: 'choice', options: [], ...fields });
@@ -174,5 +175,41 @@ describe('queues', () => {
     assert.equal(queueText(busy), 'Now: Beach day (45%) · 12 waiting · 2 failed · about 20 minutes left');
     assert.equal(queueText({ ...idle, working: { id: 'v1', title: 'Beach day', progress: 0 } }), 'Now: Beach day');
     assert.equal(queueText({ ...idle, paused: true }), 'Nothing to do');
+  });
+});
+
+describe('runs going on, on every page', () => {
+  const going = (fields) => run({ state: 'running', done: 0, ...fields });
+
+  it('counts them with how far along they are together', () => {
+    assert.equal(runsText([going({ total: 10, done: 4 }), going({ total: 30, done: 10, failedCount: 4 })]), '2 tasks · 45%');
+    assert.equal(runsShare([going({ total: 10, done: 4 }), going({ total: 0 })]), 0.4);
+  });
+
+  it('says running when none is about videos, and paused when all are', () => {
+    assert.equal(runsText([going({ total: 0 })]), '1 task running');
+    assert.equal(runsShare([going({ total: 0 })]), null);
+    assert.equal(runsText([going({ state: 'paused' }), going({ state: 'paused' })]), '2 tasks paused');
+  });
+
+  it('says what finished', () => {
+    assert.equal(finishedText([run({ title: 'Make subtitles' })]), 'Make subtitles: 40 videos done');
+    assert.equal(finishedText([run(), run()]), '2 tasks finished');
+    assert.equal(finishedText([]), '');
+  });
+});
+
+describe('finishWatcher', () => {
+  it('notices a run the stream no longer has, once', () => {
+    const watcher = finishWatcher();
+    assert.deepEqual(watcher.seen([{ id: 'r1' }, { id: 'r2' }]), []);
+    assert.deepEqual(watcher.seen([{ id: 'r2' }]), ['r1']);
+    assert.deepEqual(watcher.seen([{ id: 'r2' }]), []);
+  });
+
+  it('notices a run watched once started, even if the stream never showed it', () => {
+    const watcher = finishWatcher();
+    watcher.watch('r3');
+    assert.deepEqual(watcher.seen([]), ['r3']);
   });
 });

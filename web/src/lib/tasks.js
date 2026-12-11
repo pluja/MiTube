@@ -63,6 +63,48 @@ export function outcome(run) {
   return { tone: run.failedCount ? 'warn' : 'good', text: `${plural(run.done, 'video')} done${failed}` };
 }
 
+/** What finished, for a toast: one run and how it went, or how many; '' for none. */
+export function finishedText(runs) {
+  if (runs.length === 1) return `${runs[0].title}: ${outcome(runs[0]).text}`;
+  return runs.length ? `${runs.length} tasks finished` : '';
+}
+
+/** "2 tasks · 45%", for the runs going on, shown on every page; the share counts what's done of the runs about videos. */
+export function runsText(runs) {
+  const tasks = plural(runs.length, 'task');
+  if (runs.every((r) => r.state === 'paused')) return `${tasks} paused`;
+  const share = runsShare(runs);
+  return share === null ? `${tasks} running` : `${tasks} · ${Math.floor(share * 100)}%`;
+}
+
+/** How far along the runs about videos are together, 0..1; null if none is. */
+export function runsShare(runs) {
+  const counted = runs.filter((r) => r.total > 0);
+  if (!counted.length) return null;
+  const total = counted.reduce((n, r) => n + r.total, 0);
+  return counted.reduce((n, r) => n + r.done + r.failedCount, 0) / total;
+}
+
+/**
+ * Notices runs finishing: those seen unfinished, or watched once started,
+ * that the stream no longer has. A quick run may be over before the stream
+ * ever shows it, hence watch.
+ */
+export function finishWatcher() {
+  const unfinished = new Set();
+  return {
+    watch: (id) => unfinished.add(id),
+    /** runs: the stream's, as they are now; answers the ids gone since. */
+    seen(runs) {
+      const running = new Set(runs.map((r) => r.id));
+      for (const id of running) unfinished.add(id);
+      const gone = [...unfinished].filter((id) => !running.has(id));
+      for (const id of gone) unfinished.delete(id);
+      return gone;
+    },
+  };
+}
+
 /** Queues worth showing: busy, holding failures, or paused. */
 export const busyQueues = (queues) => queues.filter((q) => q.working || q.waiting || q.failed || q.paused);
 

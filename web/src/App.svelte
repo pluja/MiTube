@@ -14,7 +14,7 @@
   import Guest from './pages/Guest.svelte';
   import Upload from './pages/Upload.svelte';
   import Edit from './pages/Edit.svelte';
-  import UploadTray from './parts/UploadTray.svelte';
+  import Trays from './parts/Trays.svelte';
   import Playlist from './pages/Playlist.svelte';
   import Offline from './pages/Offline.svelte';
   import Liked from './pages/Liked.svelte';
@@ -114,7 +114,7 @@
     {#if sidebar}<Sidebar variant={sidebar} />{/if}
     <main>{#key pageKey}<page.C {...page.props} />{/key}</main>
   </div>
-  <UploadTray />
+  <Trays />
 
   {#if drawer}
     <button class="scrim" type="button" aria-label="Close menu" onclick={() => (drawer = false)}></button>
