@@ -7,8 +7,9 @@ export function decidedText(decision, { title, count }) {
   return `${done[decision]} ${title === undefined ? plural(count, 'video') : `"${title}"`}`;
 }
 
-// The server reads at most 64 KiB of a request; 200 ids stay well under it.
-const idsPerRequest = 200;
+// The server reads at most 64 KiB of a request. A source video's id can
+// reach about 500 bytes (two names of 60 letters in any script), so 100 fit.
+const idsPerRequest = 100;
 
 /** send(ids) for a long list of ids, a part at a time, one after another. */
 export async function inBatches(ids, send, size = idsPerRequest) {

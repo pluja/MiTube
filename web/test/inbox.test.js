@@ -29,12 +29,14 @@ describe('inBatches', () => {
     assert.deepEqual(sent, [['video-0', 'video-1', 'video-2'], ['video-3', 'video-4', 'video-5'], ['video-6']]);
   });
 
-  it('keeps each request well under what the server reads (64 KiB) by default', async () => {
-    const ids = Array.from({ length: 2000 }, (_, i) => `${i}`.padStart(64, '0'));
+  it('keeps each request under what the server reads (64 KiB) by default, even for the longest ids', async () => {
+    // A source video's id: its source's and file's names, 60 letters each at most, in any script.
+    const longest = (i) => `${'𠀀'.repeat(60)}_${'𠀀'.repeat(60)}_${`${i}`.padStart(6, '0')}`;
+    const ids = Array.from({ length: 2000 }, (_, i) => longest(i));
     const sizes = [];
-    await inBatches(ids, async (some) => sizes.push(JSON.stringify({ ids: some, decision: '' }).length));
+    await inBatches(ids, async (some) => sizes.push(Buffer.byteLength(JSON.stringify({ ids: some, decision: '' }))));
     assert.ok(sizes.length > 1);
-    assert.ok(Math.max(...sizes) < 32 << 10);
+    assert.ok(Math.max(...sizes) < 64 << 10, `${Math.max(...sizes)} bytes`);
   });
 
   it('stops at the first failure', async () => {
