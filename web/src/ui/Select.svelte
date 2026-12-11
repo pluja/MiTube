@@ -26,7 +26,7 @@
   let open = $state(false);
   let query = $state('');
   let active = $state(-1);
-  let pointer = ''; // how the last press on the button was made
+  let pointer = ''; // what's opening it: 'keyboard', a pointer type, or '' for a click with neither (on its label)
   let typed = '';
   let typedAt = 0;
 
@@ -40,6 +40,8 @@
   const indexOfValue = () => shown.findIndex((r) => r.option.value === value);
   // After a click, focus goes back to the button without a focus ring.
   const quietly = { focusVisible: false };
+  // A tap on the label has no pointer of its own: the screen tells.
+  const tapped = () => pointer === 'touch' || (!pointer && matchMedia('(hover: none)').matches);
 
   function show(at) {
     button = wrap.querySelector('[aria-haspopup]');
@@ -47,7 +49,7 @@
     active = clampIndex(at ?? indexOfValue());
     open = true;
     // On touch screens the keyboard would cover the list, so the filter box waits to be tapped.
-    if (!filterable || pointer === 'touch') {
+    if (!filterable || tapped()) {
       button.focus(quietly);
       return;
     }
@@ -138,7 +140,7 @@
   }
 
   function onkeydown(e) {
-    pointer = '';
+    pointer = 'keyboard';
     if (e.ctrlKey || e.metaKey) return;
     if (!(open ? keyWhileOpen(e) : keyWhileClosed(e))) return;
     e.preventDefault();
