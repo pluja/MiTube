@@ -127,7 +127,7 @@
           <Chapters video={v} />
           <Cast video={v} cast={data.cast} bind:open={castOpen} />
           {#if data.social.likes.length}<p class="liked-by">{likedBy(data.social.likes)}</p>{/if}
-          <Comments videoId={v.id} />
+          <Comments videoId={v.id} count={data.social.comments} />
         </div>
       {:else}
         <div class="sk-title"></div>

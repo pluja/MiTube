@@ -1,7 +1,8 @@
 <!--
-  children: shown above the grid, only once there are videos.
+  children: shown above the grid, also while it loads, unless there's nothing to show.
   variant: grid | row (a list, as in search results)
   picturesFailed: set when a search couldn't look inside the pictures.
+  loaded: set once the first page for these filters is in, as `total` is only then.
   A video found by what's in its pictures opens at the moment it's seen.
 -->
 <script>
@@ -18,14 +19,16 @@
   import { session } from '../lib/session.svelte.js';
   import { store } from '../lib/store.svelte.js';
 
-  let { filters = {}, variant = 'grid', total = $bindable(0), picturesFailed = $bindable(false), empty, children } = $props();
+  let {
+    filters = {}, variant = 'grid', total = $bindable(0), picturesFailed = $bindable(false), loaded = $bindable(false), empty, children,
+  } = $props();
 
   const PAGE = 36;
   const MOST = 200; // the most the server sends at once
   let items = $state([]);
   let loading = $state(''); // first | more | again (those shown, quietly)
-  let loaded = $state(false); // the first page for these filters is in
   let error = $state('');
+  let failedLoad = ''; // the kind of load to try again
   let sentinel = $state();
   let fetched = $state(0); // how far into the server's list the pages reach
   let shownFilters = ''; // the filters the items are for, as JSON
@@ -50,11 +53,20 @@
       error = '';
     } catch (e) {
       if (id !== req) return;
-      if (kind === 'again') refreshFailed(e);
-      else error = e.message;
+      if (kind === 'again') {
+        refreshFailed(e);
+      } else {
+        error = e.message;
+        failedLoad = kind;
+      }
     } finally {
       if (id === req) loading = '';
     }
+  }
+
+  function retry() {
+    error = '';
+    load(failedLoad);
   }
 
   // Other filters start over, or from what was kept of them for Back and
@@ -95,7 +107,7 @@
   // A new observer reports where the sentinel is right away: after a page
   // loads, if it's still near the screen, the next one follows.
   $effect(() => {
-    if (!sentinel || loading || fetched >= total) return;
+    if (!sentinel || loading || error || fetched >= total) return;
     const io = new IntersectionObserver(([e]) => e.isIntersecting && load('more'), { rootMargin: '800px' });
     io.observe(sentinel);
     return () => io.disconnect();
@@ -104,14 +116,14 @@
 
 {#snippet seen(v)}Seen at {clock(v.seenAt)}{/snippet}
 
-{#if error}
+{#if error && !items.length}
   {#if session.offline || !navigator.onLine}
     <EmptyState icon="cloud-off" title="You're offline">
       <p>Videos saved on this device still play.</p>
       <Button href="/offline" variant="filled">Saved offline</Button>
     </EmptyState>
   {:else}
-    <EmptyState icon="refresh" title="Couldn't load videos">{error}</EmptyState>
+    <EmptyState icon="warning" title="Couldn't load the videos">{error} <Button onclick={retry}>Try again</Button></EmptyState>
   {/if}
 {:else if loaded && !store.facets.loading && items.length === 0}
   {#if empty}{@render empty()}{:else}<EmptyState icon="search" title="Nothing here yet" />{/if}
@@ -124,6 +136,7 @@
     {/each}
     {#if (loading && loading !== 'again') || store.facets.loading}{#each { length: items.length ? 4 : 12 } as _}<VideoCard {variant} />{/each}{/if}
   </div>
+  {#if error}<EmptyState icon="warning" title="Couldn't load more videos">{error} <Button onclick={retry}>Try again</Button></EmptyState>{/if}
   <div bind:this={sentinel}></div>
 {/if}
 

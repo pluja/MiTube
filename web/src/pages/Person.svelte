@@ -3,6 +3,7 @@
   import Button from '../ui/Button.svelte';
   import Chip from '../ui/Chip.svelte';
   import ChipSelect from '../ui/ChipSelect.svelte';
+  import EmptyState from '../ui/EmptyState.svelte';
   import VideoGrid from '../parts/VideoGrid.svelte';
   import PersonDialog from '../parts/PersonDialog.svelte';
   import { api } from '../lib/api.js';
@@ -38,7 +39,7 @@
     <div class="info">
       <h1>{name}</h1>
       <p class="meta">
-        {credits(person ?? {})}
+        {#if person}{credits(person)}{/if}
         {#if age != null} · {age} years old (born {fullDate(person.birthday)}){/if}
         {#if person?.accountName} · signs in as {person.accountName}{/if}
       </p>
@@ -68,7 +69,11 @@
     <ChipSelect label="Newest first" name="Sort order" any="Newest first" value={order}
       options={[{ value: 'oldest', label: 'Oldest first' }]} onchange={setOrder} />
   </div>
-  {#if person}{#key shown}<VideoGrid filters={{ [shown]: name, ...(order && { order }) }} />{/key}{/if}
+  {#if page.error}
+    <EmptyState icon="warning" title="Couldn't load this page">{page.error.message} <Button onclick={page.retry}>Try again</Button></EmptyState>
+  {:else if person}
+    {#key shown}<VideoGrid filters={{ [shown]: name, ...(order && { order }) }} />{/key}
+  {/if}
 </div>
 
 {#if person}<PersonDialog bind:open={editing} {person} onsaved={(p) => (page.data.person = p)} />{/if}

@@ -1,4 +1,5 @@
 <script>
+  import Button from '../ui/Button.svelte';
   import Chip from '../ui/Chip.svelte';
   import ChipBar from '../ui/ChipBar.svelte';
   import EmptyState from '../ui/EmptyState.svelte';
@@ -56,8 +57,13 @@
         </Shelf>
       {/if}
       <VideoRow title="Just added" hint="New to the archive, whenever they were filmed." items={added} />
-      <h2 class="all">Everything, newest first</h2>
+    {:else if home.error}
+      <EmptyState icon="warning" title="Couldn't load the highlights">{home.error.message} <Button onclick={home.retry}>Try again</Button></EmptyState>
+    {:else}
+      <RandomMemory />
+      <VideoRow />
     {/if}
+    <h2 class="all">Everything, newest first</h2>
     {#snippet empty()}
       <EmptyState title="Your library is empty">
         <p>Put each video in its own folder inside the library, then press <b>Rescan library</b> in the Inbox:</p>

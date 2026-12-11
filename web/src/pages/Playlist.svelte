@@ -6,6 +6,7 @@
   import PlaylistDialog from '../parts/PlaylistDialog.svelte';
   import GuestLinkDialog from '../parts/GuestLinkDialog.svelte';
   import { api } from '../lib/api.js';
+  import { pageData } from '../lib/pageData.svelte.js';
   import { isAdmin } from '../lib/session.svelte.js';
   import { navigate, setTitle, watchUrl } from '../lib/router.svelte.js';
   import { store } from '../lib/store.svelte.js';
@@ -14,15 +15,11 @@
   import { showToast } from '../lib/toast.svelte.js';
 
   let { id } = $props();
-  let data = $state(null);
-  let error = $state('');
+  const page = pageData('playlist', () => api.playlist(id)); // fetched again after edits too
+  const data = $derived(page.data);
   let editing = $state(false);
   let sharing = $state(false);
 
-  $effect(() => {
-    store.version; // refresh after edits
-    api.playlist(id).then((r) => (data = r)).catch((e) => (error = e.message));
-  });
   $effect(() => { if (data) setTitle(data.playlist.title); });
 
   const p = $derived(data?.playlist);
@@ -41,8 +38,10 @@
   }
 </script>
 
-{#if error}
-  <EmptyState icon="playlist" title="This playlist isn't available">{error}</EmptyState>
+{#if page.error?.status === 404}
+  <EmptyState icon="playlist" title="This playlist isn't available">{page.error.message}</EmptyState>
+{:else if page.error}
+  <EmptyState icon="warning" title="Couldn't load this playlist">{page.error.message} <Button onclick={page.retry}>Try again</Button></EmptyState>
 {:else if p}
   <div class="playlist">
     <aside class="cover">
@@ -87,6 +86,17 @@
   <PlaylistDialog bind:open={editing} title="Edit playlist" submitLabel="Save" initial={p}
     canChangeVisibility={p.mine} onsubmit={(fields) => describe(p, fields)} />
   {#if isAdmin()}<GuestLinkDialog bind:open={sharing} target={{ playlistId: p.id, title: p.title }} />{/if}
+{:else}
+  <div class="playlist" aria-hidden="true">
+    <div class="cover">
+      <div class="skeleton blank"></div>
+      <div class="skeleton line heading"></div>
+      <div class="skeleton line"></div>
+    </div>
+    <ol class="items">
+      {#each { length: 6 } as _}<li><span class="n"></span><div class="card"><VideoCard variant="compact" /></div></li>{/each}
+    </ol>
+  </div>
 {/if}
 
 <style>
@@ -106,6 +116,9 @@
   .n { width: 24px; text-align: center; color: var(--text-2); font-size: var(--fs-sm); flex: none; }
   .card { flex: 1; min-width: 0; }
   .tools { display: flex; flex: none; }
+  .cover .skeleton { background: var(--surface-hover); }
+  .line { width: 50%; height: 1.4em; font-size: var(--fs-sm); }
+  .line.heading { width: 80%; font-size: var(--fs-xl); }
   @media (max-width: 900px) {
     .playlist { grid-template-columns: 1fr; }
     .cover { position: static; }

@@ -28,6 +28,7 @@
   const order = $derived(!q && params.order === 'newest' ? '' : params.order ?? '');
   const filtered = $derived(Object.keys(params).some((k) => k !== 'q'));
   let total = $state(0);
+  let loaded = $state(false);
   let picturesFailed = $state(false);
   const noPictures = "Couldn't look inside the videos' pictures just now.";
   let facets = $state({});
@@ -64,8 +65,8 @@
     {#if filtered}<Chip href={clear}>Clear filters</Chip>{/if}
   </ChipBar>
 
-  <VideoGrid filters={params} variant="row" bind:total bind:picturesFailed>
-    <p class="count">{plural(total, 'video')}</p>
+  <VideoGrid filters={params} variant="row" bind:total bind:loaded bind:picturesFailed>
+    <p class="count" class:pending={!loaded}>{plural(total, 'video')}</p>
     {#if picturesFailed}<p class="note">{noPictures} These are the videos whose words match.</p>{/if}
     {#snippet empty()}
       <EmptyState icon="search" title={q ? `No results for “${q}”` : 'No videos match'}>
@@ -78,4 +79,5 @@
 <style>
   .results { max-width: 1096px; margin: 0 auto; padding: 0 var(--gutter) var(--sp-6); }
   .count, .note { margin-bottom: var(--sp-4); color: var(--text-2); }
+  .pending { visibility: hidden; }
 </style>

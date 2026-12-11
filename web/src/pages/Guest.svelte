@@ -1,6 +1,7 @@
 <!-- A guest sees only what the link shares: no sidebar, search, people or comments. -->
 <script>
   import Panel from '../ui/Panel.svelte';
+  import EmptyState from '../ui/EmptyState.svelte';
   import TextField from '../ui/TextField.svelte';
   import Button from '../ui/Button.svelte';
   import Logo from '../ui/Logo.svelte';
@@ -13,7 +14,7 @@
 
   let { token } = $props();
 
-  let state = $state('loading'); // loading | pin | ready | invalid
+  let state = $state('loading'); // loading | pin | ready | invalid | failed (couldn't ask)
   let data = $state(null);
   let pin = $state('');
   let error = $state('');
@@ -37,11 +38,19 @@
       } else if (e.status === 429) {
         state = 'pin';
         error = e.message;
-      } else {
+      } else if (e.status === 404) {
         state = 'invalid';
+      } else {
+        if (state !== 'pin') state = 'failed'; // a PIN being checked says it under its field
+        error = e.message;
       }
     }
     busy = false;
+  }
+
+  function retry() {
+    state = 'loading';
+    open();
   }
 
   $effect(() => { open(); });
@@ -66,6 +75,14 @@
   </Panel>
 {:else if state === 'invalid'}
   <Panel title="This link is no longer valid" subtitle="It may have expired or been switched off. Ask the person who shared it for a new link." />
+{:else if state === 'failed'}
+  <EmptyState icon="warning" title="Couldn't open this link">{error} <Button onclick={retry}>Try again</Button></EmptyState>
+{:else if state === 'loading'}
+  <header class="bar"><Logo href={null} /></header>
+  <main class="guest" aria-busy="true">
+    <div class="frame"></div>
+    <div class="details"><div class="skeleton title"></div></div>
+  </main>
 {:else if state === 'ready'}
   <header class="bar"><Logo href={null} /></header>
   <main class="guest" class:playlist={isPlaylist}>
@@ -121,6 +138,7 @@
   .frame { aspect-ratio: 16 / 9; background: #000; border-radius: var(--r-md); overflow: hidden; }
   video { width: 100%; height: 100%; }
   h1 { margin: var(--sp-3) 0 var(--sp-2); font-size: var(--fs-lg); font-weight: 700; }
+  .title { width: min(420px, 70%); height: 1.4em; margin: var(--sp-3) 0 var(--sp-2); font-size: var(--fs-lg); }
   .row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-3); }
   .sub { color: var(--text-2); }
   .expiry { display: flex; align-items: center; gap: var(--sp-2); margin-top: var(--sp-4); color: var(--text-2); font-size: var(--fs-xs); }

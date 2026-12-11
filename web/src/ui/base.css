@@ -16,6 +16,9 @@ h1, h2, h3, p { margin: 0; }
   position: absolute; width: 1px; height: 1px; overflow: hidden;
   clip: rect(0 0 0 0); white-space: nowrap;
 }
+/* A shape standing in for what's loading; the component sets its size. */
+.skeleton { background: var(--surface); border-radius: 4px; animation: skeleton-pulse 1.4s ease-in-out infinite; }
+@keyframes skeleton-pulse { 50% { opacity: 0.5; } }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }

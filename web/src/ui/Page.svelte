@@ -1,5 +1,6 @@
 <!--
   Also sets the browser tab title (docTitle overrides title).
+  Omit `title` while it's loading: a placeholder stands in for it.
   width: narrow | normal | wide
 -->
 <script>
@@ -11,7 +12,7 @@
 <div class="page {width}">
   <header>
     <div>
-      <h1>{title}</h1>
+      {#if title == null}<div class="skeleton title" aria-hidden="true"></div>{:else}<h1>{title}</h1>{/if}
       {@render subtitle?.()}
     </div>
     {#if actions}<div class="actions">{@render actions()}</div>{/if}
@@ -29,5 +30,6 @@
   .wide { --width: 1200px; }
   header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-3); flex-wrap: wrap; }
   h1 { font-size: var(--fs-2xl); }
+  .title { width: min(360px, 60vw); height: 1.4em; font-size: var(--fs-2xl); }
   .actions { display: flex; gap: var(--sp-2); }
 </style>
