@@ -139,16 +139,21 @@ func TestOnlyAdminsFixSubtitles(t *testing.T) {
 		t.Errorf("the fix in the history: %v", c)
 	}
 
-	// Fixes for the subtitles as they were, or that aren't only words, are refused.
+	// Fixes for the subtitles as they were, or for no line, are refused.
 	_, now := fam.do("GET", "/api/videos/"+id+"/transcript", nil)
 	for what, body := range map[string]map[string]any{
 		"old subtitles": fix(before, 0, "Hi there"),
 		"no such line":  fix(now, 2, "Hi there"),
-		"a time":        fix(now, 0, "00:01.000 --> 00:02.000"),
 		"a long line":   fix(now, 0, strings.Repeat("Hi there. ", 60)),
 	} {
 		if code, r := admin.do("PATCH", "/api/admin/videos/"+id+"/transcript", body); code != 400 || r["error"] == nil {
 			t.Errorf("%s: %d %v", what, code, r)
 		}
+	}
+	// What looks like times in a line stays words, and the times stay.
+	code, r := admin.do("PATCH", "/api/admin/videos/"+id+"/transcript", fix(now, 0, "00:01.000 --> 00:02.000"))
+	if lines, _ := r["transcript"].(map[string]any)["lines"].([]any); code != 200 || len(lines) != 2 ||
+		fmt.Sprint(lines[0]) != "map[end:3 start:1 text:00:01.000 --> 00:02.000]" {
+		t.Errorf("a time typed in a line: %d %v", code, r)
 	}
 }

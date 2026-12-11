@@ -85,7 +85,8 @@
     const track = el?.textTracks[0];
     if (!track) return;
     track.mode = captionsOn ? 'hidden' : 'disabled';
-    const show = () => (caption = [...(track.activeCues ?? [])].map((cue) => cue.text.replace(/<[^>]+>/g, '')).join('\n'));
+    // As the browser reads the cue: markup left out, "&amp;" as "&".
+    const show = () => (caption = [...(track.activeCues ?? [])].map((cue) => cue.getCueAsHTML().textContent).join('\n'));
     track.addEventListener('cuechange', show);
     return () => {
       track.removeEventListener('cuechange', show);

@@ -5,9 +5,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"html"
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -147,9 +149,7 @@ func fixLines(lines []Cue, fixes []LineFix) (fixed []Cue, changed int, err error
 		switch {
 		case utf8.RuneCountInString(text) > MaxSubtitleLine:
 			return nil, 0, usererr.Error(fmt.Sprintf("Keep each line under %d characters.", MaxSubtitleLine))
-		case strings.Contains(text, "-->"):
-			return nil, 0, usererr.Error("A line can't have “-->” in it: subtitle files use it for times.")
-		case text == strings.Join(strings.Fields(lines[f.Line].Text), " "):
+		case text == lines[f.Line].Text:
 			continue
 		}
 		fixed[f.Line].Text = text
@@ -214,9 +214,21 @@ func webVTT(cues []Cue) []byte {
 		b.WriteString("\nNOTE No speech found.\n")
 	}
 	for _, c := range cues {
-		fmt.Fprintf(&b, "\n%s --> %s\n%s\n", vttTime(c.Start), vttTime(c.End), c.Text)
+		fmt.Fprintf(&b, "\n%s --> %s\n%s\n", vttTime(c.Start), vttTime(c.End), cueEscaper.Replace(c.Text))
 	}
 	return []byte(b.String())
+}
+
+// WebVTT reads & < > in a cue as markup; escaped, ">" also keeps a typed
+// "-->" from reading as times.
+var cueEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
+
+var cueTag = regexp.MustCompile(`<[^>]*>`)
+
+// plainText is what a cue's text says: its tags (<i>, <v Ana>) left out and
+// "&amp;" as "&". A lone "<", as in "<3", isn't a tag.
+func plainText(cue string) string {
+	return strings.Join(strings.Fields(html.UnescapeString(cueTag.ReplaceAllString(cue, ""))), " ")
 }
 
 func vttTime(sec float64) string {
@@ -278,8 +290,8 @@ func (v *Video) readCues() ([]Cue, error) {
 }
 
 // parseCues takes WebVTT as MiTube writes it, and as other tools do: hours
-// left out, settings after the times, a cue on several lines. A cue with
-// no text is left out.
+// left out, settings after the times, a cue on several lines, markup. A cue
+// with no text is left out.
 func parseCues(b []byte) []Cue {
 	var cues []Cue
 	for _, block := range strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n\n") {
@@ -289,7 +301,7 @@ func parseCues(b []byte) []Cue {
 			if !ok {
 				continue
 			}
-			if text := strings.Join(rows[i+1:], " "); text != "" {
+			if text := plainText(strings.Join(rows[i+1:], " ")); text != "" {
 				cues = append(cues, Cue{Start: vttSeconds(from), End: vttSeconds(to), Text: text})
 			}
 			break

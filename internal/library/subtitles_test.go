@@ -22,6 +22,48 @@ func TestSubtitleLinesFromOtherTools(t *testing.T) {
 	}
 }
 
+// Subtitles say what was typed, also what WebVTT reads as markup, and are
+// read as text: tags left out, "&amp;" as "&". Files MiTube wrote before it
+// escaped anything read as they were written.
+func TestSubtitlesSayWhatWasTyped(t *testing.T) {
+	lib := searchLibrary(t, map[string]Meta{"kite": {Title: "Kite", Date: "2010-04-03"}}, nil)
+	typed := []string{"Love you <3", "a <b> c", "Fish &amp; chips", "Tom & Jerry", "Higher --> higher"}
+	cues := make([]Cue, len(typed))
+	for i, text := range typed {
+		cues[i] = Cue{Start: float64(i), End: float64(i) + 0.5, Text: text}
+	}
+	v, err := lib.SetSubtitles("kite", "en", cues)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(v.SubtitleFile())
+	for _, escaped := range []string{"\nLove you &lt;3\n", "\na &lt;b&gt; c\n", "\nFish &amp;amp; chips\n", "\nTom &amp; Jerry\n", "\nHigher --&gt; higher\n"} {
+		if !strings.Contains(string(b), escaped) {
+			t.Errorf("the file has no %q:\n%s", escaped, b)
+		}
+	}
+	before := transcriptOf(t, lib, "kite")
+	for i, line := range before.Lines {
+		if line.Text != typed[i] {
+			t.Errorf("line %d: %q, want %q", i, line.Text, typed[i])
+		}
+	}
+	if _, err := lib.FixSubtitles("kite", before.Version, []LineFix{{Line: 0, Text: "Love you <3 & so does Leo"}}, someone); err != nil {
+		t.Fatal(err)
+	}
+	if got := transcriptOf(t, lib, "kite").Lines; len(got) != len(typed) || got[0].Text != "Love you <3 & so does Leo" || got[4].Text != typed[4] {
+		t.Errorf("fixed: %+v", got)
+	}
+
+	dir := t.TempDir()
+	written := "WEBVTT\n\n00:01.000 --> 00:02.000\nI <3 you & Tom\n\n00:03.000 --> 00:04.000\n<i>Hello</i> &amp; <v Ana>bye</v>\n"
+	os.WriteFile(filepath.Join(dir, "video.en.vtt"), []byte(written), 0o644)
+	older := Video{Meta: Meta{Subtitles: "video.en.vtt"}, dir: dir}
+	if got := older.SubtitleLines(); len(got) != 2 || got[0].Text != "I <3 you & Tom" || got[1].Text != "Hello & bye" {
+		t.Errorf("an older file and another tool's: %+v", got)
+	}
+}
+
 func TestSubtitlesMadeAgainAreSearched(t *testing.T) {
 	lib := searchLibrary(t, map[string]Meta{"kite": {Title: "Kite", Date: "2010-04-03"}}, map[string]string{"kite": "Higher, higher!"})
 	// In the same language, so under the same file name.
@@ -100,7 +142,6 @@ func TestFixingSubtitleLines(t *testing.T) {
 		{{Line: -1, Text: "Up"}},
 		{{Line: 0, Text: "Up"}, {Line: 0, Text: "Down"}},
 		{{Line: 0, Text: strings.Repeat("a", MaxSubtitleLine+1)}},
-		{{Line: 0, Text: "Higher --> higher"}},
 	} {
 		if _, err := lib.FixSubtitles("kite", now.Version, fixes, someone); err == nil {
 			t.Errorf("fixes %v were taken", fixes)
