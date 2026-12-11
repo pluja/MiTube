@@ -165,22 +165,16 @@ func (s *Server) renamePerson(w http.ResponseWriter, r *http.Request, u *auth.Us
 	}
 
 	var unfinished []string
-	reason := "" // why the first video that failed did, if it's written for people
 	changed, failed := s.lib.RenamePerson(from, to, library.ByPerson(u.ID, u.Name))
 	if len(failed) > 0 {
 		unfinished = append(unfinished, fmt.Sprintf("%d of %d videos", len(failed), len(failed)+len(changed)))
 	}
-	for _, id := range slices.Sorted(maps.Keys(failed)) {
-		log.Printf("server: renaming %s to %s in %s: %v", from, to, id, failed[id])
-		var meant usererr.Error
-		if v, ok := s.lib.Find(id); ok && reason == "" && errors.As(failed[id], &meant) {
-			reason = fmt.Sprintf("%q: %s", v.Title, meant)
-		}
+	reason := s.whyFailed(fmt.Sprintf("renaming %s to %s", from, to), failed)
+	failedFaces := s.faces.RenamePerson(from, to)
+	if len(failedFaces) > 0 {
+		unfinished = append(unfinished, fmt.Sprintf("their faces in %d of the videos", len(failedFaces)))
 	}
-	if err := s.faces.RenamePerson(from, to); err != nil {
-		log.Printf("server: renaming %s to %s on their faces: %v", from, to, err)
-		unfinished = append(unfinished, "their faces")
-	}
+	reason = cmp.Or(reason, s.whyFailed(fmt.Sprintf("renaming %s to %s on their faces", from, to), failedFaces))
 	p, err := s.people.Rename(from, to, u)
 	if err != nil {
 		log.Printf("server: renaming %s's profile to %s: %v", from, to, err)
@@ -197,6 +191,19 @@ func (s *Server) renamePerson(w http.ResponseWriter, r *http.Request, u *auth.Us
 		return
 	}
 	s.writePerson(w, u, p, nil)
+}
+
+// whyFailed logs why each video failed, and answers why the first did, if
+// that's written for people.
+func (s *Server) whyFailed(doing string, failed map[string]error) (reason string) {
+	for _, id := range slices.Sorted(maps.Keys(failed)) {
+		log.Printf("server: %s in %s: %v", doing, id, failed[id])
+		var meant usererr.Error
+		if v, ok := s.lib.Find(id); ok && reason == "" && errors.As(failed[id], &meant) {
+			reason = fmt.Sprintf("%q: %s", v.Title, meant)
+		}
+	}
+	return reason
 }
 
 // isSomeone: the name is on a video, a profile or a face.

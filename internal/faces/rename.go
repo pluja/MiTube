@@ -1,19 +1,37 @@
 package faces
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
-	"log"
+	"fmt"
+	"maps"
+	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"mitube/internal/atomicfile"
 	"mitube/internal/library"
+	"mitube/internal/usererr"
 )
 
 // Mentions says whether a face is named name or was said not to be them,
-// or whether MiTube put name in a video's people for its faces.
+// or whether MiTube put name in a video's people for its faces: in any
+// video, shown or not. A faces.json that can't be read mentions name if
+// its text may.
 func (s *Service) Mentions(name string) bool {
 	s.sync()
+	if s.indexMentions(name) {
+		return true
+	}
+	return slices.ContainsFunc(s.unindexed(), func(v library.Video) bool {
+		_, mentions, _ := readMentioning(v.Dir(), name)
+		return mentions
+	})
+}
+
+func (s *Service) indexMentions(name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, iv := range s.idx.videos {
@@ -22,6 +40,20 @@ func (s *Service) Mentions(name string) bool {
 		}
 	}
 	return false
+}
+
+// unindexed lists the videos whose faces.json the index doesn't hold:
+// those not shown, and those whose file couldn't be read.
+func (s *Service) unindexed() []library.Video {
+	s.mu.Lock()
+	var out []library.Video
+	for _, iv := range s.idx.videos {
+		if iv.unreadable {
+			out = append(out, iv.v)
+		}
+	}
+	s.mu.Unlock()
+	return append(out, s.lib.HeldVideos()...)
 }
 
 // renaming is a video's faces.json with a person renamed, made and written
@@ -34,16 +66,70 @@ type renaming struct {
 }
 
 // RenamePerson gives the faces named from, and those said not to be from,
-// the name to instead: one person had two names. The people in each
-// video's meta.json are the library's to rename. The faces.json files are
-// written without the lock, as one person can be in hundreds of videos; a
-// video decided about or scanned meanwhile is renamed again under it. Run
-// again after failing part way, it renames what's left.
-func (s *Service) RenamePerson(from, to string) error {
+// the name to instead, in every video, shown or not: one person had two
+// names. The people in each video's meta.json are the library's to rename.
+// The faces.json files are written without the lock, as one person can be
+// in hundreds of videos; a video decided about or scanned meanwhile is
+// renamed again under it. It answers the videos whose faces keep the old
+// name, and why; run again, it renames what's left.
+func (s *Service) RenamePerson(from, to string) (failed map[string]error) {
 	s.sync()
+	failed = renameUnindexed(s.unindexed(), from, to)
 	planned := s.planRename(from)
 	saved, err := saveRenamed(planned, from, to)
-	return errors.Join(err, s.commitRename(planned[:saved], from, to))
+	for _, p := range planned[saved:] {
+		failed[p.iv.v.ID] = err
+	}
+	maps.Copy(failed, s.commitRename(planned[:saved], from, to))
+	return failed
+}
+
+// renameUnindexed renames the person in the faces.json files the index
+// doesn't hold, so has nothing to change with.
+func renameUnindexed(videos []library.Video, from, to string) map[string]error {
+	failed := map[string]error{}
+	for _, v := range videos {
+		f, mentions, err := readMentioning(v.Dir(), from)
+		if !mentions {
+			continue
+		}
+		if err == nil {
+			f.rename(from, to)
+			err = atomicfile.WriteJSON(filepath.Join(v.Dir(), library.FacesFile), f, 0o644)
+		}
+		if err != nil {
+			failed[v.ID] = err
+		}
+	}
+	return failed
+}
+
+// readMentioning reads the faces.json in dir, if there's one, and says
+// whether it mentions name. One that can't be read may, if its text has
+// the name or can't be read at all.
+func readMentioning(dir, name string) (f File, mentions bool, err error) {
+	b, err := os.ReadFile(filepath.Join(dir, library.FacesFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return File{}, false, nil
+	}
+	if err != nil {
+		return File{}, true, unrenamableError(err)
+	}
+	if err := json.Unmarshal(b, &f); err != nil {
+		return File{}, hasText(b, name), unrenamableError(err)
+	}
+	return f, f.mentions(name), nil
+}
+
+// hasText: the text has name, whatever its case, as is or as JSON writes it.
+func hasText(text []byte, name string) bool {
+	quoted, _ := json.Marshal(name)
+	text = bytes.ToLower(text)
+	return bytes.Contains(text, []byte(strings.ToLower(name))) || bytes.Contains(text, bytes.ToLower(quoted[1:len(quoted)-1]))
+}
+
+func unrenamableError(err error) error {
+	return usererr.Error(fmt.Sprintf("This video's %s can't be read (%v): mend it, then try again.", library.FacesFile, err))
 }
 
 // saveRenamed renames the planned faces.json files and writes them, and
@@ -62,11 +148,12 @@ func saveRenamed(planned []renaming, from, to string) (int, error) {
 	return atomicfile.WriteAll(files)
 }
 
-// commitRename renames in the index the faces of the videos saved renamed.
-func (s *Service) commitRename(saved []renaming, from, to string) error {
+// commitRename renames in the index the faces of the videos saved renamed,
+// and answers those it couldn't save again.
+func (s *Service) commitRename(saved []renaming, from, to string) (failed map[string]error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var errs []error
+	failed = map[string]error{}
 	had := map[*indexed]map[string]string{}
 	var named []*entry
 	for _, p := range saved {
@@ -78,7 +165,7 @@ func (s *Service) commitRename(saved []renaming, from, to string) error {
 		// or scan may have written over it.
 		if iv != p.iv || iv.edits != p.edits {
 			if err := saveRenamedNow(iv, from, to); err != nil {
-				errs = append(errs, err)
+				failed[iv.v.ID] = err
 				continue
 			}
 		}
@@ -90,7 +177,7 @@ func (s *Service) commitRename(saved []renaming, from, to string) error {
 	for iv, names := range had {
 		s.idx.replaceOpen(iv, names)
 	}
-	return errors.Join(errs...)
+	return failed
 }
 
 // planRename copies the faces.json of each video that mentions name.
@@ -99,10 +186,6 @@ func (s *Service) planRename(name string) []renaming {
 	defer s.mu.Unlock()
 	var out []renaming
 	for _, iv := range s.idx.videos {
-		if iv.unreadable {
-			log.Printf("faces: %s: %s can't be read, so %s isn't renamed in it", iv.v.ID, library.FacesFile, name)
-			continue
-		}
 		if !iv.file.mentions(name) {
 			continue
 		}

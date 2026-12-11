@@ -394,12 +394,13 @@ Set `MITUBE_TRANSCODE=off` to never make copies of either kind.
   recent comments, and they can edit their own profile. Admins edit any profile.
 - **Renaming and merging:** names are typed on each video, so a typo ("Grandama") quietly becomes a
   second person. On a person's page, admins can *Rename* them, which changes the name on every
-  video (as people in it and as who filmed it), on their faces and on their profile, photo
-  included; or *Merge* them *into* someone else: their videos and faces get the other name (once,
+  video, those waiting in the Inbox or hidden too (as people in it and as who filmed it), on their
+  faces and on their profile, photo included; or *Merge* them *into* someone else: their videos and faces get the other name (once,
   on a video that had both), and the other person's profile is kept, taking what it lacks (photo,
   bio, birthday, linked account) from theirs. A merge can't be undone in one step, so it asks
   first. Each video's history shows who renamed what. If a rename stops part way (a full disk, a
-  damaged `history.json`), it says what's left, and trying again finishes it.
+  damaged `history.json` or `faces.json`), it says what's left and the first video it stopped at,
+  and trying again finishes it.
 - **Filmed by:** the person behind the camera is the one who never appears. A video can list several
   authors (who shot it, who edited it); they are shown under the video, found by search, offered as a
   filter, and listed on the People page even if they are in no video. Their page shows both what

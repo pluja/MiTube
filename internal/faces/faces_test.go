@@ -30,6 +30,10 @@ func face(axis int, nudge float64) vector {
 }
 
 func newLibrary(t *testing.T, videos map[string][]vector, people map[string][]string) (*Service, *library.Library) {
+	return newLibraryWith(t, library.Options{}, videos, people)
+}
+
+func newLibraryWith(t *testing.T, opt library.Options, videos map[string][]vector, people map[string][]string) (*Service, *library.Library) {
 	root := t.TempDir()
 	for name, vs := range videos {
 		dir := filepath.Join(root, name)
@@ -44,7 +48,8 @@ func newLibrary(t *testing.T, videos map[string][]vector, people map[string][]st
 		}
 		atomicfile.WriteJSON(filepath.Join(dir, library.FacesFile), f, 0o644)
 	}
-	lib, err := library.Open(root, library.Options{Data: t.TempDir()})
+	opt.Data = t.TempDir()
+	lib, err := library.Open(root, opt)
 	if err != nil {
 		t.Fatal(err)
 	}

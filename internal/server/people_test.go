@@ -147,3 +147,54 @@ func TestRenameAndMergePeople(t *testing.T) {
 		}
 	}
 }
+
+// renameIn asks admin to rename from to, merging if merge.
+func renameIn(t *testing.T, admin *client, from, to string, merge bool) (int, map[string]any) {
+	t.Helper()
+	return admin.do("POST", "/api/admin/people/"+url.PathEscape(from)+"/rename", map[string]any{"to": to, "merge": merge})
+}
+
+func facesIn(t *testing.T, dir string) faces.File {
+	t.Helper()
+	var f faces.File
+	b, err := os.ReadFile(filepath.Join(dir, library.FacesFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &f); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// A faces.json that can't be read stops the rename part way, saying which
+// video's and why; mended, trying again finishes.
+func TestRenameStopsAtFacesThatCantBeRead(t *testing.T) {
+	var kites string
+	srv, st := setupServerWith(t, library.Options{}, func(d *Deps) {
+		familyVideosIn(t, d.Library.Root, map[string]struct{ people, authors, faces []string }{
+			"2026-02-01_garden": {people: []string{"Grandama"}, faces: []string{"Grandama"}},
+			"2026-02-04_kites":  {people: []string{"Grandama"}},
+		})
+		kites = filepath.Join(d.Library.Root, "2026-02-04_kites")
+		os.WriteFile(filepath.Join(kites, library.FacesFile), []byte(`{"faces":[{"person":"Grandama"`), 0o644)
+	})
+	admin, _ := adminAndFamilyOn(t, srv, st)
+
+	code, r := renameIn(t, admin, "Grandama", "Grandma Rose", false)
+	if msg := fmt.Sprint(r["error"]); code != 500 || !strings.Contains(msg, "their faces in 1 of the videos") ||
+		!strings.Contains(msg, `"2026-02-04_kites": This video's faces.json can't be read`) {
+		t.Fatalf("stopped at a faces.json that can't be read: %d %v", code, r)
+	}
+
+	mended := faces.File{Version: 3, Model: "test", Scan: "s1", Faces: []faces.Face{{Seen: 4, Side: 100, Person: "Grandama"}}}
+	if err := atomicfile.WriteJSON(filepath.Join(kites, library.FacesFile), mended, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, r := renameIn(t, admin, "Grandama", "Grandma Rose", true); code != 200 {
+		t.Fatalf("trying again once mended: %d %v", code, r)
+	}
+	if f := facesIn(t, kites); f.Faces[0].Person != "Grandma Rose" {
+		t.Errorf("the mended faces.json: %+v", f)
+	}
+}

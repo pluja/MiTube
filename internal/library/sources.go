@@ -293,6 +293,18 @@ func (l *Library) Held(id string) (Video, bool) {
 	return *v, true
 }
 
+// HeldVideos lists the source videos not shown: waiting, filtered out or
+// hidden.
+func (l *Library) HeldVideos() []Video {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+	out := make([]Video, 0, len(l.held))
+	for _, v := range l.held {
+		out = append(out, *v)
+	}
+	return out
+}
+
 // Import copies a source video into the library, leaving the source file
 // where it is. Comments are moved along by the caller.
 func (l *Library) Import(id string) (Video, error) {
