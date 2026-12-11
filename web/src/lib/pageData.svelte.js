@@ -1,4 +1,5 @@
 import { untrack } from 'svelte';
+import { oneAtATime } from './fetching.js';
 import { keep, recall } from './pageMemory.js';
 import { store } from './store.svelte.js';
 import { showToast } from './toast.svelte.js';
@@ -15,21 +16,19 @@ import { showToast } from './toast.svelte.js';
  */
 export function pageData(name, fetch, merge = (shown, fresh) => fresh) {
   const page = $state({ data: recall(name) ?? null, error: null, retry });
-  let asked = 0;
 
-  async function load() {
-    const id = ++asked;
+  // One at a time, so answers come in order, and news during a slow fetch
+  // makes one more instead of a new fetch the last one's answer gives way to.
+  const load = oneAtATime(async () => {
     try {
       const fresh = await fetch();
-      if (id !== asked) return;
       page.data = page.data ? merge(page.data, fresh) : fresh;
       page.error = null;
     } catch (e) {
-      if (id !== asked) return;
       if (page.data) refreshFailed(e);
       else page.error = e;
     }
-  }
+  });
 
   function retry() {
     page.error = null;
