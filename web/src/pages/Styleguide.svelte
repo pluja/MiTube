@@ -44,6 +44,8 @@
   const speeds = [{ value: 0.5, label: 'Slow' }, { value: 1, label: 'Normal' }, { value: 2, label: 'Fast' }];
   let speed = $state(1);
   let favourite = $state('Anna Smith');
+  let typed = $state('');
+  let tagged = $state(['John']);
   let filmedBy = $state('');
 </script>
 
@@ -145,11 +147,14 @@
   </section>
 
   <section>
-    <h2>Select</h2>
-    <p>Over 8 options, a list gets a box that filters them, forgiving accents and typos: try “jonh” or “maria jose”.</p>
+    <h2>Select &amp; suggestions</h2>
+    <p>Over 8 options, a list gets a box that filters them, forgiving accents and typos: try “jonh” or “maria jose”.
+      Free-text fields suggest the same way, and still take a new name.</p>
     <div class="form">
       <SelectField label="SelectField, few options" bind:value={speed} options={speeds} />
       <SelectField label="SelectField, many options" bind:value={favourite} options={names.map((n) => ({ value: n }))} />
+      <TextField label="TextField with suggestions" bind:value={typed} suggestions={names} placeholder="Type “jonh”" />
+      <TagInput label="TagInput with suggestions" bind:values={tagged} suggestions={names} placeholder="Add a name, press Enter" />
     </div>
     <div class="row" style="margin-top: var(--sp-4)">
       <ChipSelect label="Filmed by" any="Anyone" value={filmedBy} onchange={(v) => (filmedBy = v)}

@@ -1,11 +1,13 @@
 <script>
   import Icon from './Icon.svelte';
+  import Combobox from './Combobox.svelte';
   let { label, values = $bindable([]), suggestions = [], placeholder = '', prefix = '', hint = '' } = $props();
   const id = $props.id();
   let text = $state('');
+  let box = $state();
 
   const has = (v) => values.some((x) => x.toLowerCase() === v.toLowerCase());
-  const options = $derived(suggestions.filter((s) => !has(s)).slice(0, 50));
+  const options = $derived(suggestions.filter((s) => !has(s)));
 
   function add(v) {
     v = v.trim().replace(/,+$/, '').replace(/^#/, '').trim();
@@ -21,24 +23,18 @@
       values = values.slice(0, -1);
     }
   }
-
-  // A datalist pick arrives as an input event, not a key press; add it straight away.
-  function oninput(e) {
-    if (e.inputType === 'insertReplacementText' || (e.inputType == null && options.includes(text))) add(text);
-  }
 </script>
 
 <div class="field">
   <label for={id}>{label}</label>
-  <div class="box">
+  <div class="box" bind:this={box}>
     {#each values as v, i (v)}
       <span class="chip">{prefix}{v}<button type="button" aria-label="Remove {v}" onclick={() => (values = values.filter((_, j) => j !== i))}><Icon name="close" size={16} /></button></span>
     {/each}
-    <input {id} bind:value={text} {onkeydown} {oninput} onblur={() => add(text)} list="{id}-list"
-      placeholder={values.length ? '' : placeholder} autocomplete="off" />
+    <Combobox {id} bind:value={text} suggestions={options} {prefix} anchor={box} onpick={add} {onkeydown} onblur={() => add(text)}
+      placeholder={values.length ? '' : placeholder} />
   </div>
   {#if hint}<span class="hint">{hint}</span>{/if}
-  <datalist id="{id}-list">{#each options as o}<option value={o}></option>{/each}</datalist>
 </div>
 
 <style>
@@ -55,6 +51,6 @@
   }
   .chip button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; color: var(--text-2); }
   .chip button:hover { background: var(--surface-hover); color: var(--text); }
-  input { flex: 1; min-width: 120px; height: 32px; border: 0; outline: 0; background: transparent; font-size: var(--fs-md); }
+  .box :global(input) { flex: 1; min-width: 120px; height: 32px; border: 0; outline: 0; background: transparent; font-size: var(--fs-md); }
   .hint { font-size: var(--fs-xs); color: var(--text-2); }
 </style>

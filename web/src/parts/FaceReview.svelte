@@ -34,7 +34,7 @@
   ]);
   const left = $derived(group.faces.filter((f) => out.has(key(f))));
   const shown = $derived(group.faces.length + (showEarly ? early.length : 0));
-  const listId = $props.id();
+  const names = $derived(store.people.map((p) => p.name));
 
   function toggle(f) {
     const next = new Set(out);
@@ -87,9 +87,8 @@
     <p class="last">{last.message}. <button type="button" onclick={() => { undone = true; last.run(); }}>Undo</button></p>
   {/if}
   <form class="name" onsubmit={save}>
-    <TextField label="Name" bind:value={name} list={listId} autocomplete="off" autofocus placeholder="Type a name"
+    <TextField label="Name" bind:value={name} suggestions={names} autofocus placeholder="Type a name"
       hint={group.guess && !group.person ? `Most of these videos are tagged ${group.guess}.` : ''} />
-    <datalist id={listId}>{#each store.people as p (p.name)}<option value={p.name}></option>{/each}</datalist>
   </form>
 
   {#if group.faces.length > 1}<div class="bar">
