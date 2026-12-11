@@ -193,10 +193,9 @@
             autocomplete="off" spellcheck="false" />
         </label>
       {/if}
-      {#if shown.length}
-        <OptionList id={listId} label={name} {items} {active} onpick={(i) => choose(i, quietly)} onhover={(i) => (active = i)} />
-      {:else}
-        <p class="empty">{query.trim() ? `Nothing matches “${query.trim()}”` : 'Nothing to choose from'}</p>
+      <OptionList id={listId} label={name} {items} {active} onpick={(i) => choose(i, quietly)} onhover={(i) => (active = i)} />
+      {#if !shown.length}
+        <p class="note">{query.trim() ? `Nothing matches “${query.trim()}”` : 'Nothing to choose from'}</p>
       {/if}
     </Popup>
   {/if}
@@ -220,5 +219,5 @@
     flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent;
     color: var(--text); font-size: var(--fs-md);
   }
-  .empty { padding: var(--sp-3) var(--sp-4) var(--sp-4); color: var(--text-2); }
+  .note { flex: none; padding: var(--sp-3) var(--sp-4); color: var(--text-2); }
 </style>

@@ -60,6 +60,7 @@
     position: relative; flex: 1 1 auto; min-height: 0; margin: 0; padding: var(--sp-1) 0; list-style: none;
     overflow-y: auto; overscroll-behavior: contain; outline: none;
   }
+  ul:empty { padding: 0; }
   li {
     display: flex; align-items: center; gap: var(--sp-2); min-height: 40px; padding: 0 var(--sp-4) 0 var(--sp-3);
     cursor: pointer; font-size: var(--fs-md);
