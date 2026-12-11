@@ -18,16 +18,15 @@ import (
 
 // Mentions says whether a face is named name or was said not to be them,
 // or whether MiTube put name in a video's people for its faces: in any
-// video, shown or not. A faces.json that can't be read mentions name if
-// its text may.
+// video, shown or not, whose faces.json can be read.
 func (s *Service) Mentions(name string) bool {
 	s.sync()
 	if s.indexMentions(name) {
 		return true
 	}
 	return slices.ContainsFunc(s.unindexed(), func(v library.Video) bool {
-		_, mentions, _ := readMentioning(v.Dir(), name)
-		return mentions
+		f, _, err := readFaces(v.Dir())
+		return err == nil && f.mentions(name)
 	})
 }
 
@@ -60,7 +59,8 @@ func (s *Service) unindexed() []library.Video {
 // without the lock.
 type renaming struct {
 	iv     *indexed
-	edits  int // iv's when planned
+	id     string // iv's: what's in iv changes under the lock
+	edits  int    // iv's when planned
 	dir    string
 	people []string // the video's when planned
 	file   File
@@ -69,33 +69,37 @@ type renaming struct {
 // RenamePerson gives the faces named from, and those said not to be from,
 // the name to instead, in every video, shown or not: one person had two
 // names. The people in each video's meta.json are the library's to rename,
-// after this: until then they tell which names someone typed (see
-// renamedAdded). The faces.json files are written without the lock, as one
-// person can be in hundreds of videos; a video decided about or scanned
-// meanwhile is renamed again under it. It answers the videos whose faces keep the old
-// name, and why; run again, it renames what's left.
+// after this and only in the videos not answered: until then they tell
+// which names someone typed (see renamedAdded). The faces.json files are
+// written without the lock, as one person can be in hundreds of videos; a
+// video decided about or scanned meanwhile is renamed again under it. It
+// answers the videos whose faces keep the old name, and why; run again, it
+// renames what's left.
 func (s *Service) RenamePerson(from, to string) (failed map[string]error) {
 	s.sync()
 	failed = renameUnindexed(s.unindexed(), from, to)
 	planned := s.planRename(from, to)
 	saved, err := saveRenamed(planned, from, to)
 	for _, p := range planned[saved:] {
-		failed[p.iv.v.ID] = err
+		failed[p.id] = err
 	}
 	maps.Copy(failed, s.commitRename(planned[:saved], from, to))
 	return failed
 }
 
 // renameUnindexed renames the person in the faces.json files the index
-// doesn't hold, so has nothing to change with.
+// doesn't hold, so has nothing to change with. One that can't be read is
+// unfinished if renaming may have changed it.
 func renameUnindexed(videos []library.Video, from, to string) map[string]error {
 	failed := map[string]error{}
 	for _, v := range videos {
-		f, mentions, err := readMentioning(v.Dir(), from)
+		f, text, err := readFaces(v.Dir())
 		switch {
-		case err != nil && mentions:
-			failed[v.ID] = err
-		case err == nil && f.renames(from, to, v.People):
+		case err != nil:
+			if mayHave(text, from) || hasName(v.People, from) && mayHave(text, to) {
+				failed[v.ID] = err
+			}
+		case f.renames(from, to, v.People):
 			f.rename(from, to, v.People)
 			if err := atomicfile.WriteJSON(filepath.Join(v.Dir(), library.FacesFile), f, 0o644); err != nil {
 				failed[v.ID] = err
@@ -105,28 +109,31 @@ func renameUnindexed(videos []library.Video, from, to string) map[string]error {
 	return failed
 }
 
-// readMentioning reads the faces.json in dir, if there's one, and says
-// whether it mentions name. One that can't be read may, if its text has
-// the name or can't be read at all.
-func readMentioning(dir, name string) (f File, mentions bool, err error) {
-	b, err := os.ReadFile(filepath.Join(dir, library.FacesFile))
+// readFaces reads the faces.json in dir: none is an empty File. One that
+// can't be read is err, with its text if that could be read.
+func readFaces(dir string) (f File, text []byte, err error) {
+	text, err = os.ReadFile(filepath.Join(dir, library.FacesFile))
 	if errors.Is(err, os.ErrNotExist) {
-		return File{}, false, nil
+		return File{}, nil, nil
 	}
 	if err != nil {
-		return File{}, true, unrenamableError(err)
+		return File{}, nil, unrenamableError(err)
 	}
-	if err := json.Unmarshal(b, &f); err != nil {
-		return File{}, hasText(b, name), unrenamableError(err)
+	if err := json.Unmarshal(text, &f); err != nil {
+		return File{}, text, unrenamableError(err)
 	}
-	return f, f.mentions(name), nil
+	return f, text, nil
 }
 
-// hasText: the text has name, whatever its case, as is or as JSON writes it.
-func hasText(text []byte, name string) bool {
-	quoted, _ := json.Marshal(name)
+// mayHave: the text of a faces.json that can't be read may have name, as
+// a name in quotes, whatever its case. Without its text, it may have any.
+func mayHave(text []byte, name string) bool {
+	if text == nil {
+		return true
+	}
+	quoted, _ := json.Marshal(name) // as faces.json writes it, with < > & escaped
 	text = bytes.ToLower(text)
-	return bytes.Contains(text, []byte(strings.ToLower(name))) || bytes.Contains(text, bytes.ToLower(quoted[1:len(quoted)-1]))
+	return bytes.Contains(text, bytes.ToLower(quoted)) || bytes.Contains(text, []byte(`"`+strings.ToLower(name)+`"`))
 }
 
 func unrenamableError(err error) error {
@@ -158,7 +165,7 @@ func (s *Service) commitRename(saved []renaming, from, to string) (failed map[st
 	had := map[*indexed]map[string]string{}
 	var named []*entry
 	for _, p := range saved {
-		iv := s.idx.videos[p.iv.v.ID]
+		iv := s.idx.videos[p.id]
 		if iv == nil || iv.unreadable {
 			continue // gone meanwhile, or its faces.json can't be read any more
 		}
@@ -201,7 +208,7 @@ func (s *Service) planRename(from, to string) []renaming {
 			file.Faces[i].Not = slices.Clone(file.Faces[i].Not)
 		}
 		file.Added = slices.Clone(iv.file.Added)
-		out = append(out, renaming{iv: iv, edits: iv.edits, dir: iv.v.Dir(), people: iv.v.People, file: file})
+		out = append(out, renaming{iv: iv, id: iv.v.ID, edits: iv.edits, dir: iv.v.Dir(), people: iv.v.People, file: file})
 	}
 	return out
 }

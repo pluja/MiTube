@@ -401,7 +401,7 @@ Set `MITUBE_TRANSCODE=off` to never make copies of either kind.
   undone in one step, so it asks first. Renaming someone to the name they have makes the other
   ways it's written ("maya" for "Maya") the same. Each video's history shows who renamed what. If
   a rename stops part way (a full disk, a damaged `history.json` or `faces.json`), it says what's
-  left and the first video it stopped at, and trying again finishes it.
+  left and, for a damaged file, which video's; trying again finishes it.
 - **Filmed by:** the person behind the camera is the one who never appears. A video can list several
   authors (who shot it, who edited it); they are shown under the video, found by search, offered as a
   filter, and listed on the People page even if they are in no video. Their page shows both what

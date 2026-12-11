@@ -28,12 +28,12 @@ func TestRenamePerson(t *testing.T) {
 	// One video can't be changed: the others are, and trying again finishes.
 	os.WriteFile(filepath.Join(root, "c", HistoryFile), []byte("{not json"), 0o644)
 	admin := ByPerson("u_alex", "Alex")
-	changed, failed := lib.RenamePerson("Grandama", "Grandma Rose", admin)
+	changed, failed := lib.RenamePerson(lib.WithName("Grandama"), "Grandama", "Grandma Rose", admin)
 	if slices.Sort(changed); !slices.Equal(changed, []string{"a", "b"}) || len(failed) != 1 || failed["c"] == nil {
 		t.Fatalf("changed %v, failed %v", changed, failed)
 	}
 	os.Remove(filepath.Join(root, "c", HistoryFile))
-	if changed, failed = lib.RenamePerson("Grandama", "Grandma Rose", admin); !slices.Equal(changed, []string{"c"}) || len(failed) != 0 {
+	if changed, failed = lib.RenamePerson(lib.WithName("Grandama"), "Grandama", "Grandma Rose", admin); !slices.Equal(changed, []string{"c"}) || len(failed) != 0 {
 		t.Fatalf("trying again: changed %v, failed %v", changed, failed)
 	}
 

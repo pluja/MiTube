@@ -304,3 +304,36 @@ func TestMergeKeepsTypedNamesTyped(t *testing.T) {
 		}
 	}
 }
+
+// A merge stops at a faces.json that can't be read, even one without the
+// old name, if the merge may change it; that video's people stay as they
+// were, so once it's mended, trying again still tells a typed name from
+// one MiTube added.
+func TestMergeTriedAgainKeepsTypedNamesTyped(t *testing.T) {
+	var beach string
+	srv, st := setupServerWith(t, library.Options{}, func(d *Deps) {
+		familyVideosIn(t, d.Library.Root, map[string]struct{ people, authors, faces []string }{
+			"2026-03-04_beach": {people: []string{"Tommy", "Uncle Tom"}},
+		})
+		beach = filepath.Join(d.Library.Root, "2026-03-04_beach")
+		os.WriteFile(filepath.Join(beach, library.FacesFile), []byte(`{"faces":[{"person":"Uncle Tom"}],"added":["Uncle Tom"]`), 0o644)
+	})
+	admin, _ := adminAndFamilyOn(t, srv, st)
+
+	if code, r := renameIn(t, admin, "Tommy", "Uncle Tom", true); code != 500 {
+		t.Fatalf("a faces.json that can't be read: %d %v", code, r)
+	}
+	if _, r := admin.do("GET", "/api/videos/2026-03-04_beach", nil); fmt.Sprint(r["video"].(map[string]any)["people"]) != "[Tommy Uncle Tom]" {
+		t.Errorf("the people of the video whose faces weren't renamed: %v", r["video"].(map[string]any)["people"])
+	}
+	mended := faces.File{Version: 3, Model: "test", Scan: "s1", Added: []string{"Uncle Tom"}, Faces: []faces.Face{{Seen: 4, Side: 100, Person: "Uncle Tom"}}}
+	if err := atomicfile.WriteJSON(filepath.Join(beach, library.FacesFile), mended, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, r := renameIn(t, admin, "Tommy", "Uncle Tom", true); code != 200 {
+		t.Fatalf("trying again once mended: %d %v", code, r)
+	}
+	if added := facesIn(t, beach).Added; len(added) != 0 {
+		t.Errorf("Uncle Tom was typed, yet MiTube added him: %v", added)
+	}
+}

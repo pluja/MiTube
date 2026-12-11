@@ -190,13 +190,18 @@ func (s *Server) renamePerson(w http.ResponseWriter, r *http.Request, u *auth.Us
 // video that did failed, if that's written for people.
 func (s *Server) renameEverywhere(from, to string, u *auth.User) (p people.Person, unfinished []string, reason string) {
 	// Faces first: they tell the names typed into a video's people from
-	// those MiTube added by the people as they were.
+	// those MiTube added by the people as they were. A video whose faces
+	// keep the old name keeps its people too, for when it's tried again.
 	failedFaces := s.faces.RenamePerson(from, to)
 	if len(failedFaces) > 0 {
 		unfinished = append(unfinished, fmt.Sprintf("their faces in %d of the videos", len(failedFaces)))
 	}
 	reason = s.whyFailed(fmt.Sprintf("renaming %s to %s on their faces", from, to), failedFaces)
-	changed, failed := s.lib.RenamePerson(from, to, library.ByPerson(u.ID, u.Name))
+	videos := slices.DeleteFunc(s.lib.WithName(from), func(id string) bool {
+		_, facesFailed := failedFaces[id]
+		return facesFailed
+	})
+	changed, failed := s.lib.RenamePerson(videos, from, to, library.ByPerson(u.ID, u.Name))
 	if len(failed) > 0 {
 		unfinished = append(unfinished, fmt.Sprintf("%d of %d videos", len(failed), len(failed)+len(changed)))
 	}
@@ -222,9 +227,9 @@ func (s *Server) whyFailed(doing string, failed map[string]error) (reason string
 	return reason
 }
 
-// isSomeone: the name is on a video, a face or a profile.
+// isSomeone: the name is on a video, a profile or a face.
 func (s *Server) isSomeone(name string) bool {
-	return len(s.namedIn(name)) > 0
+	return len(s.lib.WithName(name)) > 0 || s.people.Has(name) || s.faces.Mentions(name)
 }
 
 // namedIn says what has the name: videos, faces or a profile.

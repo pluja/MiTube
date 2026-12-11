@@ -294,14 +294,19 @@ func TestRenamePersonInVideosNotShown(t *testing.T) {
 }
 
 // A faces.json that can't be read is left as it is, and the rename is
-// unfinished for it only if it may have the name. Mended, it's renamed.
+// unfinished for it only if it may have the name: as a name, not inside
+// another word. Mended, it's renamed. Only a file that can be read
+// mentions anyone, or a name no one has would seem taken.
 func TestRenameWithFacesThatCantBeRead(t *testing.T) {
 	s, lib := newLibrary(t, map[string][]vector{"2001-01-01_a": {face(0, 0)}, "2002-01-01_b": nil, "2003-01-01_c": nil}, nil)
 	dirOf := func(id string) string {
 		v, _ := lib.Get(id)
 		return v.Dir()
 	}
-	for id, text := range map[string]string{"2002-01-01_b": `{"faces":[{"person":"GRANDAMA"`, "2003-01-01_c": `{"faces":[{"person":"Leo"`} {
+	for id, text := range map[string]string{
+		"2002-01-01_b": `{"faces":[{"person":"GRANDAMA"`,
+		"2003-01-01_c": `{"version":3,"model":"buffalo_l","faces":[{"person":"Leo"`,
+	} {
 		os.WriteFile(filepath.Join(dirOf(id), library.FacesFile), []byte(text), 0o644)
 	}
 	if _, err := s.Name([]Ref{{"2001-01-01_a", 0, ""}}, "Grandama"); err != nil {
@@ -319,8 +324,11 @@ func TestRenameWithFacesThatCantBeRead(t *testing.T) {
 	if b, _ := os.ReadFile(filepath.Join(dirOf("2002-01-01_b"), library.FacesFile)); string(b) != `{"faces":[{"person":"GRANDAMA"` {
 		t.Errorf("a file that can't be read was written over: %s", b)
 	}
-	if !s.Mentions("Grandama") {
-		t.Error("the file that can't be read may still have her")
+	if s.Mentions("Grandama") || s.Mentions("Leo") {
+		t.Error("a file that can't be read mentions someone")
+	}
+	if failed := s.RenamePerson("Al", "Alan"); len(failed) > 0 {
+		t.Errorf("Al, inside buffalo_l: %v", failed)
 	}
 
 	err := atomicfile.WriteJSON(filepath.Join(dirOf("2002-01-01_b"), library.FacesFile), File{Version: version, Model: "test",

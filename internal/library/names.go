@@ -21,12 +21,12 @@ func (l *Library) WithName(name string) []string {
 	return ids
 }
 
-// RenamePerson puts to wherever from is among a video's people and
-// authors, once: a video that has both keeps one. Each change is in the
-// video's history as by's. It answers the videos changed and those that
+// RenamePerson puts to wherever from is among the people and authors of
+// the videos ids, once: a video that has both keeps one. Each change is in
+// the video's history as by's. It answers the videos changed and those that
 // couldn't be; run again, it does only what's left.
-func (l *Library) RenamePerson(from, to string, by Author) (changed []string, failed map[string]error) {
-	updated, failed := l.EditMetas(l.WithName(from), by, func(_ string, m *Meta) error {
+func (l *Library) RenamePerson(ids []string, from, to string, by Author) (changed []string, failed map[string]error) {
+	updated, failed := l.EditMetas(ids, by, func(_ string, m *Meta) error {
 		m.People = RenamedIn(m.People, from, to)
 		m.Authors = RenamedIn(m.Authors, from, to)
 		return nil
