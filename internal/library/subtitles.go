@@ -197,14 +197,19 @@ func (v *Video) SubtitlesLanguage() string {
 	return "und"
 }
 
+// reread takes in the video's subtitles, written again under the same name.
 func (l *Library) reread(id string) (Video, error) {
-	l.mu.Lock()
-	if v := l.lookup(id); v != nil {
-		v.loadTranscript()
-	}
-	l.mu.Unlock()
 	v, ok := l.Find(id)
 	if !ok {
+		return Video{}, ErrNotFound
+	}
+	read := v.readSpeech()
+	l.mu.Lock()
+	if v := l.lookup(id); v != nil && v.Subtitles == read.file {
+		v.useSpeech(read)
+	}
+	l.mu.Unlock()
+	if v, ok = l.Find(id); !ok {
 		return Video{}, ErrNotFound
 	}
 	return v, nil
@@ -328,16 +333,34 @@ func vttSeconds(stamp string) float64 {
 }
 
 // loadTranscript: caller holds l.mu or owns v.
-func (v *Video) loadTranscript() {
+func (v *Video) loadTranscript() { v.useSpeech(v.readSpeech()) }
+
+// speech is what a video's subtitles say, read for search.
+type speech struct {
+	file     string // the subtitles read
+	gone     bool   // deleted by hand
+	said     words.Text
+	spokenAt []float64 // when each line starts
+}
+
+// readSpeech reads the subtitles v names. It needs no lock, so it can be
+// read before the library is locked to take it in.
+func (v *Video) readSpeech() speech {
 	cues, err := v.readCues()
-	if errors.Is(err, os.ErrNotExist) {
-		v.Subtitles, v.SubtitlesEdited = "", false // deleted by hand
-	}
+	s := speech{file: v.Subtitles, gone: errors.Is(err, os.ErrNotExist), spokenAt: make([]float64, len(cues))}
 	lines := make([]string, len(cues))
-	v.spokenAt = make([]float64, len(cues))
 	for i, c := range cues {
-		lines[i], v.spokenAt[i] = c.Text, c.Start
+		lines[i], s.spokenAt[i] = c.Text, c.Start
 	}
-	v.search[inSpeech] = words.NewLines(lines)
-	v.Captions = len(cues) > 0 // readCues leaves out empty lines
+	s.said = words.NewLines(lines)
+	return s
+}
+
+// useSpeech: caller holds l.mu or owns v.
+func (v *Video) useSpeech(s speech) {
+	if s.gone {
+		v.Subtitles, v.SubtitlesEdited = "", false
+	}
+	v.search[inSpeech], v.spokenAt = s.said, s.spokenAt
+	v.Captions = len(s.spokenAt) > 0 // readCues leaves out empty lines
 }

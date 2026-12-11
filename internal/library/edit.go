@@ -191,14 +191,16 @@ func (l *Library) updateMetas(ids []string, record recorder, fn func(id string, 
 	defer l.metaMu.Unlock()
 	updated, failed = map[string]Video{}, map[string]error{}
 	type change struct {
-		id string
-		m  Meta
+		id     string
+		m      Meta
+		speech *speech // of the subtitles m names, when it names others
 	}
 	type edit struct {
 		change
 		dir      string
 		after    []byte // meta.json
 		recorded []Change
+		renamed  bool // the subtitles
 	}
 	var edits []edit
 	var same []change
@@ -233,9 +235,9 @@ func (l *Library) updateMetas(ids []string, record recorder, fn func(id string, 
 		case err != nil:
 			failed[id] = err
 		case bytes.Equal(before, after):
-			same = append(same, change{id, m})
+			same = append(same, change{id, m, nil})
 		default:
-			edits = append(edits, edit{change{id, m}, dir, after, recorded})
+			edits = append(edits, edit{change{id, m, nil}, dir, after, recorded, m.Subtitles != was.Subtitles})
 		}
 	}
 	// The history.json files are read under metaMu, so no edit comes between
@@ -254,6 +256,10 @@ func (l *Library) updateMetas(ids []string, record recorder, fn func(id string, 
 		if err := historyErrs[i]; err != nil {
 			failed[e.id] = err
 			continue
+		}
+		if e.renamed { // read now, not with the library locked
+			read := (&Video{Meta: e.m, dir: e.dir}).readSpeech()
+			e.speech = &read
 		}
 		changes = append(changes, e.change)
 		group := []atomicfile.File{{Path: filepath.Join(e.dir, MetaFile), Data: e.after, Perm: 0o644}}
@@ -278,7 +284,7 @@ func (l *Library) updateMetas(ids []string, record recorder, fn func(id string, 
 	var shown []change
 	l.mu.Lock()
 	for _, c := range saved {
-		if l.applyMeta(c.id, c.m) {
+		if l.applyMeta(c.id, c.m, c.speech) {
 			shown = append(shown, c)
 		} else if l.lookup(c.id) == nil {
 			failed[c.id] = ErrNotFound // trashed meanwhile
@@ -322,9 +328,10 @@ func inParallel(n int, do func(i int)) {
 
 // applyMeta puts meta just saved on the video, and says whether that put
 // it in the library. A scan that finished meanwhile may have read the old
-// meta.json: the new one goes on whatever it put in the index. Caller
+// meta.json: the new one goes on whatever it put in the index. read is
+// what the subtitles m names say, when they were read already. Caller
 // holds l.mu.
-func (l *Library) applyMeta(id string, m Meta) (nowShown bool) {
+func (l *Library) applyMeta(id string, m Meta, read *speech) (nowShown bool) {
 	v := l.lookup(id)
 	if v == nil {
 		return false
@@ -339,7 +346,11 @@ func (l *Library) applyMeta(id string, m Meta) (nowShown bool) {
 	subtitlesChanged := v.Subtitles != m.Subtitles
 	v.Meta = m
 	v.indexDetails()
-	if subtitlesChanged {
+	switch {
+	case !subtitlesChanged:
+	case read != nil:
+		v.useSpeech(*read)
+	default:
 		v.loadTranscript()
 	}
 	isShown := l.place(v)
