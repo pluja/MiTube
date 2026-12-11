@@ -52,10 +52,6 @@ func TestRenameAndMergePeople(t *testing.T) {
 		})
 	})
 	admin, fam := adminAndFamilyOn(t, srv, st)
-	rename := func(c *client, from, to string, merge bool) (int, map[string]any) {
-		t.Helper()
-		return c.do("POST", "/api/admin/people/"+url.PathEscape(from)+"/rename", map[string]any{"to": to, "merge": merge})
-	}
 	video := func(id string) map[string]any {
 		t.Helper()
 		_, r := fam.do("GET", "/api/videos/"+id, nil)
@@ -65,10 +61,10 @@ func TestRenameAndMergePeople(t *testing.T) {
 	admin.do("PUT", "/api/people/Grandama", map[string]any{"bio": "", "birthday": "1950-03-04"})
 	admin.do("PUT", "/api/people/"+url.PathEscape("Grandma Rose"), map[string]any{"bio": "Loves the garden"})
 
-	if code, _ := rename(fam, "Uncle Tom", "Uncle Thomas", false); code != 403 {
+	if code, _ := renameIn(t, fam, "Uncle Tom", "Uncle Thomas", false); code != 403 {
 		t.Errorf("a family member renames someone: %d", code)
 	}
-	if code, _ := rename(newClient(t, srv.URL), "Uncle Tom", "Uncle Thomas", false); code != 401 {
+	if code, _ := renameIn(t, newClient(t, srv.URL), "Uncle Tom", "Uncle Thomas", false); code != 401 {
 		t.Errorf("renaming without signing in: %d", code)
 	}
 	for _, c := range []struct {
@@ -80,11 +76,11 @@ func TestRenameAndMergePeople(t *testing.T) {
 		{"Nobody", "Somebody", 404},
 		{"Grandama", "grandma rose", 409}, // that's merging, which must be asked for
 	} {
-		if code, r := rename(admin, c.from, c.to, false); code != c.code {
+		if code, r := renameIn(t, admin, c.from, c.to, false); code != c.code {
 			t.Errorf("%s to %q: %d %v, want %d", c.from, c.to, code, r, c.code)
 		}
 	}
-	if _, r := rename(admin, "Grandama", "grandma rose", false); !strings.HasPrefix(fmt.Sprint(r["error"]), "Grandma Rose is already someone.") {
+	if _, r := renameIn(t, admin, "Grandama", "grandma rose", false); !strings.HasPrefix(fmt.Sprint(r["error"]), "Grandma Rose is already someone.") {
 		t.Errorf("the name taken, as it's written: %v", r["error"])
 	}
 	if field("2026-02-01_garden", "people") != "[Grandama Ana]" {
@@ -92,7 +88,7 @@ func TestRenameAndMergePeople(t *testing.T) {
 	}
 
 	// Renaming who filmed a video.
-	code, r := rename(admin, "Uncle Tom", "Uncle Thomas", false)
+	code, r := renameIn(t, admin, "Uncle Tom", "Uncle Thomas", false)
 	if code != 200 || r["name"] != "Uncle Thomas" || r["filmed"] != 1.0 {
 		t.Fatalf("rename: %d %v", code, r)
 	}
@@ -107,7 +103,7 @@ func TestRenameAndMergePeople(t *testing.T) {
 	// A merge that stops part way says so, and trying again finishes it.
 	picnic := filepath.Join(root, "2026-02-02_picnic")
 	os.WriteFile(filepath.Join(picnic, library.HistoryFile), []byte("{not json"), 0o644)
-	code, r = rename(admin, "Grandama", "grandma rose", true)
+	code, r = renameIn(t, admin, "Grandama", "grandma rose", true)
 	if msg := fmt.Sprint(r["error"]); code != 500 || !strings.Contains(msg, "1 of 3 videos") || !strings.Contains(msg, `"2026-02-02_picnic": This video's history.json`) {
 		t.Fatalf("a merge stopped part way: %d %v", code, r)
 	}
@@ -115,7 +111,7 @@ func TestRenameAndMergePeople(t *testing.T) {
 		t.Errorf("the video that couldn't be saved: %s", got)
 	}
 	os.Remove(filepath.Join(picnic, library.HistoryFile))
-	if code, r = rename(admin, "Grandama", "grandma rose", true); code != 200 || r["name"] != "Grandma Rose" {
+	if code, r = renameIn(t, admin, "Grandama", "grandma rose", true); code != 200 || r["name"] != "Grandma Rose" {
 		t.Fatalf("trying again: %d %v", code, r)
 	}
 
@@ -136,7 +132,7 @@ func TestRenameAndMergePeople(t *testing.T) {
 	if rose["bio"] != "Loves the garden" || rose["birthday"] != "1950-03-04" || rose["videos"] != 2.0 || rose["filmed"] != 1.0 {
 		t.Errorf("Grandma Rose keeps her profile and takes the birthday: %v", rose)
 	}
-	if code, _ := rename(admin, "Grandama", "Grandma Rose", true); code != 404 {
+	if code, _ := renameIn(t, admin, "Grandama", "Grandma Rose", true); code != 404 {
 		t.Errorf("Grandama is gone, yet: %d", code)
 	}
 	res, _ := fam.c.Get(srv.URL + "/api/people")
@@ -150,10 +146,10 @@ func TestRenameAndMergePeople(t *testing.T) {
 	}
 }
 
-// renameIn asks admin to rename from to, merging if merge.
-func renameIn(t *testing.T, admin *client, from, to string, merge bool) (int, map[string]any) {
+// renameIn asks, as c, to rename from to, merging if merge.
+func renameIn(t *testing.T, c *client, from, to string, merge bool) (int, map[string]any) {
 	t.Helper()
-	return admin.do("POST", "/api/admin/people/"+url.PathEscape(from)+"/rename", map[string]any{"to": to, "merge": merge})
+	return c.do("POST", "/api/admin/people/"+url.PathEscape(from)+"/rename", map[string]any{"to": to, "merge": merge})
 }
 
 func facesIn(t *testing.T, dir string) faces.File {
