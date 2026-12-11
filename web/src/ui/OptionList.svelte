@@ -2,9 +2,9 @@
   The list inside a Select's or Combobox's Popup. Focus stays on their field,
   which points at the active option (aria-activedescendant): ids are
   `${id}-${index}`.
-  items: [{ text, range?, note?, selected? }]. range: [start, end) of text to
-  bold; note: shown at the end, muted; selected: true or false gives the list
-  a column for a check mark.
+  items: [{ text, range?, note?, selected?, divider? }]. range: [start, end)
+  of text to bold; note: shown at the end, muted; selected: true or false
+  gives the list a column for a check mark; divider: a line above it.
   onpick(index) on a click; onhover(index) as the mouse moves over one.
 -->
 <script>
@@ -45,7 +45,7 @@
 <ul {id} role="listbox" aria-label={label} tabindex="-1" bind:this={list} onclick={click} onpointermove={pointermove}>
   {#each items as item, i}
     {@const [start, end] = item.range ?? [0, 0]}
-    <li id="{id}-{i}" role="option" aria-selected={i === active} class:active={i === active} data-index={i}>
+    <li id="{id}-{i}" role="option" aria-selected={i === active} class:active={i === active} class:divider={item.divider} data-index={i}>
       {#if item.selected !== undefined}
         <span class="check">{#if item.selected}<Icon name="check" size={18} />{/if}</span>
       {/if}
@@ -67,6 +67,7 @@
   }
   li:hover { background: var(--surface); }
   li.active { background: var(--surface-hover); }
+  li.divider { border-top: 1px solid var(--border); }
   .check { display: grid; place-items: center; width: 18px; flex: none; }
   .text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   mark { background: none; color: inherit; font-weight: var(--fw-bold); }

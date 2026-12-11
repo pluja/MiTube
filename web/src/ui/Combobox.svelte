@@ -1,9 +1,10 @@
 <!--
-  A text input suggesting from suggestions as you type, best match first and
-  forgiving typos; any other text is fine too. The arrows move through the
-  list, Enter or a click picks one (value becomes it, then onpick(it)), and
-  Escape closes it. Keys it doesn't use go on to onkeydown, so with nothing
-  picked Enter still submits.
+  A text input suggesting from suggestions as you type, forgiving typos. The
+  best match is highlighted, so Enter takes it, and the list ends with what
+  was typed, to add it as new; with nothing matching there's no list and
+  Enter keeps what's typed. A pick sets value, then calls onpick(it). Enter
+  then goes on to onkeydown and the field's default (a form submits), so one
+  key picks a name and saves it. A click only picks; Escape closes the list.
   anchor: what the list lines up under (default: the input).
   prefix: shown before each suggestion, and ignored at the start of what's typed.
   rest: on the input, which takes its look from the field around it.
@@ -11,41 +12,37 @@
 <script>
   import Popup from './Popup.svelte';
   import OptionList from './OptionList.svelte';
-  import { rank } from '../lib/fuzzy.js';
+  import { suggest } from '../lib/fuzzy.js';
 
   let { value = $bindable(''), suggestions = [], prefix = '', anchor, onpick, onkeydown, oninput, onblur, ...rest } = $props();
   const listId = $props.id();
   const LIMIT = 50;
   const PAGE = 10;
+  const ADD = 'Add “';
 
   let input = $state();
   let open = $state(false);
   let everything = $state(false); // opened with ↓ on an empty field: all suggestions, not just matches
-  let active = $state(-1); // -1: none, Enter keeps what's typed
+  let active = $state(0);
 
   const query = $derived(prefix && value.trimStart().startsWith(prefix) ? value.trimStart().slice(prefix.length) : value);
-  const results = $derived(open && (everything || query.trim()) ? rank(query, suggestions).slice(0, LIMIT) : []);
-  const items = $derived(results.map((r) => ({
-    text: prefix + r.text,
-    range: r.range && [r.range[0] + prefix.length, r.range[1] + prefix.length],
-  })));
-  const shown = $derived(results.length > 0);
-
-  function close() {
-    open = false;
-    active = -1;
-  }
+  const entries = $derived(open && (everything || query.trim()) ? suggest(query, suggestions, LIMIT) : []);
+  const items = $derived(entries.map(({ value: text, range, isNew }) => (isNew
+    ? { text: `${ADD}${prefix}${text}” as new`, range: [ADD.length, ADD.length + prefix.length + text.length], divider: true }
+    : { text: prefix + text, range: range && [range[0] + prefix.length, range[1] + prefix.length] })));
+  const shown = $derived(entries.length > 0);
+  const moves = { ArrowDown: 1, ArrowUp: -1, PageDown: PAGE, PageUp: -PAGE };
 
   function pick(index) {
-    const picked = results[index]?.text;
+    const picked = entries[index]?.value;
     if (picked === undefined) return;
     value = picked;
-    close();
+    open = false;
     onpick?.(picked);
   }
 
+  // Whether the key was used up here. Enter picks, then goes on all the same.
   function key(e) {
-    const last = results.length - 1;
     if (!shown) {
       if (e.key !== 'ArrowDown' || !suggestions.length) return false;
       open = true;
@@ -53,16 +50,11 @@
       active = 0;
       return true;
     }
-    if (e.key === 'ArrowDown') active = active < last ? active + 1 : -1;
-    else if (e.key === 'ArrowUp' && e.altKey) close();
-    else if (e.key === 'ArrowUp') active = active < 0 ? last : active - 1;
-    else if (e.key === 'PageDown') active = Math.min(Math.max(active, 0) + PAGE, last);
-    else if (e.key === 'PageUp') active = Math.max(active - PAGE, 0);
-    else if (e.key === 'Enter' && active >= 0) pick(active);
-    else if (e.key === 'Escape') close();
+    if (e.key === 'Escape' || (e.key === 'ArrowUp' && e.altKey)) open = false;
+    else if (moves[e.key]) active = Math.min(Math.max(active + moves[e.key], 0), entries.length - 1);
     else {
-      // Enter keeps what's typed: the field's own handler takes it from here.
-      if (e.key === 'Enter' || e.key === 'Tab') close();
+      if (e.key === 'Enter') pick(active);
+      else if (e.key === 'Tab') open = false;
       return false;
     }
     return true;
@@ -80,11 +72,11 @@
 </script>
 
 <input bind:this={input} bind:value role="combobox" aria-autocomplete="list" aria-expanded={shown}
-  aria-controls={shown ? listId : undefined} aria-activedescendant={shown && active >= 0 ? `${listId}-${active}` : undefined}
+  aria-controls={shown ? listId : undefined} aria-activedescendant={shown ? `${listId}-${active}` : undefined}
   autocomplete="off" {...rest}
-  oninput={(e) => { open = true; everything = false; active = -1; oninput?.(e); }}
+  oninput={(e) => { open = true; everything = false; active = 0; oninput?.(e); }}
   onkeydown={keydown}
-  onblur={(e) => { close(); onblur?.(e); }} />
+  onblur={(e) => { open = false; onblur?.(e); }} />
 {#if shown}
   <Popup anchor={anchor ?? input}>
     <OptionList id={listId} label="Suggestions" {items} {active} onpick={pick} />

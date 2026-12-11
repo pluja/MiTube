@@ -149,7 +149,8 @@
   <section>
     <h2>Select &amp; suggestions</h2>
     <p>Over 8 options, a list gets a box that filters them, forgiving accents and typos: try “jonh” or “maria jose”.
-      Free-text fields suggest the same way, and still take a new name.</p>
+      Name and tag fields suggest the same way, best match highlighted so Enter takes it; the last entry adds what you
+      typed as new.</p>
     <div class="form">
       <SelectField label="SelectField, few options" bind:value={speed} options={speeds} />
       <SelectField label="SelectField, many options" bind:value={favourite} options={names.map((n) => ({ value: n }))} />

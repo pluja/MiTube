@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { fold, rank } from '../src/lib/fuzzy.js';
+import { fold, rank, suggest } from '../src/lib/fuzzy.js';
 
 const found = (query, options, toText) => rank(query, options, toText).map((r) => r.option);
 const rangeOf = (query, text) => rank(query, [text])[0]?.range;
@@ -122,5 +122,43 @@ describe('rank', () => {
     const started = performance.now();
     for (const query of ['j', 'jo', 'jonh', 'maria garcia', 'muler', 'xyzzy']) rank(query, options);
     assert.ok(performance.now() - started < 500, 'six queries over 5,000 options took over half a second');
+  });
+});
+
+describe('suggest', () => {
+  const names = ['John', 'Johnny', 'Anna Smith', 'María José'];
+  const offered = (query, options = names, limit = 50) => suggest(query, options, limit).map((s) => (s.isNew ? `new ${s.value}` : s.value));
+
+  it('offers the best matches first, then what was typed as a new value', () => {
+    assert.deepEqual(offered('jonh'), ['John', 'Johnny', 'new jonh']);
+  });
+
+  it('offers nothing new when what was typed is an option, whatever its case or accents', () => {
+    assert.deepEqual(offered('john'), ['John', 'Johnny']);
+    assert.deepEqual(offered('JOHN'), ['John', 'Johnny']);
+    assert.deepEqual(offered('maria  jose'), ['María José']);
+  });
+
+  it('offers nothing at all when nothing matches, so what was typed stands', () => {
+    assert.deepEqual(offered('xyz'), []);
+  });
+
+  it('offers every option, and nothing new, for an empty query', () => {
+    assert.deepEqual(offered('  '), names);
+  });
+
+  it('trims what was typed', () => {
+    assert.deepEqual(offered('  jo '), ['John', 'Johnny', 'María José', 'new jo']);
+  });
+
+  it('keeps to the limit, with the new value after it', () => {
+    const many = Array.from({ length: 80 }, (_, i) => `Anna ${i}`);
+    const got = suggest('ann', many, 50);
+    assert.equal(got.length, 51);
+    assert.deepEqual(got.at(-1), { value: 'ann', range: null, isNew: true });
+  });
+
+  it('gives each match its range for highlighting', () => {
+    assert.deepEqual(suggest('smith', names, 50)[0], { value: 'Anna Smith', range: [5, 10] });
   });
 });

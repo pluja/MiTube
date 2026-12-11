@@ -33,6 +33,7 @@ function folded(text) {
 }
 
 export const fold = (text) => folded(text).text;
+const normalized = (text) => fold(text).trim().replace(/\s+/g, ' ');
 
 // More letters typed allow more typos; digits allow none, so 2024 isn't a typo of 2023.
 function allowedEdits(query) {
@@ -121,7 +122,7 @@ function match(query, text) {
   [start, end) of the matched part of text, or null.
 */
 export function rank(query, options, toText = String) {
-  const wanted = fold(query).trim().replace(/\s+/g, ' ');
+  const wanted = normalized(query);
   if (!wanted) return options.map((option) => ({ option, text: toText(option), range: null }));
   const tiers = Array.from({ length: TIERS }, () => []);
   for (const option of options) {
@@ -134,4 +135,18 @@ export function rank(query, options, toText = String) {
     tiers[tier].push({ option, text, range });
   }
   return tiers.flat();
+}
+
+/*
+  What a name or tag picker offers for what's typed, given its options as
+  strings: the best `limit` matches, then what was typed as a new value,
+  unless it's one of them already (whatever its case or accents). Nothing
+  when nothing matches: what was typed stands. Each is { value, range }, the
+  new one with isNew: true.
+*/
+export function suggest(query, options, limit) {
+  const typed = query.trim();
+  const found = rank(typed, options).slice(0, limit).map(({ option, range }) => ({ value: option, range }));
+  const known = found.some((f) => normalized(f.value) === normalized(typed));
+  return !typed || !found.length || known ? found : [...found, { value: typed, range: null, isNew: true }];
 }
