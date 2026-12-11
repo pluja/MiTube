@@ -190,25 +190,37 @@
     previewError = '';
   }
 
+  // Closed, or on to another video, while the server answered: the answer
+  // goes to a toast, and the preview stays as the user left it.
+  const isStillOn = (v) => preview === v;
+
   async function decideInPreview(decision) {
     const [v, next] = [preview, previewNext];
     previewError = '';
     try {
-      previewUndo = { ...(await decide(v, decision)), video: v };
+      const undo = await decide(v, decision);
+      if (!isStillOn(v)) {
+        showUndo(undo.message, undo.run);
+        return;
+      }
+      previewUndo = { ...undo, video: v };
       moveOn(next); // none left closes it
     } catch (e) {
-      previewError = e.message;
+      if (isStillOn(v)) previewError = e.message;
+      else showError(e.message);
     }
   }
 
   async function undoInPreview() {
     const { run, video } = previewUndo;
+    const shown = preview;
     previewUndo = null;
     try {
       await run();
-      moveOn(video);
+      if (isStillOn(shown)) moveOn(video);
     } catch (e) {
-      previewError = e.message;
+      if (isStillOn(shown)) previewError = e.message;
+      else showError(e.message);
     }
   }
 
