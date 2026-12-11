@@ -247,6 +247,11 @@ func (st *Store) Rename(from, to string, u *auth.User) (Person, error) {
 	}
 	if moved != "" {
 		err := atomicfile.Move(filepath.Join(st.root, moved), filepath.Join(st.root, kept.Photo))
+		if errors.Is(err, os.ErrNotExist) {
+			if _, there := os.Stat(filepath.Join(st.root, kept.Photo)); there == nil {
+				err, moved = nil, "" // moved by a rename that stopped part way
+			}
+		}
 		switch {
 		case errors.Is(err, os.ErrNotExist): // gone from the disk already: there's no photo to keep
 			log.Printf("people: %s's photo %s is missing, so %s has none", from, moved, to)

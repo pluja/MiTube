@@ -131,6 +131,23 @@ func TestMergeKeepsTheOtherProfile(t *testing.T) {
 	}
 }
 
+// A rename that stopped after moving the photo, and couldn't move it back,
+// keeps it when tried again.
+func TestRenameAgainKeepsAPhotoMovedAlready(t *testing.T) {
+	st, _ := Open(t.TempDir())
+	admin := &auth.User{ID: "u_1", Role: auth.Admin}
+	st.list = []Person{{Name: "Grandama", Photo: "people/grandama.jpg"}}
+	photoIn(t, st, "Grandama", "people/grandma-rose.jpg")
+
+	p, err := st.Rename("Grandama", "Grandma Rose", admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Photo != "people/grandma-rose.jpg" || st.Get("Grandma Rose").Photo != p.Photo {
+		t.Errorf("the photo moved already: %+v", p)
+	}
+}
+
 func TestFailedRenameChangesNothing(t *testing.T) {
 	st, _ := Open(t.TempDir())
 	admin := &auth.User{ID: "u_1", Role: auth.Admin}
