@@ -9,7 +9,7 @@
   class="chip"
   class:selected
   aria-current={selected && tag === 'a' ? 'true' : undefined}
-  aria-pressed={tag === 'button' ? selected : undefined}
+  aria-pressed={tag === 'button' && !rest.role ? selected : undefined}
   {...rest}
 >
   {@render children()}
