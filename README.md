@@ -416,7 +416,8 @@ Set `MITUBE_TRANSCODE=off` to never make copies of either kind.
   - **Nobody has watched these yet**, **days worth reliving** (events) and **just added** (in the
     last 30 days).
 - **Events** group videos three ways. *Events* in the sidebar lists them; an event plays in the
-  order it was filmed.
+  order it was filmed: *Play all*, or any of its videos, plays on through the rest, with the list
+  beside the video, as a playlist does.
   - **Birthdays** (*Maya turns 6*): a video of someone filmed within three days of their birthday,
     or one whose title says it's a birthday and names them. One video is enough.
   - **Occasions** (*Christmas 2009*): two or more videos from the same occasion and year, known

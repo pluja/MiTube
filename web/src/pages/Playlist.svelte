@@ -93,7 +93,7 @@
       </p>
       {#if p.description}<p class="desc">{p.description}</p>{/if}
       <div class="actions">
-        {#if p.count}<Button variant="filled" icon="play" href={watchUrl(p.videos[0], id)}>Play all</Button>{/if}
+        {#if p.count}<Button variant="filled" icon="play" href={watchUrl(p.videos[0], { list: id })}>Play all</Button>{/if}
         {#if isAdmin() && p.count}
           <Button variant="ghost" icon="share" label="Share with a guest" onclick={() => (sharing = true)} />
         {/if}
@@ -108,7 +108,7 @@
       {#each data.items as v, i (v.id)}
         <li>
           <span class="n">{i + 1}</span>
-          <div class="card"><VideoCard video={v} variant="compact" href={watchUrl(v.id, id)} /></div>
+          <div class="card"><VideoCard video={v} variant="compact" href={watchUrl(v.id, { list: id })} /></div>
           {#if p.canEdit}
             <div class="tools">
               <Button variant="ghost" size="sm" icon="chevron-up" label="Move up" disabled={i === 0} onclick={() => moveVideo(i, i - 1)} />

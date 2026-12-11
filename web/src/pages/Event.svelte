@@ -5,12 +5,17 @@
   import VideoGrid from '../parts/VideoGrid.svelte';
   import { api } from '../lib/api.js';
   import { pageData } from '../lib/pageData.svelte.js';
-  import { personUrl } from '../lib/router.svelte.js';
+  import { personUrl, watchUrl } from '../lib/router.svelte.js';
   import { plural } from '../lib/format.js';
 
   let { id } = $props();
-  const page = pageData('event', () => api.event(id));
+  // first: the video Play all starts with, the oldest, as the grid shows them.
+  const page = pageData('event', async () => {
+    const [event, oldest] = await Promise.all([api.event(id), api.videos({ event: id, order: 'oldest', limit: 1 })]);
+    return { ...event, first: oldest.items[0]?.id };
+  });
   const event = $derived(page.data);
+  const queue = $derived({ event: id });
 </script>
 
 {#if page.error?.status === 404}
@@ -28,7 +33,10 @@
         <div class="skeleton sub loading" aria-hidden="true"></div>
       {/if}
     {/snippet}
-    <VideoGrid filters={{ event: id, order: 'oldest' }} />
+    {#snippet actions()}
+      {#if event?.first}<Button variant="filled" icon="play" href={watchUrl(event.first, queue)}>Play all</Button>{/if}
+    {/snippet}
+    <VideoGrid filters={{ event: id, order: 'oldest' }} {queue} />
   </Page>
 {/if}
 

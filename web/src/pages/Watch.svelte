@@ -9,7 +9,7 @@
   import VideoActions from '../parts/VideoActions.svelte';
   import Chapters from '../parts/Chapters.svelte';
   import Cast from '../parts/Cast.svelte';
-  import PlaylistQueue from '../parts/PlaylistQueue.svelte';
+  import PlayQueue from '../parts/PlayQueue.svelte';
   import ConversionNotice from '../parts/ConversionNotice.svelte';
   import { api } from '../lib/api.js';
   import { watchVideo } from '../lib/live.svelte.js';
@@ -24,9 +24,12 @@
   let data = $state(null);
   let error = $state('');
   let slot = $state();
+  // Played on through: a playlist, or an event.
   const listId = $derived(query().get('list'));
+  const eventId = $derived(query().get('event'));
+  const queued = $derived(!!(listId || eventId));
   let castOpen = $state(false);
-  // The same query as the layout's below: in one column, the playlist comes
+  // The same query as the layout's below: in one column, the queue comes
   // before the comments rather than after them.
   const twoColumns = new MediaQuery('min-width: 1017px');
 
@@ -131,7 +134,7 @@
           <Chapters video={v} />
           <Cast video={v} cast={data.cast} bind:open={castOpen} />
           {#if data.social.likes.length}<p class="liked-by">{likedBy(data.social.likes)}</p>{/if}
-          {#if listId && !twoColumns.current}<div class="queue"><PlaylistQueue {listId} currentId={id} /></div>{/if}
+          {#if queued && !twoColumns.current}<div class="queue"><PlayQueue list={listId} event={eventId} currentId={id} /></div>{/if}
           <Comments videoId={v.id} count={data.social.comments} />
         </div>
       {:else}
@@ -140,7 +143,7 @@
     </div>
 
     <aside class="secondary" aria-label="Up next">
-      {#if listId && twoColumns.current}<PlaylistQueue {listId} currentId={id} />{/if}
+      {#if queued && twoColumns.current}<PlayQueue list={listId} event={eventId} currentId={id} />{/if}
       {#if data}
         {#each data.related as r (r.id)}<VideoCard video={r} variant="compact" />{/each}
       {:else}

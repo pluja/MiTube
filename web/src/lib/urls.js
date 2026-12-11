@@ -1,4 +1,8 @@
-export const watchUrl = (id, list) => `/watch/${encodeURIComponent(id)}${list ? `?list=${encodeURIComponent(list)}` : ''}`;
+/** With a queue to play on through: { list } a playlist's id, or { event } an event's. */
+export function watchUrl(id, { list, event } = {}) {
+  const queue = list ? `?list=${encodeURIComponent(list)}` : event ? `?event=${encodeURIComponent(event)}` : '';
+  return `/watch/${encodeURIComponent(id)}${queue}`;
+}
 export const watchAtUrl = (id, seconds) => `/watch/${encodeURIComponent(id)}?t=${Math.floor(seconds)}`;
 export const playlistUrl = (id) => `/playlist/${encodeURIComponent(id)}`;
 export const personUrl = (name) => `/person/${encodeURIComponent(name)}`;

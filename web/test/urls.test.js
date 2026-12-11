@@ -11,9 +11,11 @@ describe('page URLs', () => {
     assert.equal(eventUrl('2026-08 Crete'), '/event/2026-08%20Crete');
   });
 
-  it('watchUrl can play from a playlist', () => {
-    assert.equal(watchUrl('v1', 'summer & sea'), '/watch/v1?list=summer%20%26%20sea');
-    assert.equal(watchUrl('v1', ''), '/watch/v1');
+  it('watchUrl can play on through a playlist or an event', () => {
+    assert.equal(watchUrl('v1', { list: 'summer & sea' }), '/watch/v1?list=summer%20%26%20sea');
+    assert.equal(watchUrl('v1', { event: 'christmas-2009' }), '/watch/v1?event=christmas-2009');
+    assert.equal(watchUrl('v1', { list: '' }), '/watch/v1');
+    assert.equal(watchUrl('v1', { list: null, event: null }), '/watch/v1');
   });
 
   it('watchAtUrl starts at a whole second', () => {

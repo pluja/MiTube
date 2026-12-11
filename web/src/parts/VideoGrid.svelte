@@ -3,6 +3,7 @@
   variant: grid | row (a list, as in search results)
   picturesFailed: set when a search couldn't look inside the pictures.
   loaded: set once the first page for these filters is in, as `total` is only then.
+  queue: what a video opened plays on through, as watchUrl takes it ({ event }).
   A video found by what's in its pictures opens at the moment it's seen.
 -->
 <script>
@@ -15,12 +16,12 @@
   import { clock } from '../lib/format.js';
   import { refreshFailed } from '../lib/pageData.svelte.js';
   import { keep, recall } from '../lib/pageMemory.js';
-  import { watchAtUrl } from '../lib/router.svelte.js';
+  import { watchAtUrl, watchUrl } from '../lib/router.svelte.js';
   import { session } from '../lib/session.svelte.js';
   import { store } from '../lib/store.svelte.js';
 
   let {
-    filters = {}, variant = 'grid', total = $bindable(0), picturesFailed = $bindable(false), loaded = $bindable(false), empty, children,
+    filters = {}, variant = 'grid', total = $bindable(0), picturesFailed = $bindable(false), loaded = $bindable(false), queue, empty, children,
   } = $props();
 
   const PAGE = 36;
@@ -162,7 +163,7 @@
   <div class={variant}>
     {#each items as v (v.id)}
       {@const byPicture = v.seenAt != null}
-      <VideoCard video={v} {variant} href={byPicture ? watchAtUrl(v.id, v.seenAt) : undefined} badge={byPicture ? seen : undefined} />
+      <VideoCard video={v} {variant} href={byPicture ? watchAtUrl(v.id, v.seenAt) : watchUrl(v.id, queue)} badge={byPicture ? seen : undefined} />
     {/each}
     {#if loading || store.facets.loading}{#each { length: items.length ? 4 : 12 } as _}<VideoCard {variant} />{/each}{/if}
   </div>
