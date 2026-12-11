@@ -66,6 +66,14 @@ with the titles, dates and comments.
 - Videos with no title get one made from the folder name, or from when and where they were
   filmed, never from a camera name like `IMG_4821`.
 
+**Looking after the archive**
+- A Tasks page shows the work MiTube does in the background (copies, faces, subtitles…) and starts
+  more of it for many videos at once, overnight if you like.
+- Each video keeps a history of changes to its details: who changed what, and when. A change can be
+  put back, and so can everything an AI run wrote.
+- A fingerprint of each original tells you when a file is damaged on disk, and finds the same file
+  kept twice.
+
 **Family and sharing**
 - Accounts by invite link. Admins manage things, family members watch and comment.
 - Guest links share one video or one playlist with someone who has no account. They always
@@ -73,8 +81,9 @@ with the titles, dates and comments.
 - Downloading is off unless an admin allows it for a video.
 
 **Optional AI**
-- Subtitles (which also make what people say searchable), and suggested titles and descriptions.
-  These use a service you point MiTube to. Nothing is bundled and nothing is on by default.
+- Subtitles (which also make what people say searchable), suggested titles and descriptions that
+  you review first, and search by what's in the picture (*a red bus*, *birthday cake*). These use a
+  service you point MiTube to. Nothing is bundled and nothing is on by default.
 
 ## Run it
 
@@ -345,7 +354,9 @@ folder works too.
   subfolders (e.g. `Exports`).
 - **Import** copies a video into the library as a normal folder, with its details, comments and
   playlist places, so it's archived with the rest even if the source goes away.
-- **Hide** (or *Remove* on the edit page) only hides it from MiTube; the Inbox can put it back.
+- **Hide** (or *Remove* on the edit page) takes it out of MiTube: it isn't shown, MiTube does no more
+  work on it (copies, faces, subtitles, AI) and it no longer counts as a duplicate. Nothing is
+  deleted, and *Show … videos you hid* in the Inbox can put it back.
 - An **unplugged disk** shows as *Not found*: its videos disappear until it's back, and nothing
   about them is lost. Moving or renaming a file in a source makes it a new video, though.
 - Home has a *From …* chip per source.
@@ -442,11 +453,12 @@ for many videos at once.
   need fails, their queue pauses and says so, rather than failing each video in turn; it goes on
   by itself once the service answers again (MiTube asks every 15 minutes), or on *Resume*.
 - **Start a task:** look for new files; make web copies, small copies, seek previews or missing
-  thumbnails; find faces; make subtitles; suggest titles and descriptions, or redo the AI's. Pick all videos,
-  a year, a person or a source, and for some tasks whether to redo what's already there. Before you
-  start, it says how many videos that is (and how many it skips) and about how long it takes, and
-  for AI tasks which service gets the video data. A task whose service isn't set up is greyed out,
-  with the reason.
+  thumbnails; fingerprint originals or check them for damage; find faces or scan them again; make or
+  redo subtitles; suggest titles and descriptions, or redo the AI's; index pictures for search. Pick
+  all videos, a year, a person or a source, and for some tasks whether to redo what's already there.
+  Before you start, it says how many videos that is (and how many it skips) and about how long it
+  takes, and for AI tasks which service gets the video data. A task whose service isn't set up is
+  greyed out, with the reason.
 - **History:** the last 100 finished runs, who started them, which videos failed and why, and the
   notes a run left on videos worth a look, each linking to its edit page. *Retry failed* tries the
   failed ones again. *Undo* on a run of AI titles puts back what it changed, except what was
@@ -529,13 +541,16 @@ MITUBE_LLM_MODEL=qwen2.5vl:7b                # must understand images: qwen2.5vl
   a description someone wrote or changed are never replaced; `"titleModel"` and
   `"descriptionModel"` in `meta.json` record which model wrote them.
 - **Review in the Inbox:** *Review AI suggestions* shows each video's title and description now and
-  as suggested, with the tags it would add. *Accept* takes it as the AI wrote it, *Edit* lets you
-  change it first, *Reject* throws it away, and *Accept all on this page* accepts what's shown. In
-  the video's history, what you accepted as it was is the AI's, accepted by you; what you rewrote is
-  yours. If the title or description changed since the suggestion (someone's edit, or a run that
-  applied its text), it says so and won't accept the AI's text over it: edit it or reject it. A video has one suggestion at a time, the
-  newest. Suggestions wait in `data/suggestions.json`, so they survive a restart; a video moved to
-  the trash takes its suggestion with it. Tags are only added on review, never directly.
+  as suggested, with the tags it would add. Click the thumbnail to watch the video there, with the
+  suggestion next to it. *Accept* takes it as the AI wrote it, *Edit* lets you change it first,
+  *Reject* throws it away, and *Accept all on this page* accepts what's shown. In the video's
+  history, what you accepted as it was is the AI's, accepted by you; what you rewrote is yours. If
+  someone changed the title or description since the suggestion, it says so and won't accept the
+  AI's text over it: edit it or reject it.
+- A video has one suggestion at a time, the newest: a redo replaces it, whether it sends its own
+  for review or applies it directly. Suggestions wait in `data/suggestions.json`, so they
+  survive a restart; a video moved to the trash takes its suggestion with it. Tags are only added
+  on review, never directly.
 - Frames, faces, what's said and facts go to the configured service; the edit page and Tasks page
   name it. With a cloud service, that means pictures from your videos leave your server.
 
