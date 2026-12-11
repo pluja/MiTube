@@ -117,7 +117,7 @@
 {/if}
 
 <style>
-  .bar { height: var(--topbar-h); display: flex; align-items: center; padding: 0 var(--sp-4); }
+  .bar { height: var(--topbar-h); display: flex; align-items: center; padding: var(--safe-top) var(--sp-4) 0; }
   .guest { max-width: 1280px; margin: 0 auto; padding: 0 var(--gutter) var(--sp-6); }
   .guest.playlist { max-width: 1600px; display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--sp-5); align-items: start; }
   .guest.playlist .frame { grid-column: 1; }

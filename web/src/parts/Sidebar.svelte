@@ -81,10 +81,14 @@
   .full, .rail { position: sticky; top: var(--topbar-h); height: calc(100dvh - var(--topbar-h)); flex: none; }
   .full { width: var(--sidebar-w); }
   .drawer {
-    position: fixed; inset: 0 auto 0 0; z-index: 200; width: var(--sidebar-w);
-    padding-top: 0; animation: slide 200ms var(--ease);
+    position: fixed; inset: 0 auto 0 0; z-index: 200; width: calc(var(--sidebar-w) + var(--safe-left));
+    padding-top: 0; padding-left: calc(var(--sp-3) + var(--safe-left)); padding-bottom: calc(var(--sp-3) + var(--safe-bottom));
+    animation: slide 200ms var(--ease);
   }
-  .drawer-head { display: flex; align-items: center; gap: var(--sp-2); height: var(--topbar-h); margin: 0 0 var(--sp-2) -4px; }
+  .drawer-head {
+    display: flex; align-items: center; gap: var(--sp-2); height: var(--topbar-h); padding-top: var(--safe-top);
+    margin: 0 0 var(--sp-2) -4px;
+  }
   @keyframes slide { from { transform: translateX(-100%); } }
 
   .item {

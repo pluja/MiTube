@@ -52,6 +52,7 @@
 </script>
 
 <div class="results">
+  {#if q}<h1 class="searched">Results for “{q}”</h1>{/if}
   <ChipBar>
     {#if range}<Chip selected onclick={() => set({ from: '', to: '' })}>{range} ×</Chip>{/if}
     {#each FILTERS as f (f.key)}
@@ -80,4 +81,9 @@
   .results { max-width: 1096px; margin: 0 auto; padding: 0 var(--gutter) var(--sp-6); }
   .count, .note { margin-bottom: var(--sp-4); color: var(--text-2); }
   .pending { visibility: hidden; }
+  /* Phones hide the search box once a search is made; wider screens show it in the box. */
+  .searched { display: none; }
+  @media (max-width: 655px) {
+    .searched { display: block; margin-top: var(--sp-3); font-size: var(--fs-lg); overflow-wrap: anywhere; }
+  }
 </style>

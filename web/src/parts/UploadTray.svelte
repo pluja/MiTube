@@ -36,5 +36,5 @@
   }
   .tray:hover { background: var(--surface); }
   .body { flex: 1; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); font-weight: var(--fw-medium); }
-  @media (max-width: 655px) { .tray { left: var(--sp-2); right: var(--sp-2); width: auto; bottom: calc(var(--sp-2) + 72px); } }
+  @media (max-width: 655px) { .tray { left: var(--sp-2); right: var(--sp-2); width: auto; bottom: calc(var(--sp-2) + 72px + var(--safe-bottom)); } }
 </style>

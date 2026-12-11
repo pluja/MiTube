@@ -42,7 +42,13 @@
   --r-md: 12px;
   --r-pill: 999px;
 
-  --topbar-h: 56px;
+  /* Edges a phone keeps for itself (notch, home bar), as the page fills the screen (viewport-fit=cover). */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
+  --topbar-h: calc(56px + var(--safe-top)); /* the bar starts under the phone's own top edge */
   --sidebar-w: 240px;
   --rail-w: 72px;
   --gutter: 16px;

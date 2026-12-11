@@ -26,7 +26,7 @@
   import Event from './pages/Event.svelte';
   import { session, loadSession } from './lib/session.svelte.js';
   import { route } from './lib/router.svelte.js';
-  import { setDock } from './lib/player.svelte.js';
+  import { player, setDock } from './lib/player.svelte.js';
   import { loadLibraryInfo } from './lib/store.svelte.js';
   import { connectLive } from './lib/live.svelte.js';
 
@@ -111,7 +111,7 @@
   <TopBar onmenu={menu} />
   <div class="shell">
     {#if sidebar}<Sidebar variant={sidebar} />{/if}
-    <main>{#key pageKey}<page.C {...page.props} />{/key}</main>
+    <main class:above-mini={player.video && player.mode === 'mini'}>{#key pageKey}<page.C {...page.props} />{/key}</main>
   </div>
   <UploadTray />
 
@@ -132,7 +132,16 @@
   main { flex: 1; min-width: 0; }
   .scrim { position: fixed; inset: 0; z-index: 150; border: 0; background: var(--scrim); animation: fade 200ms; }
   @keyframes fade { from { opacity: 0; } }
-  .mini-dock { position: fixed; right: var(--sp-4); bottom: var(--sp-4); z-index: 100; width: 400px; }
+  .mini-dock {
+    position: fixed; right: calc(var(--sp-4) + var(--safe-right)); bottom: calc(var(--sp-4) + var(--safe-bottom)); z-index: 100; width: 400px;
+  }
   .mini-dock:empty { display: none; }
-  @media (max-width: 655px) { .mini-dock { left: 0; right: 0; bottom: 0; width: auto; } }
+  @media (max-width: 655px) {
+    .mini-dock {
+      left: 0; right: 0; bottom: 0; width: auto;
+      padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left); background: var(--bg);
+    }
+    /* The mini-player covers the foot of the screen: room for the page's end to scroll above it. */
+    main.above-mini { padding-bottom: calc(72px + var(--safe-bottom)); }
+  }
 </style>
