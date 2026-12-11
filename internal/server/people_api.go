@@ -242,22 +242,38 @@ func (s *Server) namedIn(name string) []string {
 	return out
 }
 
-// spelling is how name is written already, on a profile or a video, as
-// names are compared whatever their case.
+// spelling is how name is written already, as names are compared whatever
+// their case: on their profile or, failing that, on most videos.
 func (s *Server) spelling(name string) string {
 	if s.people.Has(name) {
 		return s.people.Get(name).Name
 	}
+	count := s.spellings(name)
+	best := ""
+	for _, written := range slices.Sorted(maps.Keys(count)) {
+		if count[written] > count[best] {
+			best = written
+		}
+	}
+	return cmp.Or(best, name)
+}
+
+// spellings counts how often the videos write name each way, in their
+// people and who filmed them.
+func (s *Server) spellings(name string) map[string]int {
+	count := map[string]int{}
 	for _, id := range s.lib.WithName(name) {
-		if v, ok := s.lib.Find(id); ok {
-			for _, written := range slices.Concat(v.People, v.Authors) {
-				if strings.EqualFold(written, name) {
-					return written
-				}
+		v, ok := s.lib.Find(id)
+		if !ok {
+			continue
+		}
+		for _, written := range slices.Concat(v.People, v.Authors) {
+			if strings.EqualFold(written, name) {
+				count[written]++
 			}
 		}
 	}
-	return name
+	return count
 }
 
 func (s *Server) writePerson(w http.ResponseWriter, u *auth.User, p people.Person, err error) {

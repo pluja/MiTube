@@ -244,6 +244,22 @@ func TestRenameFinishesWhatGetsTheOldNameMeanwhile(t *testing.T) {
 	}
 }
 
+// A name written several ways is taken as most videos write it, whichever
+// video is looked at first.
+func TestMergeTakesTheCommonestSpelling(t *testing.T) {
+	srv, st := setupServerWith(t, library.Options{}, func(d *Deps) {
+		familyVideosIn(t, d.Library.Root, map[string]struct{ people, authors, faces []string }{
+			"2026-02-01_garden": {people: []string{"maya", "Ana"}}, // the two videos already there have "Maya"
+		})
+	})
+	admin, _ := adminAndFamilyOn(t, srv, st)
+	for range 30 {
+		if _, r := renameIn(t, admin, "Ana", "MAYA", false); !strings.HasPrefix(fmt.Sprint(r["error"]), "Maya is already someone.") {
+			t.Fatalf("the name taken: %v", r["error"])
+		}
+	}
+}
+
 // A name someone typed into a video's people, merged with one MiTube added
 // for a face, either way round, stays theirs: saying the face isn't them
 // mustn't take it off the video.
