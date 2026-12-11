@@ -30,11 +30,9 @@
 
 <style>
   .tray {
-    position: fixed; left: var(--sp-4); bottom: var(--sp-4); z-index: 90; width: 300px;
     display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-4);
     border-radius: var(--r-md); background: var(--bg); box-shadow: var(--shadow), 0 0 0 1px var(--border);
   }
   .tray:hover { background: var(--surface); }
   .body { flex: 1; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-sm); font-weight: var(--fw-medium); }
-  @media (max-width: 655px) { .tray { left: var(--sp-2); right: var(--sp-2); width: auto; bottom: calc(var(--sp-2) + 72px + var(--safe-bottom)); } }
 </style>

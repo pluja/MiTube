@@ -3,6 +3,8 @@
   import EmptyState from '../ui/EmptyState.svelte';
   import VideoCard from '../ui/VideoCard.svelte';
   import Badge from '../ui/Badge.svelte';
+  import Menu from '../ui/Menu.svelte';
+  import MenuItem from '../ui/MenuItem.svelte';
   import PlaylistDialog from '../parts/PlaylistDialog.svelte';
   import GuestLinkDialog from '../parts/GuestLinkDialog.svelte';
   import { api } from '../lib/api.js';
@@ -10,26 +12,64 @@
   import { isAdmin } from '../lib/session.svelte.js';
   import { navigate, setTitle, watchUrl } from '../lib/router.svelte.js';
   import { store } from '../lib/store.svelte.js';
-  import { move, removeVideo, describe, visibilityLabel } from '../lib/playlists.js';
+  import { savePlaylist, visibilityLabel } from '../lib/playlists.js';
+  import { insertAt, moveTo } from '../lib/order.js';
+  import { backgroundSaves, oneAtATime } from '../lib/fetching.js';
   import { relTime, plural } from '../lib/format.js';
-  import { showToast } from '../lib/toast.svelte.js';
+  import { showError, showUndo } from '../lib/toast.svelte.js';
+  import { confirmDialog } from '../lib/confirm.svelte.js';
 
   let { id } = $props();
-  const page = pageData('playlist', () => api.playlist(id)); // fetched again after edits too
+  // Changes show at once, and are saved one at a time, each with the
+  // playlist as it is by then, so quick clicks build on each other.
+  const saves = backgroundSaves();
+  const page = pageData('playlist', saves.fetching(() => api.playlist(id)), saves.merge); // fetched again after edits too
   const data = $derived(page.data);
   let editing = $state(false);
   let sharing = $state(false);
+
+  const saveInTurn = oneAtATime(() => savePlaylist(data.playlist));
+  async function saveChange() {
+    try {
+      await saves.save(saveInTurn);
+    } catch (e) {
+      if (!saves.isSaving()) page.retry(); // shows what the server kept
+      throw e;
+    }
+  }
+
+  async function changeVideos(items) {
+    data.items = items;
+    data.playlist.videos = items.map((v) => v.id);
+    data.playlist.count = items.length;
+    await saveChange().catch((e) => showError(e.message));
+  }
+
+  function describe(fields) {
+    Object.assign(data.playlist, fields);
+    return saveChange(); // the dialog says if it failed
+  }
+
+  const moveVideo = (from, to) => changeVideos(moveTo(data.items, from, to));
+
+  function removeVideo(v, at) {
+    changeVideos(data.items.filter((x) => x.id !== v.id));
+    showUndo(`Removed "${v.title}"`, () => {
+      if (!data.items.some((x) => x.id === v.id)) return changeVideos(insertAt(data.items, v, at));
+    });
+  }
 
   $effect(() => { if (data) setTitle(data.playlist.title); });
 
   const p = $derived(data?.playlist);
 
   async function run(action) {
-    try { await action(); } catch (e) { showToast(e.message); }
+    try { await action(); } catch (e) { showError(e.message); }
   }
 
   async function remove() {
-    if (!confirm(`Delete the playlist "${p.title}"? The videos themselves stay.`)) return;
+    const question = { title: `Delete the playlist "${p.title}"?`, message: 'The videos themselves stay.', confirmLabel: 'Delete playlist', danger: true };
+    if (!(await confirmDialog(question))) return;
     await run(async () => {
       await api.deletePlaylist(id);
       store.playlists = store.playlists.filter((x) => x.id !== id);
@@ -71,9 +111,16 @@
           <div class="card"><VideoCard video={v} variant="compact" href={watchUrl(v.id, id)} /></div>
           {#if p.canEdit}
             <div class="tools">
-              <Button variant="ghost" size="sm" icon="chevron-up" label="Move up" disabled={i === 0} onclick={() => run(() => move(p, i, -1))} />
-              <Button variant="ghost" size="sm" icon="chevron-down" label="Move down" disabled={i === data.items.length - 1} onclick={() => run(() => move(p, i, 1))} />
-              <Button variant="ghost" size="sm" icon="close" label="Remove from playlist" onclick={() => run(() => removeVideo(p, v.id))} />
+              <Button variant="ghost" size="sm" icon="chevron-up" label="Move up" disabled={i === 0} onclick={() => moveVideo(i, i - 1)} />
+              <Button variant="ghost" size="sm" icon="chevron-down" label="Move down" disabled={i === data.items.length - 1} onclick={() => moveVideo(i, i + 1)} />
+              {#if data.items.length > 1}
+                <Menu>
+                  {#snippet trigger({ toggle })}<Button variant="ghost" size="sm" icon="more" label="Move to top or bottom" onclick={toggle} />{/snippet}
+                  {#if i > 0}<MenuItem icon="chevron-up" onclick={() => moveVideo(i, 0)}>Move to top</MenuItem>{/if}
+                  {#if i < data.items.length - 1}<MenuItem icon="chevron-down" onclick={() => moveVideo(i, data.items.length - 1)}>Move to bottom</MenuItem>{/if}
+                </Menu>
+              {/if}
+              <Button variant="ghost" size="sm" icon="close" label="Remove from playlist" onclick={() => removeVideo(v, i)} />
             </div>
           {/if}
         </li>
@@ -84,7 +131,7 @@
   </div>
 
   <PlaylistDialog bind:open={editing} title="Edit playlist" submitLabel="Save" initial={p}
-    canChangeVisibility={p.mine} onsubmit={(fields) => describe(p, fields)} />
+    canChangeVisibility={p.mine} onsubmit={describe} />
   {#if isAdmin()}<GuestLinkDialog bind:open={sharing} target={{ playlistId: p.id, title: p.title }} />{/if}
 {:else}
   <div class="playlist" aria-hidden="true">

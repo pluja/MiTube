@@ -10,7 +10,7 @@
   import { editUrl } from '../lib/router.svelte.js';
   import { likedBy } from '../lib/format.js';
   import { copy } from '../lib/clipboard.js';
-  import { showToast } from '../lib/toast.svelte.js';
+  import { showToast, showError } from '../lib/toast.svelte.js';
   import { offlineSupported, saved, saving, saveOffline, removeOffline } from '../lib/offline.svelte.js';
 
   let { video, social = $bindable() } = $props();
@@ -25,7 +25,7 @@
       social = { ...social, ...(await api.like(video.id, want)) };
     } catch (e) {
       social = before;
-      showToast(e.message);
+      showError(e.message);
     }
   }
 
@@ -36,7 +36,7 @@
       if (saved[video.id]) { await removeOffline(video.id); showToast('Removed from this device'); }
       else { await saveOffline(video); showToast('Saved. You can watch it offline.'); }
     } catch (e) {
-      showToast(e.message);
+      showError(e.message);
     }
   }
 

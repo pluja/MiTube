@@ -8,7 +8,7 @@
   import { api } from '../lib/api.js';
   import { faceKey, faceUrl, tasksUrl } from '../lib/router.svelte.js';
   import { plural } from '../lib/format.js';
-  import { showToast } from '../lib/toast.svelte.js';
+  import { showUndo, showError } from '../lib/toast.svelte.js';
   import { isAdmin, session } from '../lib/session.svelte.js';
   import { store } from '../lib/store.svelte.js';
   import { live } from '../lib/live.svelte.js';
@@ -19,8 +19,18 @@
   let skipped = $state(new Set()); // keys of groups put off for now
   let last = $state(null); // the latest decision, to undo
 
-  const loadStatus = () => api.faces().then((r) => (status = r)).catch(() => {});
-  const loadReview = () => api.faceReview().then((r) => (review = r)).catch(() => {});
+  let loadError = $state(''); // the first load's: once there's a page, a toast says it
+  function failed(e) {
+    if (status && review) showError(e.message);
+    else loadError = e.message;
+  }
+  const loadStatus = () => api.faces().then((r) => (status = r), failed);
+  const loadReview = () => api.faceReview().then((r) => (review = r), failed);
+  function retry() {
+    loadError = '';
+    loadStatus();
+    loadReview();
+  }
   $effect(() => { store.version; if (isAdmin() && session.features.faces) { loadStatus(); loadReview(); } });
   // Each video the scan finishes may bring new faces; the list refreshes only between groups.
   const scanQueue = $derived(live.tasks?.queues.find((q) => q.name === 'faces'));
@@ -38,7 +48,7 @@
     await loadReview();
     loadStatus();
     open = groups.find((g) => !skipped.has(g.key)) ?? null;
-    if (!open) showToast(undo.message, { label: 'Undo', run: undo.run });
+    if (!open) showUndo(undo.message, undo.run);
   }
   function skip() {
     skipped = new Set([...skipped, open.key]);
@@ -56,6 +66,8 @@
         <code>immich-machine-learning</code> (port 3003), or run one next to MiTube. See the README.</p>
     </EmptyState>
   </Page>
+{:else if loadError}
+  <EmptyState icon="warning" title="Couldn't load the faces">{loadError} <Button onclick={retry}>Try again</Button></EmptyState>
 {:else}
   <Page title="Faces" width="wide">
     {#snippet subtitle()}

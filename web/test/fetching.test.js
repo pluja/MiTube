@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { appendUnseen, fetchFirst, oneAtATime } from '../src/lib/fetching.js';
+import { appendUnseen, backgroundSaves, fetchFirst, oneAtATime } from '../src/lib/fetching.js';
 
 describe('appendUnseen', () => {
   it('adds the next page without what is shown already', () => {
@@ -100,5 +100,44 @@ describe('fetchFirst', () => {
     const r = await fetchFirst(4, 2, async () => answers.shift());
     assert.deepEqual(r.items.map((v) => v.id), ['a', 'b', 'c']);
     assert.equal(r.fetched, 4);
+  });
+});
+
+describe('backgroundSaves', () => {
+  it('takes an answer when nothing changed meanwhile', async () => {
+    const saves = backgroundSaves();
+    const answer = await saves.fetching(async () => ({ title: 'Trip' }))();
+    assert.deepEqual(saves.merge({ title: 'Old' }, answer), { title: 'Trip' });
+  });
+
+  it('keeps what is shown over an answer to a fetch sent before the latest change', async () => {
+    let answer;
+    const saves = backgroundSaves();
+    const answering = saves.fetching(() => new Promise((resolve) => (answer = resolve)))();
+    await saves.save(async () => {});
+    answer({ order: 'before' });
+    const shown = { order: 'after' };
+    assert.equal(saves.merge(shown, await answering), shown);
+  });
+
+  it('keeps what is shown over an answer that comes while a change is being saved', async () => {
+    let finishSave;
+    const saves = backgroundSaves();
+    const saving = saves.save(() => new Promise((resolve) => (finishSave = resolve)));
+    assert.equal(saves.isSaving(), true);
+    const answer = await saves.fetching(async () => ({ order: 'in between' }))();
+    const shown = { order: 'latest' };
+    assert.equal(saves.merge(shown, answer), shown);
+    finishSave();
+    await saving;
+    assert.equal(saves.isSaving(), false);
+  });
+
+  it('passes on a failed save, then takes what the server kept', async () => {
+    const saves = backgroundSaves();
+    await assert.rejects(saves.save(async () => { throw new Error('offline'); }), /offline/);
+    assert.equal(saves.isSaving(), false);
+    const answer = await saves.fetching(async () => ({ order: 'as the server kept it' }))();
+    assert.deepEqual(saves.merge({ order: 'unsaved' }, answer), { order: 'as the server kept it' });
   });
 });

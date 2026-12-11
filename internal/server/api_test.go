@@ -896,8 +896,19 @@ func TestSourceVideosNeedReview(t *testing.T) {
 		t.Errorf("family publishes: %d", code)
 	}
 
-	if code, _ := admin.do("POST", "/api/admin/inbox/decide", map[string]any{"all": true, "decision": "published"}); code != 200 {
-		t.Fatalf("publish all: %d", code)
+	// Publishing all answers which, so an undo puts back exactly those.
+	code, decided := admin.do("POST", "/api/admin/inbox/decide", map[string]any{"all": true, "decision": "published"})
+	if ids, _ := decided["ids"].([]any); code != 200 || decided["videos"] != 1.0 || len(ids) != 1 || ids[0] != id {
+		t.Fatalf("publish all: %d %v", code, decided)
+	}
+	if code, _ := admin.do("POST", "/api/admin/inbox/decide", map[string]any{"ids": decided["ids"], "decision": ""}); code != 200 {
+		t.Fatalf("undo: %d", code)
+	}
+	if _, inbox := admin.do("GET", "/api/admin/inbox", nil); inbox["total"] != 1.0 {
+		t.Fatalf("after the undo, the Inbox: %v", inbox)
+	}
+	if code, _ := admin.do("POST", "/api/admin/inbox/decide", map[string]any{"ids": []string{id}, "decision": "published"}); code != 200 {
+		t.Fatalf("publish: %d", code)
 	}
 	if code, _ := fam.do("GET", "/media/"+id+"/video", nil); code != 200 {
 		t.Errorf("family watches published video: %d", code)

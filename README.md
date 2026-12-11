@@ -751,12 +751,18 @@ Keep it small and boring. Before adding something, check whether a helper alread
     one event stream, let go while the tab is hidden: `watchVideo`, and tasks and Inbox counts for
     admins; nothing polls), `format` (dates, `plural`, `timeParts`, `chapters`), `storage` (per-device
     settings), `people` (`personOf`, `ageAt`, `nextBirthday`), `fetching` (`appendUnseen` for pages of
-    a list that can reorder, `oneAtATime` for fetches news asks for; `watchVideo` uses it), `details`
+    a list that can reorder, `oneAtATime` for fetches news asks for; `watchVideo` uses it;
+    `backgroundSaves` for changes shown before they're saved, so a late fetch can't undo them), `details`
     (`mergeDetails`: the edit form and the video changing under it), `uploads`, `player`, `playlists`,
     `offline`, `pageData` (what a page fetches: again quietly when the library changes, keeping
     what's on screen; an error to show with a "Try again" button), `pageMemory` (`keep`/`recall`: a
     page as it was left, so Back and Forward show it at once, scrolled where it was).
     `parts/VideoGrid` is the one video grid (home, person pages).
+  - Feedback goes through `toast`: `showToast`, `showUndo` for what can be put back, `showError` (it
+    stays until dismissed), and `showUndoWindow` for what the server can't take back, done once Undo
+    has passed. What can't be undone asks first with `confirm`'s `confirmDialog`, never `confirm()`.
+    Errors that belong to an open dialog show in it: a toast would wait behind it. A page with
+    unsaved work calls the router's `askBeforeLeaving`.
   - A page that fetches by an id is remounted when the id changes (`App.svelte`), so a late answer
     for the last one can't show on the new one. Effects that fetch ignore answers that arrive late.
   - New pages use `<Page>` for their frame and title. New components get a section on `/styleguide`.
@@ -792,11 +798,11 @@ accepts a guest session, but only for that guest's one video.
 | POST | `/api/admin/videos/{id}/history/{change}/restore` | put the field back as it was before the change, unless it changed since; answers the video (admin) |
 | POST/PUT | `/api/admin/videos/{id}/thumbnail` | thumbnail from a frame / from an image (admin) |
 | GET | `/api/admin/inbox?hidden=&offset=&limit=` | sources, folders to split, source videos waiting (or hidden) (admin) |
-| POST | `/api/admin/inbox/split` · `/api/admin/inbox/decide` | split a folder; publish / hide / put back source videos (admin) |
+| POST | `/api/admin/inbox/split` · `/api/admin/inbox/decide` | split a folder; publish / hide / put back source videos, answering `{videos, ids}`: which, for an undo (admin) |
 | PUT | `/api/admin/sources/{name}` | a source's settings: auto, minimum length, folders (admin) |
 | POST | `/api/admin/videos/{id}/import` | copy a source video into the library (admin) |
 | GET | `/api/admin/videos/{id}/checksum` · POST `/api/admin/videos/{id}/checksum/accept` | the original's fingerprint, `{checksum, status}` (`null` until there is one; the reading's job status); accept the file as it is now: forget its fingerprint and take a new one, unless the file is missing (admin) |
-| GET | `/api/admin/inbox/duplicates?offset=&limit=` | files there more than once, biggest first: `{groups: [{sha256, videos: [{id, title, path, size, source, waiting, thumb}]}], total}`; hidden source videos don't count (admin) |
+| GET | `/api/admin/inbox/duplicates?offset=&limit=` | files there more than once, biggest first: `{groups: [{sha256, videos: [{id, title, path, size, source, decision, waiting, thumb}]}], total}`; hidden source videos don't count (admin) |
 | GET | `/media/{id}/video` · `/original` · `/thumb` · `/subtitles` | stream (web copy if any), original download, thumbnail, WebVTT subtitles |
 | GET/POST | `/api/admin/videos/{id}/subtitles` | subtitles: status / make them for one video (admin); for many, a task |
 | GET/POST | `/api/admin/videos/{id}/suggest` | AI title: the suggestion / ask for one (admin); for many, a task |

@@ -13,10 +13,13 @@
   import { isAdmin } from '../lib/session.svelte.js';
   import { live } from '../lib/live.svelte.js';
   import { navigate, query } from '../lib/router.svelte.js';
-  import { showToast } from '../lib/toast.svelte.js';
-  import { busyQueues, groupCatalog, outcome, startsAtOnce } from '../lib/tasks.js';
+  import { showToast, showError } from '../lib/toast.svelte.js';
+  import { confirmDialog } from '../lib/confirm.svelte.js';
+  import { watchRun, finished } from '../lib/runs.svelte.js';
+  import { busyQueues, groupCatalog, startsAtOnce } from '../lib/tasks.js';
 
   let overview = $state(null); // { catalog, runs, queues, paused, history, settings }
+  let loadError = $state(''); // the first load's: once there's a page, a toast says it
   let starting = $state(null); // the kind whose form is open
 
   // Runs and queues change all the time: the live stream has them as they are now.
@@ -27,41 +30,21 @@
   const groupIcons = { Library: 'library', Faces: 'person', Subtitles: 'captions', Titles: 'edit', Search: 'search' };
   const kindOf = (run) => overview.catalog.find((k) => k.id === run.kind);
 
-  // The overview fetched, shown unless a later ask overtook it; null if it failed.
+  // The overview, unless a later ask overtook it. Fetched again when a run
+  // finishes: it moves to the history, which the stream doesn't carry.
   let asked = 0;
   async function load() {
     const mine = ++asked;
     try {
       const answer = await api.tasks();
-      if (mine === asked) overview = answer;
-      return answer;
+      if (mine === asked) [overview, loadError] = [answer, ''];
     } catch (e) {
-      if (mine === asked) showToast(e.message);
-      return null;
+      if (mine !== asked) return;
+      if (overview) showError(e.message);
+      else loadError = e.message;
     }
   }
-  $effect(() => { if (isAdmin()) load(); });
-
-  // A finished run moves to the history, which the stream doesn't carry:
-  // once a run known to be unfinished is gone from the stream, fetch again.
-  const unfinished = new Set();
-  function noticeFinished() {
-    const running = new Set((live.tasks?.runs ?? []).map((r) => r.id));
-    for (const id of running) unfinished.add(id);
-    const gone = [...unfinished].filter((id) => !running.has(id));
-    if (gone.length) tellFinished(gone);
-  }
-  $effect(() => { live.tasks; untrack(noticeFinished); });
-  async function tellFinished(ids) {
-    for (const id of ids) unfinished.delete(id); // told once, however often the stream ticks before the answer
-    const answer = await load();
-    if (!answer) return;
-    // One the stream hasn't shown yet is still unfinished: keep watching for it.
-    for (const id of ids) if (answer.runs.some((r) => r.id === id)) unfinished.add(id);
-    const runs = answer.history.filter((r) => ids.includes(r.id));
-    if (runs.length === 1) showToast(`${runs[0].title}: ${outcome(runs[0]).text}`);
-    else if (runs.length) showToast(`${runs.length} tasks finished`);
-  }
+  $effect(() => { finished.version; if (isAdmin()) untrack(load); });
 
   // /tasks?start=<kind> opens that task's form.
   $effect(() => {
@@ -82,29 +65,24 @@
     try {
       started(await api.startTask({ kind: kind.id }));
     } catch (e) {
-      showToast(e.message);
+      showError(e.message);
     }
   }
   function started(run) {
     showToast(`Started: ${run.title}`);
-    watchFor(run);
-  }
-
-  // A quick run may be over before the stream ever shows it running.
-  function watchFor(run) {
-    unfinished.add(run.id);
-    noticeFinished();
+    watchRun(run);
   }
 
   async function controlRun(run, action) {
-    if (action === 'cancel' && !confirm(`Cancel "${run.title}"? What's done stays done.`)) return;
+    const question = { title: `Cancel "${run.title}"?`, message: "What's done stays done.", confirmLabel: 'Cancel the task', cancelLabel: 'Keep it', danger: true };
+    if (action === 'cancel' && !(await confirmDialog(question))) return;
     try {
       await api.controlRun(run.id, action);
     } catch (e) {
-      showToast(e.message);
+      showError(e.message);
       return;
     }
-    watchFor(run);
+    watchRun(run);
     if (action === 'retry') load(); // it leaves the history
   }
 
@@ -113,11 +91,13 @@
     try {
       live.tasks = await call();
     } catch (e) {
-      showToast(e.message);
+      showError(e.message);
     }
   }
-  function controlQueue(queue, action) {
-    if (action === 'cancel' && !confirm(`Take the ${queue.waiting} waiting out of "${queue.title}"? Tasks waiting there are cancelled.`)) return;
+  async function controlQueue(queue, action) {
+    const question = { title: `Take the ${queue.waiting} waiting out of "${queue.title}"?`, message: 'Tasks waiting there are cancelled.',
+      confirmLabel: 'Take them out', cancelLabel: 'Keep them', danger: true };
+    if (action === 'cancel' && !(await confirmDialog(question))) return;
     update(() => api.controlQueue(queue.name, action));
   }
   const pauseAll = () => update(api.pauseAllTasks);
@@ -131,6 +111,8 @@
 
 {#if !isAdmin()}
   <EmptyState icon="lock" title="Only admins can see tasks" />
+{:else if loadError}
+  <EmptyState icon="warning" title="Couldn't load the tasks">{loadError} <Button onclick={load}>Try again</Button></EmptyState>
 {:else if overview}
   <Page title="Tasks" width="narrow">
     {#snippet subtitle()}<p class="lead">What MiTube is doing in the background, and work you can start for many videos at once.</p>{/snippet}

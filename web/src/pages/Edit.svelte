@@ -12,9 +12,10 @@
   import { api, videoSrc, subtitlesLang } from '../lib/api.js';
   import { oneAtATime } from '../lib/fetching.js';
   import { isAdmin, session } from '../lib/session.svelte.js';
-  import { navigate, watchUrl, editUrl, faceKey, faceUrl } from '../lib/router.svelte.js';
+  import { askBeforeLeaving, navigate, watchUrl, editUrl, faceKey, faceUrl } from '../lib/router.svelte.js';
   import { libraryChanged, store } from '../lib/store.svelte.js';
-  import { showToast } from '../lib/toast.svelte.js';
+  import { showToast, showUndo, showError } from '../lib/toast.svelte.js';
+  import { confirmDialog } from '../lib/confirm.svelte.js';
   import { player, closePlayer } from '../lib/player.svelte.js';
   import { bytes, duration, languageName } from '../lib/format.js';
   import { working } from '../lib/jobs.js';
@@ -77,6 +78,29 @@
 
   const dirty = $derived(video && details && JSON.stringify(details) !== JSON.stringify(editable(video)));
 
+  // Unsaved changes: leaving asks first, closing the tab too, and Ctrl/Cmd+S saves.
+  let leaveAnyway = false; // the video went: there's nothing left here to save
+  const confirmDiscard = () => confirmDialog({ title: 'Discard your changes?', message: "What you changed in this video isn't saved yet.",
+    confirmLabel: 'Discard', cancelLabel: 'Keep editing', danger: true });
+  $effect(() => askBeforeLeaving(() => leaveAnyway || !dirty || confirmDiscard()));
+  $effect(() => {
+    if (!dirty) return;
+    const warn = (e) => e.preventDefault();
+    addEventListener('beforeunload', warn);
+    return () => removeEventListener('beforeunload', warn);
+  });
+  function saveByKey(e) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 's') return;
+    e.preventDefault();
+    if (dirty && !saving) save();
+  }
+
+  function discard() {
+    const typed = details;
+    details = editable(video);
+    showUndo('Changes discarded', () => (details = typed));
+  }
+
   let historyVersion = $state(0);
   // What's being typed in the other fields stays.
   function restored(v, field) {
@@ -96,7 +120,7 @@
       libraryChanged();
       showToast('Saved');
     } catch (e) {
-      showToast(e.message);
+      showError(e.message);
     }
     saving = false;
   }
@@ -104,7 +128,7 @@
   async function useFrame() {
     thumbBusy = true;
     try { video = await api.thumbFromFrame(id, el.currentTime); showToast('Thumbnail updated'); }
-    catch (e) { showToast(e.message); }
+    catch (e) { showError(e.message); }
     thumbBusy = false;
   }
 
@@ -112,18 +136,18 @@
     if (!file) return;
     thumbBusy = true;
     try { video = await api.thumbFromImage(id, file); showToast('Thumbnail updated'); }
-    catch (e) { showToast(e.message); }
+    catch (e) { showError(e.message); }
     thumbBusy = false;
   }
 
   let subs = $state(null); // { state, error } while queued, working or failed
-  const loadSubs = () => api.subtitleStatus(id).then((r) => (subs = r.status), (e) => showToast(e.message));
+  const loadSubs = () => api.subtitleStatus(id).then((r) => (subs = r.status), (e) => showError(e.message));
   $effect(() => { if (session.features.subtitles) loadSubs(); });
   let ai = $state(null); // job status; result: { title, description, tags }
-  const loadSuggestion = () => api.suggestion(id).then((r) => (ai = r.status), (e) => showToast(e.message));
+  const loadSuggestion = () => api.suggestion(id).then((r) => (ai = r.status), (e) => showError(e.message));
   $effect(() => { if (working(ai)) return watchVideo(id, loadSuggestion); });
   async function suggest() {
-    try { ai = (await api.requestSuggestion(id)).status; } catch (e) { showToast(e.message); }
+    try { ai = (await api.requestSuggestion(id)).status; } catch (e) { showError(e.message); }
   }
   function useTags(tags) {
     details.tags = [...new Set([...details.tags, ...tags.map((t) => t.toLowerCase())])];
@@ -135,7 +159,7 @@
     ...(session.features.subtitlesLanguages ?? []).map((code) => ({ value: code, label: languageName(code) })),
   ]);
   async function makeSubtitles() {
-    try { subs = (await api.requestSubtitles(id, spoken)).status; } catch (e) { showToast(e.message); }
+    try { subs = (await api.requestSubtitles(id, spoken)).status; } catch (e) { showError(e.message); }
   }
 
   async function retryWeb() {
@@ -143,22 +167,42 @@
       await api.retryWebCopy(id);
       video = (await api.video(id)).video;
     } catch (e) {
-      showToast(e.message);
+      showError(e.message);
     }
   }
 
+  // A source video's file stays where it is, so hiding it can be undone.
+  async function hide() {
+    if (dirty && !(await confirmDiscard())) return;
+    const { title, decision = '' } = video;
+    try {
+      await api.trashVideo(id);
+    } catch (e) {
+      showError(e.message);
+      return;
+    }
+    libraryChanged();
+    showUndo(`Hid "${title}"`, async () => {
+      await api.decide({ ids: [id], decision });
+      libraryChanged();
+      showToast(`Put back "${title}"`);
+    });
+    leaveAnyway = true;
+    navigate('/', { replace: true });
+  }
+
   async function trash() {
-    const question = video.source
-      ? `Hide "${video.title}"?\n\nThe file stays in ${video.source}. You can put it back from the Inbox.`
-      : `Move "${video.title}" to the trash?\n\nThe folder is moved to library/.trash/. Nothing is deleted, and you can move it back by hand.`;
-    if (!confirm(question)) return;
+    const question = { title: `Move "${video.title}" to the trash?`, confirmLabel: 'Move to trash', danger: true,
+      message: 'The folder is moved to library/.trash/. Nothing is deleted, and you can move it back by hand.' };
+    if (!(await confirmDialog(question))) return;
     try {
       await api.trashVideo(id);
       libraryChanged();
-      showToast(video.source ? 'Hidden' : 'Moved to trash');
+      showToast('Moved to trash');
+      leaveAnyway = true;
       navigate('/', { replace: true });
     } catch (e) {
-      showToast(e.message);
+      showError(e.message);
     }
   }
 
@@ -169,7 +213,7 @@
       showToast('Copied into the library');
       navigate(editUrl(v.id), { replace: true });
     } catch (e) {
-      showToast(e.message);
+      showError(e.message);
     }
   }
 
@@ -180,6 +224,8 @@
     : video.web ? { tone: 'good', text: 'Web copy ready' }
     : { tone: 'neutral', text: 'Plays as-is' });
 </script>
+
+<svelte:window onkeydown={saveByKey} />
 
 {#if !isAdmin()}
   <EmptyState icon="lock" title="Only admins can edit videos" />
@@ -317,15 +363,15 @@
           <div class="card card-body">
             <h2>Keep a copy</h2>
             <p class="hint">Copies the file into your library, with its details and comments, so it's archived with the
-              rest even if {video.source} goes away.</p>
-            <Button icon="library" onclick={importCopy}>Import into library</Button>
+              rest even if {video.source} goes away.{#if dirty} Save your changes first.{/if}</p>
+            <Button icon="library" disabled={dirty} onclick={importCopy}>Import into library</Button>
           </div>
         {/if}
         <div class="card card-body danger">
           <h2>Remove</h2>
           {#if video.source}
             <p class="hint">Hides it from MiTube. The file stays in {video.source}; put it back from the Inbox.</p>
-            <Button icon="delete" onclick={trash}>Hide</Button>
+            <Button icon="delete" onclick={hide}>Hide</Button>
           {:else}
             <p class="hint">Moves the folder to <code>library/.trash/</code>. MiTube never deletes your files.</p>
             <Button icon="delete" onclick={trash}>Move to trash</Button>
@@ -333,14 +379,29 @@
         </div>
       </aside>
     </div>
+
+    {#if dirty}
+      <div class="save-bar" role="region" aria-label="Unsaved changes">
+        <span>Unsaved changes</span>
+        <Button variant="ghost" onclick={discard}>Discard</Button>
+        <Button variant="filled" onclick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
+      </div>
+    {/if}
   </Page>
   {#if naming}
-    <FaceReview group={naming} title={naming.faces[0].person ? 'Change name' : undefined} onclose={() => (naming = null)} ondone={(undo) => { naming = null; syncFaces(); showToast(undo.message, { label: 'Undo', run: undo.run }); }} />
+    <FaceReview group={naming} title={naming.faces[0].person ? 'Change name' : undefined} onclose={() => (naming = null)} ondone={(undo) => { naming = null; syncFaces(); showUndo(undo.message, undo.run); }} />
   {/if}
 {/if}
 
 <style>
   .ai { margin-bottom: var(--sp-5); }
+  /* Stays in sight at the bottom while there's something to save; the header's Save scrolls away. */
+  .save-bar {
+    position: sticky; bottom: calc(var(--sp-3) + var(--safe-bottom)); z-index: 50; align-self: center;
+    display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
+    border-radius: var(--r-pill); background: var(--bg); box-shadow: var(--shadow), 0 0 0 1px var(--border);
+  }
+  .save-bar span { margin-right: var(--sp-2); color: var(--text-2); font-size: var(--fs-sm); }
   .history { margin-top: var(--sp-5); }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
   .row.end { align-items: flex-end; }

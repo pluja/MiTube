@@ -23,6 +23,8 @@
   import { icons } from '../ui/icons.js';
   import { api } from '../lib/api.js';
   import { showToast } from '../lib/toast.svelte.js';
+  import { showUndo, showError } from '../lib/toast.svelte.js';
+  import { confirmDialog } from '../lib/confirm.svelte.js';
 
   const colors = ['bg', 'surface', 'surface-hover', 'surface-active', 'text', 'text-2', 'border', 'brand', 'brand-2', 'focus'];
   const sample = { id: 'sample', title: 'A sample memory with a fairly long title that wraps', date: '2024-06-01', duration: 754, people: ['Maya', 'Leo'], description: 'Description text.' };
@@ -205,6 +207,21 @@
       <p>Dialogs use the native &lt;dialog&gt; element: focus trap and Esc for free.</p>
       {#snippet actions()}<Button variant="ghost" onclick={() => (dialog = false)}>Cancel</Button><Button variant="filled" onclick={() => (dialog = false)}>OK</Button>{/snippet}
     </Dialog>
+  </section>
+
+  <section>
+    <h2>Toast &amp; ConfirmDialog</h2>
+    <p>One toast at a time. An error stays until it's dismissed; Ctrl+Z runs Undo. For what can't be undone, ask with
+      confirmDialog(); the button that destroys something is marked.</p>
+    <div class="row">
+      <Button onclick={() => showToast('Saved')}>Toast</Button>
+      <Button onclick={() => showUndo('Hid "A sample memory"', () => showToast('Put back "A sample memory"'))}>With Undo</Button>
+      <Button onclick={() => showError("Couldn't reach MiTube. Check your connection.")}>Error</Button>
+      <Button variant="danger" onclick={async () => {
+        const question = { title: 'Delete the playlist "Summer"?', message: 'The videos themselves stay.', confirmLabel: 'Delete playlist', danger: true };
+        showToast((await confirmDialog(question)) ? 'Deleted' : 'Kept');
+      }}>Delete…</Button>
+    </div>
   </section>
 
   <section>

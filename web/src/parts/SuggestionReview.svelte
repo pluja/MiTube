@@ -8,7 +8,8 @@
   import { api } from '../lib/api.js';
   import { live } from '../lib/live.svelte.js';
   import { libraryChanged } from '../lib/store.svelte.js';
-  import { showToast } from '../lib/toast.svelte.js';
+  import { showToast, showError } from '../lib/toast.svelte.js';
+  import { confirmDialog } from '../lib/confirm.svelte.js';
   import { plural } from '../lib/format.js';
   import { acceptedText } from '../lib/suggestions.js';
 
@@ -21,7 +22,7 @@
     count;
     asked;
     let current = true;
-    api.suggestions().then((r) => { if (current) data = r; }, (e) => { if (current) showToast(e.message); });
+    api.suggestions().then((r) => { if (current) data = r; }, (e) => { if (current) showError(e.message); });
     return () => (current = false);
   });
 
@@ -35,7 +36,7 @@
       libraryChanged();
       return true;
     } catch (e) {
-      showToast(e.message);
+      showError(e.message);
       return false;
     } finally {
       busy = false;
@@ -45,8 +46,10 @@
 
   const accept = (s, edits) => act(() => api.acceptSuggestion(s.id, edits), (v) => `Saved "${v.title}"`);
   const reject = (s) => act(() => api.rejectSuggestion(s.id), () => 'Rejected');
-  function acceptPage() {
-    if (!confirm(`Accept the AI's suggestions for ${plural(acceptable.length, 'video')} as they are?`)) return;
+  async function acceptPage() {
+    const question = { title: `Accept the AI's suggestions for ${plural(acceptable.length, 'video')}?`,
+      message: 'Their titles, descriptions and tags go into the videos as the AI wrote them.', confirmLabel: 'Accept all' };
+    if (!(await confirmDialog(question))) return;
     act(() => api.acceptSuggestions(acceptable.map((s) => s.id)), acceptedText);
   }
 </script>

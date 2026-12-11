@@ -10,7 +10,8 @@ import (
 )
 
 func (s *Server) inbox(w http.ResponseWriter, r *http.Request, _ *auth.User) {
-	offset, limit := page(r, 60, 60)
+	// The page asks again for as many as it shows, however far down it is.
+	offset, limit := page(r, 60, 1000)
 	items, total := s.lib.Inbox(r.URL.Query().Get("hidden") == "1", offset, limit)
 	_, hidden := s.lib.Inbox(true, 0, 0)
 	for i := range items {
@@ -93,7 +94,8 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
-	writeJSON(w, map[string]int{"videos": len(body.IDs)})
+	// The ids, for an undo that puts back exactly these.
+	writeJSON(w, map[string]any{"videos": len(body.IDs), "ids": nonNil(body.IDs)})
 }
 
 func (s *Server) importVideo(w http.ResponseWriter, r *http.Request, _ *auth.User) {

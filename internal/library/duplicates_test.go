@@ -52,6 +52,16 @@ func TestDuplicatesAcrossFoldersAndSources(t *testing.T) {
 	if groups[0].SHA256 != sumOf(same) || !reflect.DeepEqual(paths, want) {
 		t.Errorf("duplicates of %s: %v", groups[0].SHA256, paths)
 	}
+
+	// A published source copy says so, for an undo of hiding it.
+	phone := groups[0].Videos[2].ID
+	if err := lib.Decide(Published, phone); err != nil {
+		t.Fatal(err)
+	}
+	groups, _ = lib.FindDuplicates(0, 10)
+	if got := groups[0].Videos[2]; got.ID != phone || got.Decision != Published || got.Waiting {
+		t.Errorf("published source copy: %+v", got)
+	}
 	if groups, total := lib.FindDuplicates(1, 10); total != 1 || len(groups) != 0 {
 		t.Errorf("past the last page: %d %+v", total, groups)
 	}

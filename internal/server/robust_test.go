@@ -1,6 +1,7 @@
 package server
 
 import (
+	"net/http/httptest"
 	"slices"
 	"testing"
 )
@@ -33,6 +34,17 @@ func TestNegativeOffsetIsHarmless(t *testing.T) {
 	for _, path := range []string{"/api/videos?offset=-5", "/api/videos?limit=-1&offset=-1"} {
 		if code, res := leo.do("GET", path, nil); code != 200 || len(res["items"].([]any)) == 0 {
 			t.Errorf("%s: %d", path, code)
+		}
+	}
+}
+
+// A page asking for more than the most gets the most, not far fewer: a
+// list refreshing everything it shows mustn't shrink to the first page.
+func TestPageLimit(t *testing.T) {
+	for query, want := range map[string]int{"": 60, "limit=0": 60, "limit=-3": 60, "limit=x": 60, "limit=25": 25, "limit=1000": 1000, "limit=1001": 1000, "limit=99999": 1000} {
+		r := httptest.NewRequest("GET", "/api/admin/inbox?"+query, nil)
+		if _, limit := page(r, 60, 1000); limit != want {
+			t.Errorf("%q: limit %d, want %d", query, limit, want)
 		}
 	}
 }

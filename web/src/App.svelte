@@ -2,6 +2,7 @@
   import TopBar from './parts/TopBar.svelte';
   import Sidebar from './parts/Sidebar.svelte';
   import Toast from './ui/Toast.svelte';
+  import ConfirmDialog from './ui/ConfirmDialog.svelte';
   import Home from './pages/Home.svelte';
   import Watch from './pages/Watch.svelte';
   import Results from './pages/Results.svelte';
@@ -13,7 +14,7 @@
   import Guest from './pages/Guest.svelte';
   import Upload from './pages/Upload.svelte';
   import Edit from './pages/Edit.svelte';
-  import UploadTray from './parts/UploadTray.svelte';
+  import Trays from './parts/Trays.svelte';
   import Playlist from './pages/Playlist.svelte';
   import Offline from './pages/Offline.svelte';
   import Liked from './pages/Liked.svelte';
@@ -113,7 +114,7 @@
     {#if sidebar}<Sidebar variant={sidebar} />{/if}
     <main class:above-mini={player.video && player.mode === 'mini'}>{#key pageKey}<page.C {...page.props} />{/key}</main>
   </div>
-  <UploadTray />
+  <Trays />
 
   {#if drawer}
     <button class="scrim" type="button" aria-label="Close menu" onclick={() => (drawer = false)}></button>
@@ -123,6 +124,7 @@
 
 <div class="mini-dock" bind:this={dock}></div>
 <Toast />
+<ConfirmDialog />
 
 <style>
   .setup-hint { max-width: 480px; margin: 20vh auto; padding: 0 var(--sp-4); text-align: center; }

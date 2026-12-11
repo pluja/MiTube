@@ -5,6 +5,7 @@
 -->
 <script>
   import { untrack } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import ListRow from '../ui/ListRow.svelte';
   import Button from '../ui/Button.svelte';
   import Badge from '../ui/Badge.svelte';
@@ -13,59 +14,92 @@
   import { live } from '../lib/live.svelte.js';
   import { store, libraryChanged } from '../lib/store.svelte.js';
   import { editUrl } from '../lib/router.svelte.js';
-  import { showToast } from '../lib/toast.svelte.js';
+  import { showToast, showUndo, showError } from '../lib/toast.svelte.js';
+  import { confirmDialog } from '../lib/confirm.svelte.js';
   import { bytes } from '../lib/format.js';
 
   let { onpreview } = $props();
 
+  const pageSize = 60;
+  const mostAtOnce = 1000; // the most the server sends at once
   let groups = $state([]);
   let total = $state(0);
-  let busy = $state(false);
+  const working = new SvelteSet(); // ids of copies being dealt with: only theirs wait
 
-  // The page from offset; null if it failed, or a later ask overtook it.
+  // The page from offset; null if it failed, or a later ask or a change made here overtook it.
   let asked = 0;
-  async function fetchPage(offset) {
+  async function fetchPage(offset, limit) {
     const mine = ++asked;
     try {
-      const page = await api.duplicates({ offset });
+      const page = await api.duplicates({ offset, limit });
       return mine === asked ? page : null;
     } catch (e) {
-      if (mine === asked) showToast(e.message);
+      if (mine === asked) showError(e.message);
       return null;
     }
   }
-  async function load() {
-    const page = await fetchPage(0);
+  // As many as are shown, so the list stays where it is while you work down it.
+  async function refresh() {
+    const page = await fetchPage(0, Math.min(Math.max(pageSize, groups.length), mostAtOnce));
     if (page) [groups, total] = [page.groups, page.total];
   }
   async function showMore() {
-    const page = await fetchPage(groups.length);
+    const page = await fetchPage(groups.length, pageSize);
     if (page) [groups, total] = [[...groups, ...page.groups], page.total];
   }
   // A group can lose a copy without the count of groups changing: the
   // library changing says so.
-  $effect(() => { live.inbox; store.version; untrack(load); });
+  $effect(() => { live.inbox; store.version; untrack(refresh); });
 
-  async function act(call, done) {
-    busy = true;
-    try {
-      await call();
-      showToast(done);
-      libraryChanged();
-    } catch (e) {
-      showToast(e.message);
-    }
-    busy = false;
+  function changed() {
+    asked++;
+    libraryChanged();
   }
 
-  const hideWaiting = (v) => act(() => api.decide({ ids: [v.id], decision: 'hidden' }), `Hid "${v.title}"`);
+  // Takes the copy off its group at once; a group left with one isn't a duplicate any more.
+  function takeOut(v) {
+    const left = groups.map((g) => ({ ...g, videos: g.videos.filter((x) => x.id !== v.id) })).filter((g) => g.videos.length > 1);
+    total -= groups.length - left.length;
+    groups = left;
+  }
 
-  function trash(v) {
-    const question = v.source
-      ? `Hide "${v.title}" (${v.path})?\n\nThe file stays in ${v.source}. You can put it back from the Inbox.`
-      : `Move "${v.title}" (${v.path}) to the trash?\n\nThe folder is moved to library/.trash/. Nothing is deleted, and you can move it back by hand.`;
-    if (!confirm(question)) return;
-    act(() => api.trashVideo(v.id), v.source ? `Hid "${v.title}"` : `Moved "${v.title}" to the trash`);
+  async function act(v, call) {
+    working.add(v.id);
+    try {
+      await call();
+    } finally {
+      working.delete(v.id);
+    }
+    takeOut(v);
+    changed();
+  }
+
+  // A source's file stays where it is, so hiding its copy can be undone.
+  async function hide(v) {
+    const before = v.decision ?? '';
+    try {
+      await act(v, () => (v.waiting ? api.decide({ ids: [v.id], decision: 'hidden' }) : api.trashVideo(v.id)));
+    } catch (e) {
+      showError(e.message);
+      return;
+    }
+    showUndo(`Hid "${v.title}"`, async () => {
+      await api.decide({ ids: [v.id], decision: before });
+      changed();
+      showToast(`Put back "${v.title}"`);
+    });
+  }
+
+  async function trash(v) {
+    const question = { title: `Move "${v.title}" to the trash?`, confirmLabel: 'Move to trash', danger: true,
+      message: `${v.path} is moved to library/.trash/. Nothing is deleted, and you can move it back by hand.` };
+    if (!(await confirmDialog(question))) return;
+    try {
+      await act(v, () => api.trashVideo(v.id));
+      showToast(`Moved "${v.title}" to the trash`);
+    } catch (e) {
+      showError(e.message);
+    }
   }
 </script>
 
@@ -93,9 +127,9 @@
               {#snippet meta()}<span class="path">{v.path}</span>{/snippet}
               {#if v.waiting}
                 <Badge tone="warn">Waiting in the Inbox</Badge>
-                <Button size="sm" disabled={busy} onclick={() => hideWaiting(v)}>Hide</Button>
+                <Button size="sm" disabled={working.has(v.id)} onclick={() => hide(v)}>Hide</Button>
               {:else}
-                <Button size="sm" disabled={busy} onclick={() => trash(v)}>{v.source ? 'Hide' : 'Move to trash'}</Button>
+                <Button size="sm" disabled={working.has(v.id)} onclick={() => (v.source ? hide(v) : trash(v))}>{v.source ? 'Hide' : 'Move to trash'}</Button>
               {/if}
             </ListRow>
           {/each}

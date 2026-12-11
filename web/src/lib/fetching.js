@@ -58,3 +58,35 @@ export function oneAtATime(load) {
     return running;
   };
 }
+
+/**
+ * For changes shown at once and saved meanwhile: a fetch sent before the
+ * latest change, or answered while one is still being saved, has what's on
+ * screen as it was before. fetching(fetch) marks such answers, merge is a
+ * merge for pageData that keeps what's shown over them, and save(saving)
+ * counts a change until saving() is done.
+ */
+export function backgroundSaves() {
+  let changes = 0;
+  let unsaved = 0;
+  const older = new WeakSet();
+  return {
+    fetching: (fetch) => async () => {
+      const changesBefore = changes;
+      const answer = await fetch();
+      if (unsaved || changes !== changesBefore) older.add(answer);
+      return answer;
+    },
+    merge: (shown, fresh) => (older.has(fresh) ? shown : fresh),
+    async save(saving) {
+      changes++;
+      unsaved++;
+      try {
+        await saving();
+      } finally {
+        unsaved--;
+      }
+    },
+    isSaving: () => unsaved > 0,
+  };
+}

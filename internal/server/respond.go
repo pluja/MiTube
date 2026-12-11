@@ -56,15 +56,16 @@ func (s *Server) throttle(w http.ResponseWriter, r *http.Request, l *auth.Limite
 	return forgive, ok
 }
 
-// page reads ?offset and ?limit; a missing or out-of-range limit is def.
+// page reads ?offset and ?limit; a missing or invalid limit is def, and one
+// over most is most.
 func page(r *http.Request, def, most int) (offset, limit int) {
 	q := r.URL.Query()
 	offset, _ = strconv.Atoi(q.Get("offset"))
 	limit, _ = strconv.Atoi(q.Get("limit"))
-	if limit < 1 || limit > most {
+	if limit < 1 {
 		limit = def
 	}
-	return max(0, offset), limit
+	return max(0, offset), min(limit, most)
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {

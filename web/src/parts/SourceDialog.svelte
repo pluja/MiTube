@@ -5,18 +5,24 @@
   import SelectField from '../ui/SelectField.svelte';
   import TagInput from '../ui/TagInput.svelte';
 
-  // onsave answers whether it worked. The source is what this dialog opened with.
+  // onsave fails with what went wrong, said here. The source is what this dialog opened with.
   let { source, onclose, onsave } = $props();
   let auto = $state(untrack(() => !!source.auto));
   let minSeconds = $state(untrack(() => source.minSeconds ?? 0));
   let folders = $state(untrack(() => [...(source.folders ?? [])]));
   let saving = $state(false);
+  let error = $state('');
 
   async function save() {
     saving = true;
-    const saved = await onsave({ auto, minSeconds, folders });
+    error = '';
+    try {
+      await onsave({ auto, minSeconds, folders });
+      onclose();
+    } catch (e) {
+      error = e.message;
+    }
     saving = false;
-    if (saved) onclose();
   }
 </script>
 
@@ -34,8 +40,13 @@
   ]} />
   <TagInput label="Only these folders" bind:values={folders} placeholder="e.g. Exports or 2024/Holidays"
     hint="Paths inside {source.name}. Leave empty to use all of it." />
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#snippet actions()}
     <Button variant="ghost" onclick={onclose}>Cancel</Button>
     <Button variant="filled" disabled={saving} onclick={save}>{saving ? 'Saving…' : 'Save'}</Button>
   {/snippet}
 </Dialog>
+
+<style>
+  .error { color: var(--brand); font-size: var(--fs-sm); }
+</style>

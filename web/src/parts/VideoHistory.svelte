@@ -10,7 +10,7 @@
   import { api } from '../lib/api.js';
   import { relTime } from '../lib/format.js';
   import { changeText, changedBy } from '../lib/history.js';
-  import { showToast } from '../lib/toast.svelte.js';
+  import { showToast, showError } from '../lib/toast.svelte.js';
 
   let { id, version = 0, onrestore } = $props();
 
@@ -39,7 +39,7 @@
       onrestore?.(await api.restoreChange(id, change.id), change.field);
       showToast('Restored');
     } catch (e) {
-      showToast(e.message);
+      showError(e.message);
     }
     restoring = false;
     load();

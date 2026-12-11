@@ -6,6 +6,8 @@
   import UploadItem from '../parts/UploadItem.svelte';
   import { uploads, addFiles, publish, clearDone } from '../lib/uploads.svelte.js';
   import { isAdmin } from '../lib/session.svelte.js';
+  import { showToast } from '../lib/toast.svelte.js';
+  import { plural } from '../lib/format.js';
 
   const EXTRA = ['mov', 'mkv', 'avi', 'mts', 'm2ts', '3gp', 'wmv', 'mpg']; // video/* misses these
   const ACCEPT = ['video/*', ...EXTRA.map((e) => '.' + e)].join(',');
@@ -19,8 +21,11 @@
   function drop(e) {
     e.preventDefault();
     dragging = false;
-    const files = [...e.dataTransfer.files].filter(isVideo);
-    if (files.length) addFiles(files);
+    const dropped = [...e.dataTransfer.files];
+    const videos = dropped.filter(isVideo);
+    const skipped = dropped.length - videos.length;
+    if (skipped) showToast(`Skipped ${plural(skipped, 'file')} that ${skipped === 1 ? "isn't a video" : "aren't videos"}`);
+    if (videos.length) addFiles(videos);
   }
 
 </script>
