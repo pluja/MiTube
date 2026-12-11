@@ -162,7 +162,8 @@ func (s *Service) commitRename(saved []renaming, from, to string) (failed map[st
 			continue // gone meanwhile, or its faces.json can't be read any more
 		}
 		// What was saved may lack a decision taken meanwhile, or a decision
-		// or scan may have written over it.
+		// or scan may have written over it: saved again as the index has
+		// it, even if the decision took the name off.
 		if iv != p.iv || iv.edits != p.edits {
 			if err := saveRenamedNow(iv, from, to); err != nil {
 				failed[iv.v.ID] = err

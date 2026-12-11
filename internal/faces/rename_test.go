@@ -176,6 +176,39 @@ func TestRenameKeepsADecisionTakenMeanwhile(t *testing.T) {
 	}
 }
 
+// A decision taken meanwhile that takes the old name off the video's faces
+// is kept too: the renamed file saved may have written over it.
+func TestRenameKeepsADecisionThatDropsTheName(t *testing.T) {
+	for _, when := range []string{"before saving", "after saving"} {
+		s, _ := newLibrary(t, map[string][]vector{"2001-01-01_a": {face(0, 0)}}, nil)
+		if _, err := s.Name([]Ref{{"2001-01-01_a", 0, ""}}, "Grandama"); err != nil {
+			t.Fatal(err)
+		}
+		decide := func() {
+			if _, err := s.Name([]Ref{{"2001-01-01_a", 0, ""}}, "Leo"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		planned := s.planRename("Grandama")
+		if when == "before saving" {
+			decide()
+		}
+		saved, err := saveRenamed(planned, "Grandama", "Grandma Rose")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if when == "after saving" {
+			decide()
+		}
+		if failed := s.commitRename(planned[:saved], "Grandama", "Grandma Rose"); len(failed) > 0 {
+			t.Fatal(failed)
+		}
+		if disk := onDisk(t, s); !sameStates(disk, inIndex(s)) || disk["2001-01-01_a"][0].Person != "Leo" {
+			t.Errorf("%s: faces.json and the index:\n%v\n%v", when, disk, inIndex(s))
+		}
+	}
+}
+
 // Faces are decided about while a rename writes its files: what's saved
 // and what the index holds still agree, and keep both.
 func TestRenameWhileDeciding(t *testing.T) {
