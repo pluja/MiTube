@@ -178,16 +178,29 @@ type Made struct {
 	KeptFixed bool `json:"keptFixed,omitempty"` // they were fixed by hand meanwhile, and stayed as they were
 }
 
-// transcribe replaces the video's subtitles only once the new ones are made.
+// transcribe does what was asked for the video. What was asked stays for a
+// retry until it's done.
 func (s *Service) transcribe(id string) (Made, error) {
+	s.mu.Lock()
+	ask := s.chosen[id]
+	s.mu.Unlock()
+	made, err := s.transcribeAs(id, ask)
+	if err == nil {
+		s.mu.Lock()
+		if s.chosen[id] == ask {
+			delete(s.chosen, id)
+		}
+		s.mu.Unlock()
+	}
+	return made, err
+}
+
+// transcribeAs replaces the video's subtitles only once the new ones are made.
+func (s *Service) transcribeAs(id string, ask Ask) (Made, error) {
 	v, ok := s.lib.Get(id)
 	if !ok {
 		return Made{}, library.ErrNotFound
 	}
-	s.mu.Lock()
-	ask := s.chosen[id]
-	delete(s.chosen, id)
-	s.mu.Unlock()
 	if v.SubtitlesEdited && v.Subtitles != ask.Replace {
 		return Made{KeptFixed: true}, nil
 	}

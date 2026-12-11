@@ -48,16 +48,11 @@ func TestRunKeepsTheLanguagePicked(t *testing.T) {
 	}
 }
 
-// Subtitles someone fixed by hand after a run took the video stay, and
-// its sound isn't sent.
-func TestRunLeavesSubtitlesFixedByHand(t *testing.T) {
-	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		t.Error("the sound was sent")
-		http.Error(w, "no", http.StatusInternalServerError)
-	}))
-	defer fake.Close()
+// fixedParty is a library of one video, id, whose subtitles were fixed by
+// hand; no ffmpeg can read its clip. Its jobs are paused.
+func fixedParty(t *testing.T, id string) *library.Library {
+	t.Helper()
 	root := t.TempDir()
-	const id = "2026-05-05_party"
 	dir := filepath.Join(root, id)
 	os.MkdirAll(dir, 0o755)
 	os.WriteFile(filepath.Join(dir, "video.mp4"), []byte("video"), 0o644)
@@ -72,6 +67,19 @@ func TestRunLeavesSubtitlesFixedByHand(t *testing.T) {
 		t.Fatal(err)
 	}
 	lib.Jobs().Pause()
+	return lib
+}
+
+// Subtitles someone fixed by hand after a run took the video stay, and
+// its sound isn't sent.
+func TestRunLeavesSubtitlesFixedByHand(t *testing.T) {
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("the sound was sent")
+		http.Error(w, "no", http.StatusInternalServerError)
+	}))
+	defer fake.Close()
+	const id = "2026-05-05_party"
+	lib := fixedParty(t, id)
 	s := New(lib, ai.Endpoint{URL: fake.URL + "/v1", Key: "sk-test", Model: "whisper"}, nil)
 
 	if err := s.RequestForRun(id, "en", "run_1"); err != nil {
@@ -105,6 +113,30 @@ func TestRunLeavesSubtitlesFixedByHand(t *testing.T) {
 	}
 	if made, err := s.transcribe(id); err != nil || made != (Made{KeptFixed: true}) {
 		t.Errorf("made after fixing again: %+v %v", made, err)
+	}
+}
+
+// What someone asked for stays until it's done, so a retry after a failure
+// still redoes the fixed subtitles they agreed to replace, in their language.
+func TestRetryKeepsWhatWasAsked(t *testing.T) {
+	const id = "2026-05-05_party"
+	lib := fixedParty(t, id)
+	s := New(lib, ai.Endpoint{URL: "http://transcription.invalid/v1", Model: "whisper"}, []string{"en", "es"})
+	ask := Ask{Language: "es", Replace: "video.edit1.en.vtt"}
+	if err := s.Request(id, ask); err != nil {
+		t.Fatal(err)
+	}
+	lib.Jobs().Resume()
+	for deadline := time.Now().Add(30 * time.Second); s.Pending() > 0 && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if st := s.Status(id); st == nil || st.State != "failed" {
+		t.Fatalf("made subtitles from a clip nothing can read: %+v", st)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if got := s.chosen[id]; got != ask {
+		t.Errorf("asked for, after a failure: %+v, want %+v", got, ask)
 	}
 }
 
