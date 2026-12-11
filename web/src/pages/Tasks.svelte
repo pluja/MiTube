@@ -18,6 +18,7 @@
   import { busyQueues, groupCatalog, outcome, startsAtOnce } from '../lib/tasks.js';
 
   let overview = $state(null); // { catalog, runs, queues, paused, history, settings }
+  let loadError = $state(''); // the first load's: once there's a page, a toast says it
   let starting = $state(null); // the kind whose form is open
 
   // Runs and queues change all the time: the live stream has them as they are now.
@@ -34,10 +35,12 @@
     const mine = ++asked;
     try {
       const answer = await api.tasks();
-      if (mine === asked) overview = answer;
+      if (mine === asked) [overview, loadError] = [answer, ''];
       return answer;
     } catch (e) {
-      if (mine === asked) showError(e.message);
+      if (mine !== asked) return null;
+      if (overview) showError(e.message);
+      else loadError = e.message;
       return null;
     }
   }
@@ -135,6 +138,8 @@
 
 {#if !isAdmin()}
   <EmptyState icon="lock" title="Only admins can see tasks" />
+{:else if loadError}
+  <EmptyState icon="warning" title="Couldn't load the tasks">{loadError} <Button onclick={load}>Try again</Button></EmptyState>
 {:else if overview}
   <Page title="Tasks" width="narrow">
     {#snippet subtitle()}<p class="lead">What MiTube is doing in the background, and work you can start for many videos at once.</p>{/snippet}

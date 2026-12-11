@@ -20,6 +20,8 @@
   let users = $state([]);
   let invites = $state([]);
   let links = $state([]);
+  let loaded = $state(false);
+  let loadError = $state(''); // the first load's: once there's a page, a toast says it
   let showRevoked = $state(false);
   const cancelling = new SvelteSet(); // invites cancelled while Undo is still offered
 
@@ -32,8 +34,10 @@
   async function load() {
     try {
       [users, invites, links] = await Promise.all([api.users(), api.invites(), api.guestLinks()]);
+      [loaded, loadError] = [true, ''];
     } catch (e) {
-      showError(e.message);
+      if (loaded) showError(e.message);
+      else loadError = e.message;
     }
   }
 
@@ -113,7 +117,9 @@
 
 {#if !isAdmin()}
   <EmptyState icon="lock" title="Only admins can manage the family" />
-{:else}
+{:else if loadError}
+  <EmptyState icon="warning" title="Couldn't load Family & sharing">{loadError} <Button onclick={load}>Try again</Button></EmptyState>
+{:else if loaded}
   <Page title="Family & sharing" width="narrow">
 
     <section>
