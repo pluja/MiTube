@@ -24,10 +24,11 @@ export async function navigate(url, { replace = false } = {}) {
   const u = new URL(url, location.href);
   if (u.pathname + u.search === location.pathname + location.search) return;
   if (leaveGuard && !(await leaveGuard())) return;
+  const isSamePage = u.pathname === location.pathname; // e.g. another ?order=, which keeps its place
   leavePage();
   history[replace ? 'replaceState' : 'pushState']({}, '', u);
   sync(false);
-  if (!replace) scrollTo(0, 0);
+  if (!replace || !isSamePage) scrollTo(0, 0);
 }
 
 function sync(byHistory) {
