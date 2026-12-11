@@ -25,6 +25,9 @@
   let slot = $state();
   const listId = $derived(query().get('list'));
   let castOpen = $state(false);
+  // In one column, the playlist comes before the comments rather than after them.
+  let width = $state(innerWidth);
+  const twoColumns = $derived(width >= 1017);
 
   function showCast() {
     castOpen = true;
@@ -82,6 +85,8 @@
   $effect(() => { if (data) setTitle(data.video.title); });
 </script>
 
+<svelte:window bind:innerWidth={width} />
+
 {#if error}
   <EmptyState icon="search" title="This video isn't available">{error}</EmptyState>
 {:else}
@@ -127,6 +132,7 @@
           <Chapters video={v} />
           <Cast video={v} cast={data.cast} bind:open={castOpen} />
           {#if data.social.likes.length}<p class="liked-by">{likedBy(data.social.likes)}</p>{/if}
+          {#if listId && !twoColumns}<div class="queue"><PlaylistQueue {listId} currentId={id} /></div>{/if}
           <Comments videoId={v.id} count={data.social.comments} />
         </div>
       {:else}
@@ -135,7 +141,7 @@
     </div>
 
     <aside class="secondary" aria-label="Up next">
-      {#if listId}<PlaylistQueue {listId} currentId={id} />{/if}
+      {#if listId && twoColumns}<PlaylistQueue {listId} currentId={id} />{/if}
       {#if data}
         {#each data.related as r (r.id)}<VideoCard video={r} variant="compact" />{/each}
       {:else}
@@ -179,6 +185,7 @@
   .file code { font-size: inherit; }
   .file a:hover, .desc-head a:hover { text-decoration: underline; }
   .liked-by { margin-top: var(--sp-2); color: var(--text-2); font-size: var(--fs-xs); }
+  .queue { margin-top: var(--sp-4); }
 
   .secondary { display: flex; flex-direction: column; gap: var(--sp-2); }
   .sk-title { height: 28px; width: 60%; margin-top: var(--sp-3); border-radius: 4px; background: var(--surface); }
