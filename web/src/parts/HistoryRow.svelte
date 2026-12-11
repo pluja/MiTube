@@ -14,7 +14,7 @@
   import { libraryChanged } from '../lib/store.svelte.js';
   import { relTime } from '../lib/format.js';
   import { outcome, skippedByVideo, undoable, undoQuestion, undoText } from '../lib/tasks.js';
-  import { showToast } from '../lib/toast.svelte.js';
+  import { showError } from '../lib/toast.svelte.js';
 
   let { run, kind, onretry } = $props();
   const how = $derived(outcome(run));
@@ -32,7 +32,7 @@
       undone = await api.undoRun(run.id);
       libraryChanged();
     } catch (e) {
-      showToast(e.message);
+      showError(e.message);
     }
     undoing = false;
   }

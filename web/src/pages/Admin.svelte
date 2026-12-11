@@ -12,8 +12,8 @@
   import { session, isAdmin } from '../lib/session.svelte.js';
   import { watchUrl, playlistUrl } from '../lib/router.svelte.js';
   import { relTime, fullDate, plural } from '../lib/format.js';
-  import { copy } from '../lib/clipboard.js';
-  import { showToast } from '../lib/toast.svelte.js';
+  import { copyText } from '../lib/clipboard.js';
+  import { showToast, showError } from '../lib/toast.svelte.js';
 
   let users = $state([]);
   let invites = $state([]);
@@ -22,13 +22,15 @@
 
   let inviteOpen = $state(false);
   let inviteRole = $state('family');
+  let inviteError = $state('');
   let created = $state(null); // { url, title, text }
+  let copied = $state(''); // said in the dialog: a toast would be behind it
 
   async function load() {
     try {
       [users, invites, links] = await Promise.all([api.users(), api.invites(), api.guestLinks()]);
     } catch (e) {
-      showToast(e.message);
+      showError(e.message);
     }
   }
 
@@ -37,7 +39,7 @@
     try {
       await action();
     } catch (e) {
-      showToast(e.message);
+      showError(e.message);
     }
     load();
   }
@@ -47,18 +49,33 @@
   const visibleLinks = $derived(showRevoked ? links : links.filter((l) => l.active));
   const inactiveCount = $derived(links.filter((l) => !l.active).length);
 
-  const createInvite = () => change(async () => {
-    const r = await api.createInvite(inviteRole);
-    inviteOpen = false;
-    created = { url: `${location.origin}/join/${r.token}`, title: 'Invite link ready',
-      text: `Send this to the person you're inviting. It works once and expires ${relTime(r.invite.expires)}.` };
-  });
+  async function createInvite() {
+    inviteError = '';
+    try {
+      const r = await api.createInvite(inviteRole);
+      inviteOpen = false;
+      showCreated({ url: `${location.origin}/join/${r.token}`, title: 'Invite link ready',
+        text: `Send this to the person you're inviting. It works once and expires ${relTime(r.invite.expires)}.` });
+      load();
+    } catch (e) {
+      inviteError = e.message;
+    }
+  }
 
   const resetPassword = (u) => change(async () => {
     const r = await api.createInvite(u.role, u.id);
-    created = { url: `${location.origin}/join/${r.token}`, title: `Password reset for ${u.name}`,
-      text: `Send this to ${u.name}. They can choose a new password once; it expires ${relTime(r.invite.expires)}.` };
+    showCreated({ url: `${location.origin}/join/${r.token}`, title: `Password reset for ${u.name}`,
+      text: `Send this to ${u.name}. They can choose a new password once; it expires ${relTime(r.invite.expires)}.` });
   });
+
+  function showCreated(link) {
+    copied = '';
+    created = link;
+  }
+
+  async function copyLink() {
+    copied = (await copyText(created.url)) ? 'Link copied' : '';
+  }
 
   function removeUser(u) {
     if (confirm(`Remove ${u.name}? They'll be signed out everywhere. Their comments stay.`)) change(() => api.removeUser(u.id));
@@ -154,12 +171,13 @@
     </section>
   </Page>
 
-  <Dialog bind:open={inviteOpen} title="Invite someone">
+  <Dialog bind:open={inviteOpen} title="Invite someone" onclose={() => (inviteError = '')}>
     <p class="muted">You'll get a link to send them. It works once and expires in 7 days.</p>
     <SelectField label="They can" bind:value={inviteRole} options={[
       { value: 'family', label: 'Watch, comment and like (family)' },
       { value: 'admin', label: 'Also invite people and share links (admin)' },
     ]} />
+    {#if inviteError}<p class="error" role="alert">{inviteError}</p>{/if}
     {#snippet actions()}
       <Button variant="ghost" onclick={() => (inviteOpen = false)}>Cancel</Button>
       <Button variant="filled" icon="link" onclick={createInvite}>Create invite link</Button>
@@ -170,8 +188,9 @@
     <p class="muted">{created?.text}</p>
     <TextField label="Link" value={created?.url} readonly onfocus={(e) => e.target.select()} />
     {#snippet actions()}
+      <p class="copied" role="status">{copied}</p>
       <Button variant="ghost" onclick={() => (created = null)}>Done</Button>
-      <Button variant="filled" icon="copy" onclick={() => copy(created.url, 'Link copied')}>Copy link</Button>
+      <Button variant="filled" icon="copy" onclick={copyLink}>Copy link</Button>
     {/snippet}
   </Dialog>
 {/if}
@@ -184,6 +203,8 @@
   header p { color: var(--text-2); margin-top: var(--sp-1); }
   .muted { color: var(--text-2); font-size: var(--fs-xs); font-weight: 400; }
   .empty { padding: var(--sp-3) 0; }
+  .error { color: var(--brand); font-size: var(--fs-sm); }
+  .copied { margin-right: auto; align-self: center; color: var(--text-2); font-size: var(--fs-sm); }
   @media (max-width: 655px) {
     header { flex-direction: column; }
   }

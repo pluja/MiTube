@@ -13,7 +13,7 @@
   import { isAdmin } from '../lib/session.svelte.js';
   import { live } from '../lib/live.svelte.js';
   import { navigate, query } from '../lib/router.svelte.js';
-  import { showToast } from '../lib/toast.svelte.js';
+  import { showToast, showError } from '../lib/toast.svelte.js';
   import { busyQueues, groupCatalog, outcome, startsAtOnce } from '../lib/tasks.js';
 
   let overview = $state(null); // { catalog, runs, queues, paused, history, settings }
@@ -36,7 +36,7 @@
       if (mine === asked) overview = answer;
       return answer;
     } catch (e) {
-      if (mine === asked) showToast(e.message);
+      if (mine === asked) showError(e.message);
       return null;
     }
   }
@@ -82,7 +82,7 @@
     try {
       started(await api.startTask({ kind: kind.id }));
     } catch (e) {
-      showToast(e.message);
+      showError(e.message);
     }
   }
   function started(run) {
@@ -101,7 +101,7 @@
     try {
       await api.controlRun(run.id, action);
     } catch (e) {
-      showToast(e.message);
+      showError(e.message);
       return;
     }
     watchFor(run);
@@ -113,7 +113,7 @@
     try {
       live.tasks = await call();
     } catch (e) {
-      showToast(e.message);
+      showError(e.message);
     }
   }
   function controlQueue(queue, action) {

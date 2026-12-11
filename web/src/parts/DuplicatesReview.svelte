@@ -13,7 +13,7 @@
   import { live } from '../lib/live.svelte.js';
   import { store, libraryChanged } from '../lib/store.svelte.js';
   import { editUrl } from '../lib/router.svelte.js';
-  import { showToast } from '../lib/toast.svelte.js';
+  import { showToast, showError } from '../lib/toast.svelte.js';
   import { bytes } from '../lib/format.js';
 
   let { onpreview } = $props();
@@ -30,7 +30,7 @@
       const page = await api.duplicates({ offset });
       return mine === asked ? page : null;
     } catch (e) {
-      if (mine === asked) showToast(e.message);
+      if (mine === asked) showError(e.message);
       return null;
     }
   }
@@ -53,7 +53,7 @@
       showToast(done);
       libraryChanged();
     } catch (e) {
-      showToast(e.message);
+      showError(e.message);
     }
     busy = false;
   }

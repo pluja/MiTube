@@ -1,7 +1,8 @@
 <!--
   One group of faces to name at once. Everything starts ticked: untick the
   faces that aren't them, type or confirm the name, press Enter.
-  ondone(undo): after any decision, to move on; undo is { message, run }.
+  ondone(undo): after any decision, to move on; undo is { message, run }, and
+  run's promise fails with what went wrong.
   last: the decision before this group, to undo here: a modal dialog keeps
   the toast behind it out of reach.
 -->
@@ -13,7 +14,6 @@
   import FaceTile from '../ui/FaceTile.svelte';
   import { api } from '../lib/api.js';
   import { faceKey as key, faceUrl, watchAtUrl } from '../lib/router.svelte.js';
-  import { showToast } from '../lib/toast.svelte.js';
   import { store, libraryChanged } from '../lib/store.svelte.js';
   import { plural, fullDate } from '../lib/format.js';
 
@@ -24,6 +24,7 @@
   let name = $state(untrack(() => group.person || group.guess || ''));
   let out = $state(new Set());
   let busy = $state(false);
+  let error = $state(''); // said here: a toast would be behind the dialog
   // Faces like them from before their birthday: hidden, and unticked when shown.
   const early = $derived(group.early ?? []);
   let showEarly = $state(false);
@@ -53,13 +54,14 @@
   // Each step answers with the faces' states before it: Undo restores them.
   async function act(steps, message) {
     busy = true;
+    error = '';
     try {
       const before = [];
       for (const step of steps) before.push(...(await step()).before);
       libraryChanged();
-      ondone({ message, run: () => api.restoreFaces(before).then(libraryChanged, (e) => showToast(e.message)) });
+      ondone({ message, run: () => api.restoreFaces(before).then(libraryChanged) });
     } catch (e) {
-      showToast(e.message);
+      error = e.message;
     } finally {
       busy = false;
     }
@@ -77,6 +79,17 @@
     ], `${plural(chosen.length, 'face')} named ${who}`);
   }
 
+  async function undoLast() {
+    undone = true;
+    error = '';
+    try {
+      await last.run();
+    } catch (e) {
+      undone = false;
+      error = e.message;
+    }
+  }
+
   const ignore = () => act([() => api.decideFaces('ignore', chosen.map(ref))], `${plural(chosen.length, 'face')} hidden`);
 
   const year = (d) => d?.slice(0, 4) ?? '';
@@ -84,7 +97,7 @@
 
 <Dialog open size="wide" title={title ?? (group.person ? `Is this ${group.person}?` : 'Who’s this?')} {onclose}>
   {#if last && !undone}
-    <p class="last">{last.message}. <button type="button" onclick={() => { undone = true; last.run(); }}>Undo</button></p>
+    <p class="last">{last.message}. <button type="button" onclick={undoLast}>Undo</button></p>
   {/if}
   <form class="name" onsubmit={save}>
     <TextField label="Name" bind:value={name} list={listId} autocomplete="off" autofocus placeholder="Type a name"
@@ -124,6 +137,8 @@
     {/if}
   {/if}
 
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
+
   {#snippet actions()}
     <div class="left">
       <Button variant="ghost" disabled={busy || !chosen.length} onclick={ignore}
@@ -146,4 +161,5 @@
     max-height: 52dvh; overflow-y: auto; padding: 4px; margin: -4px;
   }
   .left { margin-right: auto; }
+  .error { color: var(--brand); font-size: var(--fs-sm); }
 </style>

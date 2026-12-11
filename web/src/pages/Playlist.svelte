@@ -11,7 +11,7 @@
   import { store } from '../lib/store.svelte.js';
   import { move, removeVideo, describe, visibilityLabel } from '../lib/playlists.js';
   import { relTime, plural } from '../lib/format.js';
-  import { showToast } from '../lib/toast.svelte.js';
+  import { showError } from '../lib/toast.svelte.js';
 
   let { id } = $props();
   let data = $state(null);
@@ -28,7 +28,7 @@
   const p = $derived(data?.playlist);
 
   async function run(action) {
-    try { await action(); } catch (e) { showToast(e.message); }
+    try { await action(); } catch (e) { showError(e.message); }
   }
 
   async function remove() {

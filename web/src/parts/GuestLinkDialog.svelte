@@ -10,7 +10,7 @@
   import Checkbox from '../ui/Checkbox.svelte';
   import Icon from '../ui/Icon.svelte';
   import { api } from '../lib/api.js';
-  import { copy } from '../lib/clipboard.js';
+  import { copyText } from '../lib/clipboard.js';
   import { fullDate } from '../lib/format.js';
 
   let { open = $bindable(false), target } = $props();
@@ -29,6 +29,7 @@
   let error = $state('');
   let busy = $state(false);
   let result = $state(null);
+  let copied = $state(''); // said here: a toast would be behind the dialog
 
   function randomPin() {
     const n = crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000;
@@ -36,7 +37,7 @@
   }
 
   $effect(() => {
-    if (open) { label = ''; days = 7; usePin = true; pin = randomPin(); allowDownload = false; error = ''; result = null; }
+    if (open) { label = ''; days = 7; usePin = true; pin = randomPin(); allowDownload = false; error = ''; result = null; copied = ''; }
   });
 
   async function create() {
@@ -51,6 +52,10 @@
       error = e.message;
     }
     busy = false;
+  }
+
+  async function copyOut(text, what) {
+    copied = (await copyText(text)) ? `${what} copied` : '';
   }
 </script>
 
@@ -80,8 +85,9 @@
       <Button variant="ghost" onclick={() => (open = false)}>Cancel</Button>
       <Button variant="filled" icon="link" onclick={create} disabled={busy}>{busy ? 'Creating…' : 'Create link'}</Button>
     {:else}
-      {#if result.pin}<Button icon="copy" onclick={() => copy(result.pin, 'PIN copied')}>Copy PIN</Button>{/if}
-      <Button variant="filled" icon="copy" onclick={() => copy(result.url, 'Link copied')}>Copy link</Button>
+      <p class="copied" role="status">{copied}</p>
+      {#if result.pin}<Button icon="copy" onclick={() => copyOut(result.pin, 'PIN')}>Copy PIN</Button>{/if}
+      <Button variant="filled" icon="copy" onclick={() => copyOut(result.url, 'Link')}>Copy link</Button>
     {/if}
   {/snippet}
 </Dialog>
@@ -94,4 +100,5 @@
   .note { color: var(--text-2); font-size: var(--fs-xs); }
   .note a { text-decoration: underline; }
   .error { color: var(--brand); font-size: var(--fs-xs); }
+  .copied { margin-right: auto; align-self: center; color: var(--text-2); font-size: var(--fs-sm); }
 </style>

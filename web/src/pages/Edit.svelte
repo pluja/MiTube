@@ -14,7 +14,7 @@
   import { isAdmin, session } from '../lib/session.svelte.js';
   import { navigate, watchUrl, editUrl, faceKey, faceUrl } from '../lib/router.svelte.js';
   import { libraryChanged, store } from '../lib/store.svelte.js';
-  import { showToast } from '../lib/toast.svelte.js';
+  import { showToast, showUndo, showError } from '../lib/toast.svelte.js';
   import { player, closePlayer } from '../lib/player.svelte.js';
   import { bytes, duration, languageName } from '../lib/format.js';
   import { working } from '../lib/jobs.js';
@@ -96,7 +96,7 @@
       libraryChanged();
       showToast('Saved');
     } catch (e) {
-      showToast(e.message);
+      showError(e.message);
     }
     saving = false;
   }
@@ -104,7 +104,7 @@
   async function useFrame() {
     thumbBusy = true;
     try { video = await api.thumbFromFrame(id, el.currentTime); showToast('Thumbnail updated'); }
-    catch (e) { showToast(e.message); }
+    catch (e) { showError(e.message); }
     thumbBusy = false;
   }
 
@@ -112,18 +112,18 @@
     if (!file) return;
     thumbBusy = true;
     try { video = await api.thumbFromImage(id, file); showToast('Thumbnail updated'); }
-    catch (e) { showToast(e.message); }
+    catch (e) { showError(e.message); }
     thumbBusy = false;
   }
 
   let subs = $state(null); // { state, error } while queued, working or failed
-  const loadSubs = () => api.subtitleStatus(id).then((r) => (subs = r.status), (e) => showToast(e.message));
+  const loadSubs = () => api.subtitleStatus(id).then((r) => (subs = r.status), (e) => showError(e.message));
   $effect(() => { if (session.features.subtitles) loadSubs(); });
   let ai = $state(null); // job status; result: { title, description, tags }
-  const loadSuggestion = () => api.suggestion(id).then((r) => (ai = r.status), (e) => showToast(e.message));
+  const loadSuggestion = () => api.suggestion(id).then((r) => (ai = r.status), (e) => showError(e.message));
   $effect(() => { if (working(ai)) return watchVideo(id, loadSuggestion); });
   async function suggest() {
-    try { ai = (await api.requestSuggestion(id)).status; } catch (e) { showToast(e.message); }
+    try { ai = (await api.requestSuggestion(id)).status; } catch (e) { showError(e.message); }
   }
   function useTags(tags) {
     details.tags = [...new Set([...details.tags, ...tags.map((t) => t.toLowerCase())])];
@@ -135,7 +135,7 @@
     ...(session.features.subtitlesLanguages ?? []).map((code) => ({ value: code, label: languageName(code) })),
   ]);
   async function makeSubtitles() {
-    try { subs = (await api.requestSubtitles(id, spoken)).status; } catch (e) { showToast(e.message); }
+    try { subs = (await api.requestSubtitles(id, spoken)).status; } catch (e) { showError(e.message); }
   }
 
   async function retryWeb() {
@@ -143,7 +143,7 @@
       await api.retryWebCopy(id);
       video = (await api.video(id)).video;
     } catch (e) {
-      showToast(e.message);
+      showError(e.message);
     }
   }
 
@@ -158,7 +158,7 @@
       showToast(video.source ? 'Hidden' : 'Moved to trash');
       navigate('/', { replace: true });
     } catch (e) {
-      showToast(e.message);
+      showError(e.message);
     }
   }
 
@@ -169,7 +169,7 @@
       showToast('Copied into the library');
       navigate(editUrl(v.id), { replace: true });
     } catch (e) {
-      showToast(e.message);
+      showError(e.message);
     }
   }
 
@@ -335,7 +335,7 @@
     </div>
   </Page>
   {#if naming}
-    <FaceReview group={naming} title={naming.faces[0].person ? 'Change name' : undefined} onclose={() => (naming = null)} ondone={(undo) => { naming = null; syncFaces(); showToast(undo.message, { label: 'Undo', run: undo.run }); }} />
+    <FaceReview group={naming} title={naming.faces[0].person ? 'Change name' : undefined} onclose={() => (naming = null)} ondone={(undo) => { naming = null; syncFaces(); showUndo(undo.message, undo.run); }} />
   {/if}
 {/if}
 

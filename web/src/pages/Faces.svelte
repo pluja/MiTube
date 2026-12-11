@@ -8,7 +8,7 @@
   import { api } from '../lib/api.js';
   import { faceKey, faceUrl, tasksUrl } from '../lib/router.svelte.js';
   import { plural } from '../lib/format.js';
-  import { showToast } from '../lib/toast.svelte.js';
+  import { showUndo } from '../lib/toast.svelte.js';
   import { isAdmin, session } from '../lib/session.svelte.js';
   import { store } from '../lib/store.svelte.js';
   import { live } from '../lib/live.svelte.js';
@@ -38,7 +38,7 @@
     await loadReview();
     loadStatus();
     open = groups.find((g) => !skipped.has(g.key)) ?? null;
-    if (!open) showToast(undo.message, { label: 'Undo', run: undo.run });
+    if (!open) showUndo(undo.message, undo.run);
   }
   function skip() {
     skipped = new Set([...skipped, open.key]);

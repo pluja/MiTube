@@ -2,7 +2,14 @@
   Native <dialog> gives focus trapping and Esc for free.
   size: normal | wide (for grids to work through)
 -->
+<script module>
+  // While one is open, the rest of the page is out of reach, toasts too.
+  export const modals = $state({ open: 0 });
+</script>
+
 <script>
+  import { untrack } from 'svelte';
+
   let { open = $bindable(false), title, size = 'normal', children, actions, onclose } = $props();
   let el = $state();
 
@@ -10,6 +17,12 @@
     if (!el) return;
     if (open && !el.open) el.showModal();
     else if (!open && el.open) el.close();
+  });
+
+  $effect(() => {
+    if (!open) return;
+    untrack(() => modals.open++);
+    return () => modals.open--;
   });
 </script>
 

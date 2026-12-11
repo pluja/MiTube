@@ -17,6 +17,8 @@
   --good-text: #1b7a2e;
   --warn-text: #8a5a00;
   --bad-text: #b3261e;
+  --danger: #b3261e; /* errors and buttons that destroy something, with --on-danger on top */
+  --on-danger: #ffffff;
   --focus: #065fd4;
   --scrim: rgb(0 0 0 / 0.5);
   --badge-bg: rgb(0 0 0 / 0.8);
@@ -67,6 +69,8 @@
   --good-text: #6fdc85;
   --warn-text: #ffc95c;
   --bad-text: #ff8f80;
+  --danger: #ff8f80;
+  --on-danger: #0f0f0f;
   --focus: #3ea6ff;
   --shadow: 0 4px 32px rgb(0 0 0 / 0.5);
 }

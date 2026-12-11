@@ -5,7 +5,7 @@
   import PlaylistDialog from './PlaylistDialog.svelte';
   import { store } from '../lib/store.svelte.js';
   import { addVideo, removeVideo, create } from '../lib/playlists.js';
-  import { showToast } from '../lib/toast.svelte.js';
+  import { showToast, showError } from '../lib/toast.svelte.js';
 
   let { videoId } = $props();
   let creating = $state(false);
@@ -16,7 +16,7 @@
       await (inList ? removeVideo(p, videoId) : addVideo(p, videoId));
       showToast(inList ? `Removed from ${p.title}` : `Saved to ${p.title}`);
     } catch (e) {
-      showToast(e.message);
+      showError(e.message);
     }
   }
 

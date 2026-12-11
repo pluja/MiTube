@@ -14,7 +14,7 @@
   import { store, libraryChanged } from '../lib/store.svelte.js';
   import { live } from '../lib/live.svelte.js';
   import { tasksUrl } from '../lib/router.svelte.js';
-  import { showToast } from '../lib/toast.svelte.js';
+  import { showToast, showError } from '../lib/toast.svelte.js';
   import { duration, plural } from '../lib/format.js';
 
   let data = $state(null); // { loose, sources, items, total, hidden }
@@ -28,22 +28,19 @@
       const r = await api.inbox({ hidden: showHidden ? 1 : '', offset: more ? data.items.length : 0 });
       data = more ? { ...r, items: [...data.items, ...r.items] } : r;
     } catch (e) {
-      showToast(e.message);
+      showError(e.message);
     }
   }
   $effect(() => { store.version; showHidden; if (isAdmin()) load(); });
 
-  /** Answers whether it worked, for a dialog that should stay open if not. */
   async function run(action, done) {
     busy = true;
     try {
       const r = await action();
       if (done) showToast(done(r));
       libraryChanged();
-      return true;
     } catch (e) {
-      showToast(e.message);
-      return false;
+      showError(e.message);
     } finally {
       busy = false;
     }
@@ -57,7 +54,11 @@
   };
   const importVideo = (v) => run(() => api.importVideo(v.id), () => `Copied "${v.title}" into the library`);
   const split = (f) => run(() => api.splitFolder(f.path), (r) => `Added ${videos(r.videos)}`);
-  const saveSource = (s, settings) => run(() => api.setSource(s.name, settings), () => `Saved. ${s.name} was scanned again.`);
+  async function saveSource(s, settings) {
+    await api.setSource(s.name, settings);
+    showToast(`Saved. ${s.name} was scanned again.`);
+    libraryChanged();
+  }
 
   // What's still to do for subtitles, titles and faces; counts of a service that isn't set up are 0.
   const counts = $derived(live.inbox);
