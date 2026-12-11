@@ -73,9 +73,16 @@ describe('estimateText', () => {
   });
 
   it('says how many videos are skipped, and nothing when none are', () => {
-    assert.equal(skippedText({ videos: 9, seconds: 0, skipped: 3 }), "Skips 3 videos it can't do yet.");
-    assert.equal(skippedText({ videos: 0, seconds: 0, skipped: 1 }), "Skips 1 video it can't do yet.");
-    assert.equal(skippedText({ videos: 9, seconds: 0 }), '');
+    const kind = { id: 'library.check' };
+    assert.equal(skippedText({ videos: 9, seconds: 0, skipped: 3 }, kind), "Skips 3 videos it can't do yet.");
+    assert.equal(skippedText({ videos: 0, seconds: 0, skipped: 1 }, kind), "Skips 1 video it can't do yet.");
+    assert.equal(skippedText({ videos: 9, seconds: 0 }, kind), '');
+  });
+
+  it('says which videos are skipped when the kind does', () => {
+    const kind = { id: 'subtitles.redo', skipping: 'whose subtitles were fixed by hand' };
+    assert.equal(skippedText({ videos: 9, seconds: 0, skipped: 2 }, kind), 'Skips 2 videos whose subtitles were fixed by hand.');
+    assert.equal(skippedText({ videos: 9, seconds: 0, skipped: 1 }, kind), 'Skips 1 video whose subtitles were fixed by hand.');
   });
 });
 

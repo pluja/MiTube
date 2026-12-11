@@ -5,6 +5,7 @@ package subtitles
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -37,11 +38,19 @@ type Service struct {
 	jobs      *jobs.Queue
 
 	mu     sync.Mutex
-	chosen map[string]string // video ID → the language someone said it's in
+	chosen map[string]Ask // by video ID
+}
+
+// Ask is what someone asked for a video's subtitles.
+type Ask struct {
+	Language string // "es": the one spoken in it, for when the service got it wrong; empty lets the service tell
+	// The file of subtitles fixed by hand someone agreed to replace; fixed
+	// again since, they stay.
+	Replace string
 }
 
 func New(lib *library.Library, api ai.Endpoint, languages []string) *Service {
-	s := &Service{lib: lib, api: api, languages: languages, chosen: map[string]string{}}
+	s := &Service{lib: lib, api: api, languages: languages, chosen: map[string]Ask{}}
 	s.jobs = lib.Jobs().New(QueueName, jobs.Light, func(id string) (any, error) { return s.transcribe(id) })
 	return s
 }
@@ -59,24 +68,26 @@ func (s *Service) Languages() []string {
 	return calendar.Languages
 }
 
-// Request redoes videos that already have subtitles, for someone waiting.
-// lang ("es") is the language someone says the video is in, for when the
-// service got it wrong; empty lets the service tell.
-func (s *Service) Request(id, lang string) error {
-	if err := s.check(id, lang); err != nil {
+// Request makes or redoes a video's subtitles, for someone waiting.
+func (s *Service) Request(id string, ask Ask) error {
+	if err := s.check(id, ask.Language); err != nil {
 		return err
+	}
+	if v, _ := s.lib.Get(id); v.SubtitlesEdited && v.Subtitles != ask.Replace {
+		return usererr.Error("Someone fixed lines of these subtitles by hand meanwhile. Open the page again to redo them anyway.")
 	}
 	if st := s.jobs.Status(id); st != nil && st.State == "working" {
 		return usererr.Error("Its subtitles are being made right now; ask again once they're done.")
 	}
-	s.choose(id, lang)
+	s.choose(id, ask)
 	s.jobs.AddAt(id, jobs.PriorityWaiting)
 	return nil
 }
 
 // RequestForRun is Request for an admin's task run. Subtitles being made
 // already count for the run, whatever their language, and so do those
-// someone is waiting for, in the language they picked.
+// someone is waiting for, in the language they picked. Subtitles fixed by
+// hand stay.
 func (s *Service) RequestForRun(id, lang, run string) error {
 	if err := s.check(id, lang); err != nil {
 		return err
@@ -84,7 +95,7 @@ func (s *Service) RequestForRun(id, lang, run string) error {
 	st := s.jobs.Status(id)
 	working := st != nil && st.State == "working"
 	if !working && s.jobs.Priority(id) != jobs.PriorityWaiting {
-		s.choose(id, lang)
+		s.choose(id, Ask{Language: lang})
 	}
 	s.jobs.AddForRun(id, run)
 	return nil
@@ -109,13 +120,13 @@ func (s *Service) check(id, lang string) error {
 	return nil
 }
 
-func (s *Service) choose(id, lang string) {
+func (s *Service) choose(id string, ask Ask) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if lang == "" {
+	if ask == (Ask{}) {
 		delete(s.chosen, id)
 	} else {
-		s.chosen[id] = lang
+		s.chosen[id] = ask
 	}
 }
 
@@ -163,7 +174,8 @@ func (s *Service) Pending() int { return s.jobs.Pending() }
 
 // Made is how a video's subtitles came out.
 type Made struct {
-	Lines int `json:"lines"` // none when nothing clear was said
+	Lines     int  `json:"lines"`               // none when nothing clear was said
+	KeptFixed bool `json:"keptFixed,omitempty"` // they were fixed by hand meanwhile, and stayed as they were
 }
 
 // transcribe replaces the video's subtitles only once the new ones are made.
@@ -171,6 +183,13 @@ func (s *Service) transcribe(id string) (Made, error) {
 	v, ok := s.lib.Get(id)
 	if !ok {
 		return Made{}, library.ErrNotFound
+	}
+	s.mu.Lock()
+	ask := s.chosen[id]
+	delete(s.chosen, id)
+	s.mu.Unlock()
+	if v.SubtitlesEdited && v.Subtitles != ask.Replace {
+		return Made{KeptFixed: true}, nil
 	}
 	var audio string
 	err := s.jobs.Heavy(func() (err error) {
@@ -181,22 +200,26 @@ func (s *Service) transcribe(id string) (Made, error) {
 		return Made{}, err
 	}
 	defer os.Remove(audio)
-	s.mu.Lock()
-	lang := s.chosen[id]
-	delete(s.chosen, id)
-	s.mu.Unlock()
-	t, err := s.api.Transcribe(context.Background(), audio, lang)
+	t, err := s.api.Transcribe(context.Background(), audio, ask.Language)
 	if err != nil {
 		return Made{}, err
 	}
-	if lang == "" && len(s.languages) > 0 && !slices.Contains(s.languages, t.Language) {
+	if ask.Language == "" && len(s.languages) > 0 && !slices.Contains(s.languages, t.Language) {
 		t = s.inFamilyLanguage(audio, t)
 	}
 	cues := make([]library.Cue, len(t.Segments))
 	for i, seg := range t.Segments {
 		cues[i] = library.Cue{Start: seg.Start, End: seg.End, Text: seg.Text}
 	}
-	if _, err := s.lib.SetSubtitles(id, t.Language, cues); err != nil {
+	if ask.Replace != "" {
+		_, err = s.lib.ReplaceSubtitles(id, ask.Replace, t.Language, cues)
+	} else {
+		_, err = s.lib.SetSubtitles(id, t.Language, cues)
+	}
+	switch {
+	case errors.Is(err, library.ErrSubtitlesFixed):
+		return Made{KeptFixed: true}, nil
+	case err != nil:
 		return Made{}, err
 	}
 	return Made{Lines: len(cues)}, nil

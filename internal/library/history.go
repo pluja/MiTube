@@ -91,7 +91,7 @@ var fields = []field{
 // subtitlesField is the subtitles' file, which history.json lists when
 // someone fixes lines of them. It isn't among fields, as it can't be put
 // back: the old file is gone.
-var subtitlesField = field{[]string{"subtitles"}, json.RawMessage(`""`), "The subtitles"}
+var subtitlesField = field{[]string{"subtitles", "subtitlesEdited"}, json.RawMessage(`""`), "The subtitles"}
 
 func (f field) name() string { return f.keys[0] }
 

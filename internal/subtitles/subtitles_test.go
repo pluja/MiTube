@@ -35,7 +35,7 @@ func TestRunKeepsTheLanguagePicked(t *testing.T) {
 	lib.Jobs().Pause()
 	s := New(lib, ai.Endpoint{URL: "http://transcription.invalid/v1", Model: "whisper"}, []string{"en", "es"})
 
-	if err := s.Request(id, "es"); err != nil {
+	if err := s.Request(id, Ask{Language: "es"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.RequestForRun(id, "", "run_1"); err != nil {
@@ -43,8 +43,68 @@ func TestRunKeepsTheLanguagePicked(t *testing.T) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if got := s.chosen[id]; got != "es" {
+	if got := s.chosen[id].Language; got != "es" {
 		t.Errorf("language: %q", got)
+	}
+}
+
+// Subtitles someone fixed by hand after a run took the video stay, and
+// its sound isn't sent.
+func TestRunLeavesSubtitlesFixedByHand(t *testing.T) {
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("the sound was sent")
+		http.Error(w, "no", http.StatusInternalServerError)
+	}))
+	defer fake.Close()
+	root := t.TempDir()
+	const id = "2026-05-05_party"
+	dir := filepath.Join(root, id)
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "video.mp4"), []byte("video"), 0o644)
+	os.WriteFile(filepath.Join(dir, "video.edit1.en.vtt"), []byte("WEBVTT\n\n00:00.000 --> 00:01.000\nHappy birthday!\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, library.MetaFile), []byte(`{"title":"Party","date":"2026-05-05","video":"video.mp4",`+
+		`"duration":2,"videoCodec":"h264","audioCodec":"aac","probed":99,"subtitles":"video.edit1.en.vtt","subtitlesEdited":true}`), 0o644)
+	lib, err := library.Open(root, library.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lib.Scan(); err != nil {
+		t.Fatal(err)
+	}
+	lib.Jobs().Pause()
+	s := New(lib, ai.Endpoint{URL: fake.URL + "/v1", Key: "sk-test", Model: "whisper"}, nil)
+
+	if err := s.RequestForRun(id, "en", "run_1"); err != nil {
+		t.Fatal(err)
+	}
+	made, err := s.transcribe(id)
+	if err != nil || made != (Made{KeptFixed: true}) {
+		t.Errorf("made: %+v %v", made, err)
+	}
+	v, _ := lib.Get(id)
+	if v.Subtitles != "video.edit1.en.vtt" || !v.SubtitlesEdited {
+		t.Errorf("subtitles: %q, fixed by hand %v", v.Subtitles, v.SubtitlesEdited)
+	}
+
+	// An admin agrees to replace the fixes they see, and the subtitles are
+	// fixed again before their turn.
+	for _, ask := range []Ask{{}, {Replace: "video.en.vtt"}} {
+		if err := s.Request(id, ask); err == nil {
+			t.Errorf("%+v replaces fixes nobody agreed to replace", ask)
+		}
+	}
+	if err := s.Request(id, Ask{Replace: "video.edit1.en.vtt"}); err != nil {
+		t.Fatal(err)
+	}
+	transcript, err := v.Transcript()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.FixSubtitles(id, transcript.Version, []library.LineFix{{Line: 0, Text: "Happy birthday, Ana!"}}, library.ByPerson("u_1", "Alex")); err != nil {
+		t.Fatal(err)
+	}
+	if made, err := s.transcribe(id); err != nil || made != (Made{KeptFixed: true}) {
+		t.Errorf("made after fixing again: %+v %v", made, err)
 	}
 }
 
@@ -80,7 +140,7 @@ func TestLanguageChosenWhileTranscribing(t *testing.T) {
 	lib.Wait()
 	s := New(lib, ai.Endpoint{URL: fake.URL + "/v1", Key: "sk-test", Model: "whisper"}, []string{"en", "es"})
 
-	if err := s.Request("2026-05-05_party", ""); err != nil {
+	if err := s.Request("2026-05-05_party", Ask{}); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -88,7 +148,7 @@ func TestLanguageChosenWhileTranscribing(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("the service was never asked")
 	}
-	if err := s.Request("2026-05-05_party", "es"); err == nil {
+	if err := s.Request("2026-05-05_party", Ask{Language: "es"}); err == nil {
 		t.Error("Spanish was taken while the subtitles were being made")
 	}
 	close(answer)

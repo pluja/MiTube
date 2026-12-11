@@ -113,8 +113,12 @@ export const api = {
   subtitleStatus: (id) => req('GET', `/api/admin/videos/${enc(id)}/subtitles`),
   /** lines: [{ line, text }], the lines changed in the transcript of that version; answers { video, transcript }. */
   fixTranscript: (id, version, lines) => req('PATCH', `/api/admin/videos/${enc(id)}/transcript`, { version, lines }),
-  /** language: the one spoken in it, when the service got it wrong; empty lets it tell. */
-  requestSubtitles: (id, language) => req('POST', `/api/admin/videos/${enc(id)}/subtitles`, language ? { language } : undefined),
+  /**
+   * language: the one spoken in it, when the service got it wrong; empty lets it tell.
+   * replace: the file of subtitles fixed by hand someone agreed to replace; fixed again since, they stay.
+   */
+  requestSubtitles: (id, language, { replace = '' } = {}) =>
+    req('POST', `/api/admin/videos/${enc(id)}/subtitles`, { language, replace }),
   suggestion: (id) => req('GET', `/api/admin/videos/${enc(id)}/suggest`),
   requestSuggestion: (id) => req('POST', `/api/admin/videos/${enc(id)}/suggest`),
   /**

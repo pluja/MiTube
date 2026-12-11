@@ -40,6 +40,11 @@ func redoOptions(subs *subtitles.Service) func(Options) (Options, error) {
 	}
 }
 
+// redoable: a redo would undo what someone fixed by hand in the others.
+func redoable(v library.Video) bool { return subtitles.Redoable(v) && !v.SubtitlesEdited }
+
+func fixedByHand(v library.Video) bool { return subtitles.Redoable(v) && v.SubtitlesEdited }
+
 func whichSubtitles(o Options) func(library.Video) bool {
 	if o.Which == allSubtitles {
 		return func(library.Video) bool { return true }

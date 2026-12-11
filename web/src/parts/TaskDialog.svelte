@@ -75,7 +75,7 @@
   {/each}
   {#if kind.sendsTo}<p class="muted">Video data goes to <b>{kind.sendsTo}</b>.</p>{/if}
   <p class="estimate" aria-live="polite">{#if estimate}{estimateText(estimate)}{:else if !error}Counting…{/if}</p>
-  {#if estimate?.skipped}<p class="muted">{skippedText(estimate)}</p>{/if}
+  {#if estimate?.skipped}<p class="muted">{skippedText(estimate, kind)}</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#snippet actions()}
     <Button variant="ghost" onclick={() => (open = false)}>Cancel</Button>

@@ -32,14 +32,28 @@ func (v *Video) SubtitleFile() string {
 	return filepath.Join(v.dir, v.Subtitles)
 }
 
+// ErrSubtitlesFixed refuses to replace subtitles someone fixed by hand.
+var ErrSubtitlesFixed = usererr.Error("Its subtitles were fixed by hand, so they were left as they are.")
+
 // SetSubtitles saves "<video>.<lang>.vtt" next to the video (lang is
-// ISO 639-1), a name VLC and most players pick up by themselves.
+// ISO 639-1), a name VLC and most players pick up by themselves. Subtitles
+// someone fixed by hand stay: it answers ErrSubtitlesFixed.
 func (l *Library) SetSubtitles(id, lang string, cues []Cue) (Video, error) {
+	return l.ReplaceSubtitles(id, "", lang, cues)
+}
+
+// ReplaceSubtitles is SetSubtitles that also replaces the subtitles fixed
+// by hand in the file named fixed, which someone agreed to. Fixed again
+// since, under another name, they stay.
+func (l *Library) ReplaceSubtitles(id, fixed, lang string, cues []Cue) (Video, error) {
 	l.subtitlesMu.Lock()
 	defer l.subtitlesMu.Unlock()
 	v, ok := l.Find(id)
-	if !ok {
+	switch {
+	case !ok:
 		return Video{}, ErrNotFound
+	case v.SubtitlesEdited && v.Subtitles != fixed:
+		return Video{}, ErrSubtitlesFixed
 	}
 	if lang == "" || strings.ContainsAny(lang, `/\.`) {
 		lang = "und" // undetermined
@@ -49,11 +63,11 @@ func (l *Library) SetSubtitles(id, lang string, cues []Cue) (Video, error) {
 	if err := atomicfile.Write(filepath.Join(v.dir, name), webVTT(cues), 0o644); err != nil {
 		return Video{}, err
 	}
-	if v.Subtitles == name { // made again in the same language: meta.json doesn't change
+	if v.Subtitles == name && !v.SubtitlesEdited { // made again in the same language: meta.json doesn't change
 		return l.reread(id)
 	}
-	updated, err := l.UpdateMeta(id, func(m *Meta) error { m.Subtitles = name; return nil })
-	if err == nil && v.Subtitles != "" {
+	updated, err := l.UpdateMeta(id, func(m *Meta) error { m.Subtitles, m.SubtitlesEdited = name, false; return nil })
+	if err == nil && v.Subtitles != "" && v.Subtitles != name {
 		os.Remove(v.SubtitleFile()) // once meta.json no longer names it
 	}
 	return updated, err
@@ -107,7 +121,7 @@ func (l *Library) FixSubtitles(id, version string, fixes []LineFix, by Author) (
 		if m.Subtitles != v.Subtitles {
 			return errSubtitlesChanged
 		}
-		m.Subtitles = name
+		m.Subtitles, m.SubtitlesEdited = name, true
 		return nil
 	})
 	if err := failed[id]; err != nil {
@@ -302,7 +316,7 @@ func vttSeconds(stamp string) float64 {
 func (v *Video) loadTranscript() {
 	cues, err := v.readCues()
 	if errors.Is(err, os.ErrNotExist) {
-		v.Subtitles = "" // deleted by hand
+		v.Subtitles, v.SubtitlesEdited = "", false // deleted by hand
 	}
 	lines := make([]string, len(cues))
 	v.spokenAt = make([]float64, len(cues))

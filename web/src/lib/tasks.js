@@ -37,8 +37,11 @@ export function estimateText({ videos, seconds, audioSeconds }) {
   return `${plural(videos, 'video')}${sound}, ${seconds ? `about ${roughly(seconds)}` : 'not timed yet'}`;
 }
 
-/** "Skips 3 videos it can't do yet.", or nothing; the kind's description says why. */
-export const skippedText = ({ skipped }) => (skipped ? `Skips ${plural(skipped, 'video')} it can't do yet.` : '');
+/**
+ * "Skips 3 videos whose subtitles were fixed by hand.", as the kind says which, or
+ * "Skips 3 videos it can't do yet." and its description says why; nothing when none are.
+ */
+export const skippedText = ({ skipped }, kind) => (skipped ? `Skips ${plural(skipped, 'video')} ${kind.skipping || "it can't do yet"}.` : '');
 
 const states = { queued: 'Waiting', running: 'Running', paused: 'Paused', cancelled: 'Cancelled', done: 'Done' };
 

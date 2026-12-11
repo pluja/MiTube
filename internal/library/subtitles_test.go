@@ -41,7 +41,7 @@ func TestSubtitlesMadeAgainAreSearched(t *testing.T) {
 
 func transcriptOf(t *testing.T, lib *Library, id string) Transcript {
 	t.Helper()
-	v, _ := lib.Get(id)
+	v, _ := lib.Find(id)
 	tr, err := v.Transcript()
 	if err != nil {
 		t.Fatal(err)
@@ -115,6 +115,83 @@ func TestFixingSubtitleLines(t *testing.T) {
 	}
 	if h := historyOf(t, lib, "kite"); len(h) != 2 || h[0].Lines != 1 {
 		t.Errorf("history after two fixes: %+v", h)
+	}
+}
+
+func TestSubtitlesFixedByHandStayUnlessReplaced(t *testing.T) {
+	lib := searchLibrary(t, map[string]Meta{"kite": {Title: "Kite", Date: "2010-04-03"}}, map[string]string{"kite": "Hire, hire!"})
+	v, err := lib.FixSubtitles("kite", transcriptOf(t, lib, "kite").Version, []LineFix{{Line: 0, Text: "Higher, higher!"}}, someone)
+	if err != nil || !v.SubtitlesEdited {
+		t.Fatalf("fixed: %v %v", v.SubtitlesEdited, err)
+	}
+	if h := historyOf(t, lib, "kite"); len(h) != 1 || !value[bool](t, h[0].New, "subtitlesEdited") {
+		t.Errorf("history: %+v", h)
+	}
+
+	if _, err := lib.SetSubtitles("kite", "en", []Cue{{Start: 0, End: 1, Text: "Hire, hire!"}}); err != ErrSubtitlesFixed {
+		t.Errorf("made again over the fixes: %v", err)
+	}
+	if got := transcriptOf(t, lib, "kite"); got.Subtitles != v.Subtitles || got.Lines[0].Text != "Higher, higher!" {
+		t.Errorf("after making them again: %+v", got)
+	}
+
+	if _, err := lib.ReplaceSubtitles("kite", "video.en.vtt", "en", []Cue{{Start: 0, End: 1, Text: "Hire, hire!"}}); err != ErrSubtitlesFixed {
+		t.Errorf("replaced fixes nobody agreed to replace: %v", err)
+	}
+	v, err = lib.ReplaceSubtitles("kite", "video.edit1.en.vtt", "en", []Cue{{Start: 0, End: 1, Text: "Hire, hire!"}})
+	if err != nil || v.Subtitles != "video.en.vtt" || v.SubtitlesEdited {
+		t.Fatalf("replaced: %q, fixed by hand %v, %v", v.Subtitles, v.SubtitlesEdited, err)
+	}
+	if _, err := os.Stat(filepath.Join(v.Dir(), "video.edit1.en.vtt")); !os.IsNotExist(err) {
+		t.Errorf("the fixed subtitles are still there: %v", err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(v.Dir(), MetaFile)); strings.Contains(string(b), "subtitlesEdited") {
+		t.Errorf("meta.json: %s", b)
+	}
+}
+
+// Subtitles fixed by hand and then deleted by hand leave nothing to protect.
+func TestSubtitlesFixedThenDeleted(t *testing.T) {
+	lib := searchLibrary(t, map[string]Meta{"kite": {Title: "Kite", Date: "2010-04-03"}}, map[string]string{"kite": "Hire, hire!"})
+	v, err := lib.FixSubtitles("kite", transcriptOf(t, lib, "kite").Version, []LineFix{{Line: 0, Text: "Higher, higher!"}}, someone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(v.SubtitleFile())
+	if err := lib.Scan(); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := lib.SetSubtitles("kite", "en", []Cue{{Start: 0, End: 1, Text: "Higher!"}}); err != nil || v.Subtitles != "video.en.vtt" || v.SubtitlesEdited {
+		t.Errorf("made again: %q, fixed by hand %v, %v", v.Subtitles, v.SubtitlesEdited, err)
+	}
+}
+
+func TestImportKeepsSubtitlesFixedByHand(t *testing.T) {
+	root, data, sources := t.TempDir(), t.TempDir(), t.TempDir()
+	os.MkdirAll(filepath.Join(sources, "NAS"), 0o755)
+	makeClip(t, filepath.Join(sources, "NAS", "kites.mp4"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac")
+	lib := scanned(t, root, Options{Sources: sources, Data: data})
+	lib.Wait()
+	waiting, _ := lib.Inbox(false, 0, 10)
+	if len(waiting) != 1 {
+		t.Fatalf("waiting: %d", len(waiting))
+	}
+	src := waiting[0].ID
+	if _, err := lib.SetSubtitles(src, "en", []Cue{{Start: 0, End: 1, Text: "Hire, hire!"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.FixSubtitles(src, transcriptOf(t, lib, src).Version, []LineFix{{Line: 0, Text: "Higher, higher!"}}, someone); err != nil {
+		t.Fatal(err)
+	}
+	got, err := lib.Import(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Subtitles != "kites.edit1.en.vtt" || !got.SubtitlesEdited {
+		t.Errorf("imported subtitles: %q, fixed by hand %v", got.Subtitles, got.SubtitlesEdited)
+	}
+	if _, err := lib.SetSubtitles(got.ID, "en", []Cue{{Start: 0, End: 1, Text: "Hire, hire!"}}); err != ErrSubtitlesFixed {
+		t.Errorf("made again over the imported fixes: %v", err)
 	}
 }
 

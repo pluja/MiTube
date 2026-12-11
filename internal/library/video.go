@@ -30,7 +30,9 @@ type Meta struct {
 	Web          string  `json:"web,omitempty"`       // browser-friendly copy, if one was made
 	Lite         string  `json:"lite,omitempty"`      // smaller copy for slow connections, if one was made
 	Subtitles    string  `json:"subtitles,omitempty"` // WebVTT file, e.g. "video.es.vtt"
-	Added        string  `json:"added,omitempty"`     // RFC 3339, when it entered the library
+	// Someone fixed lines of the subtitles by hand: redoing many videos' subtitles leaves these be.
+	SubtitlesEdited bool   `json:"subtitlesEdited,omitempty"`
+	Added           string `json:"added,omitempty"` // RFC 3339, when it entered the library
 	// Recorded by the camera, if it did.
 	Camera   string `json:"camera,omitempty"`   // "Apple iPhone 15 Pro"
 	Place    string `json:"place,omitempty"`    // town filmed in: "Chaniá, Greece"
