@@ -43,6 +43,16 @@ export function leavePage() {
   left.set(address, { scrollY, parts });
 }
 
+/**
+ * Forgets every page kept, and what the page on screen would keep when it's
+ * left: it's someone else's who signs in next on this device.
+ */
+export function forgetPages() {
+  left.clear();
+  keepers.clear();
+  returning = false;
+}
+
 /** For the router, once the address changed; byHistory: with Back or Forward. */
 export function enterPage(byHistory) {
   address = here();
