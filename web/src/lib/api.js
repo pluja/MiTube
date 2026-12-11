@@ -77,7 +77,7 @@ export const api = {
   deleteComment: (id, cid) => req('DELETE', `/api/videos/${enc(id)}/comments/${enc(cid)}`),
   like: (id, liked) => req('PUT', `/api/videos/${enc(id)}/like`, { liked }),
   view: (id) => req('POST', `/api/videos/${enc(id)}/view`),
-  /** { subtitles: the file, lines: [{ start, end, text }] }, times in seconds. */
+  /** { subtitles: the file, version: of its contents, lines: [{ start, end, text }] }, times in seconds. */
   transcript: (id) => req('GET', `/api/videos/${enc(id)}/transcript`),
 
   openGuest: (token, pin) => req('POST', '/api/guest/open', { token, pin }),
@@ -111,6 +111,8 @@ export const api = {
   /** Forgets the original's fingerprint and queues a new one; answers as checksum does. */
   acceptFile: (id) => req('POST', `/api/admin/videos/${enc(id)}/checksum/accept`),
   subtitleStatus: (id) => req('GET', `/api/admin/videos/${enc(id)}/subtitles`),
+  /** lines: [{ line, text }], the lines changed in the transcript of that version; answers { video, transcript }. */
+  fixTranscript: (id, version, lines) => req('PATCH', `/api/admin/videos/${enc(id)}/transcript`, { version, lines }),
   /** language: the one spoken in it, when the service got it wrong; empty lets it tell. */
   requestSubtitles: (id, language) => req('POST', `/api/admin/videos/${enc(id)}/subtitles`, language ? { language } : undefined),
   suggestion: (id) => req('GET', `/api/admin/videos/${enc(id)}/suggest`),

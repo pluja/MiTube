@@ -165,6 +165,7 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("POST /api/admin/videos/{id}/import", s.admin(s.importVideo))
 	m.HandleFunc("GET /api/admin/videos/{id}/subtitles", s.admin(s.subtitleStatus))
 	m.HandleFunc("POST /api/admin/videos/{id}/subtitles", s.admin(s.requestSubtitles))
+	m.HandleFunc("PATCH /api/admin/videos/{id}/transcript", s.admin(s.fixTranscript))
 	m.HandleFunc("GET /api/admin/videos/{id}/suggest", s.admin(s.suggestStatus))
 	m.HandleFunc("POST /api/admin/videos/{id}/suggest", s.admin(s.requestSuggestion))
 	m.HandleFunc("GET /api/admin/faces", s.admin(s.facesOverview))

@@ -2,8 +2,10 @@ package server
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"mitube/internal/library"
@@ -37,6 +39,73 @@ func TestTranscriptIsForTheFamily(t *testing.T) {
 	for who, c := range map[string]*client{"guest": guest, "anonymous": anonymous} {
 		if code, _ := c.do("GET", "/api/videos/2026-01-01_shared/transcript", nil); code != 401 {
 			t.Errorf("%s reads the transcript: %d", who, code)
+		}
+	}
+}
+
+// fix is the body that puts text in line n of the transcript tr.
+func fix(tr map[string]any, n int, text string) map[string]any {
+	return map[string]any{"version": tr["version"], "lines": []map[string]any{{"line": n, "text": text}}}
+}
+
+func TestOnlyAdminsFixSubtitles(t *testing.T) {
+	srv, st := setupServerWith(t, library.Options{}, withSubtitles("2026-01-01_shared", twoLines))
+	admin, fam := adminAndFamilyOn(t, srv, st)
+	guest, anonymous := guestOn(t, srv, admin), newClient(t, srv.URL)
+	const id = "2026-01-01_shared"
+	_, before := fam.do("GET", "/api/videos/"+id+"/transcript", nil)
+
+	for who, c := range map[string]*client{"family": fam, "guest": guest, "anonymous": anonymous} {
+		want := map[string]int{"family": 403, "guest": 401, "anonymous": 401}[who]
+		if code, _ := c.do("PATCH", "/api/admin/videos/"+id+"/transcript", fix(before, 1, "Hacked")); code != want {
+			t.Errorf("%s fixes subtitles: %d, want %d", who, code, want)
+		}
+	}
+	if _, now := fam.do("GET", "/api/videos/"+id+"/transcript", nil); now["version"] != before["version"] {
+		t.Errorf("the subtitles changed: %v", now)
+	}
+
+	_, family := stream(t, fam, srv.URL)
+	code, got := admin.do("PATCH", "/api/admin/videos/"+id+"/transcript", fix(before, 1, "Wave at the lens"))
+	if code != 200 {
+		t.Fatalf("admin fixes subtitles: %d %v", code, got)
+	}
+	expectVideo(t, family, id)
+	v, _ := got["video"].(map[string]any)
+	lines, _ := got["transcript"].(map[string]any)["lines"].([]any)
+	if v["subtitles"] != "video.edit1.en.vtt" || len(lines) != 2 || lines[1].(map[string]any)["text"] != "Wave at the lens" {
+		t.Errorf("answer: %v", got)
+	}
+	res, err := fam.c.Get(srv.URL + "/media/" + id + "/subtitles?f=video.edit1.en.vtt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	vtt, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if !strings.Contains(string(vtt), "\nWave at the lens\n") || strings.Contains(string(vtt), "camera") {
+		t.Errorf("subtitles served after the fix:\n%s", vtt)
+	}
+	if _, r := fam.do("GET", "/api/videos?q=lens", nil); r["total"] != 1.0 {
+		t.Errorf("search finds the fixed words: %v", r["total"])
+	}
+	_, h := admin.do("GET", "/api/admin/videos/"+id+"/history", nil)
+	if changes, _ := h["changes"].([]any); len(changes) != 1 {
+		t.Errorf("history: %v", h)
+	} else if c := changes[0].(map[string]any); c["field"] != "subtitles" || c["lines"] != 1.0 || c["restorable"] != false ||
+		c["by"].(map[string]any)["name"] != "Alex" {
+		t.Errorf("the fix in the history: %v", c)
+	}
+
+	// Fixes for the subtitles as they were, or that aren't only words, are refused.
+	_, now := fam.do("GET", "/api/videos/"+id+"/transcript", nil)
+	for what, body := range map[string]map[string]any{
+		"old subtitles": fix(before, 0, "Hi there"),
+		"no such line":  fix(now, 2, "Hi there"),
+		"a time":        fix(now, 0, "00:01.000 --> 00:02.000"),
+		"a long line":   fix(now, 0, strings.Repeat("Hi there. ", 60)),
+	} {
+		if code, r := admin.do("PATCH", "/api/admin/videos/"+id+"/transcript", body); code != 400 || r["error"] == nil {
+			t.Errorf("%s: %d %v", what, code, r)
 		}
 	}
 }

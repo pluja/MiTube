@@ -263,7 +263,9 @@ its `model`, the task `runs` it did it in and, for a suggestion someone accepted
 AI wrote it, their `account` and `name`) or MiTube (`"mitube"`): what it changes by itself in a
 video it had read before, such as a date from the camera when a newer MiTube reads the file again, or
 the people whose faces were named. What MiTube fills in for a new video isn't listed; the details an
-upload was given are, without `old`. The 200 newest changes are kept.
+upload was given are, without `old`. Lines of the subtitles fixed by hand are listed too, as a change
+of `"field": "subtitles"` from one file to the other, with how many `lines` were fixed; it can't be
+restored. The 200 newest changes are kept.
 
 ### The data folder
 
@@ -498,6 +500,10 @@ MITUBE_TRANSCRIPTION_LANGUAGES=es,ca,en                     # optional: the lang
   its time, next to the video (under it on a narrow screen). A line plays the video from there; as
   it plays, the line being said is marked and kept in view, unless you scrolled the list in the
   last few seconds. Its search box keeps the lines that say something, whatever the accents.
+- **Fixing lines:** admins get *Edit* in the transcript to fix the words of any line; its times stay,
+  and a line left empty is taken out. Saving writes the subtitles under a new name,
+  `video.edit1.es.vtt` (then `edit2`…), as MiTube writes WebVTT (each line on one row, without
+  styling or positions), removes the old file and lists the fix in the video's history.
 - Only the sound is sent, as a small speech-quality copy (about 7 MB an hour). The edit page names the
   service it goes to.
 - Whisper invents words over music and noise ("Thanks for watching", often in Japanese or Russian).
@@ -786,7 +792,8 @@ accepts a guest session, but only for that guest's one video.
 | POST | `/api/guest/open` | open a guest link (with PIN) |
 | GET | `/api/videos?q=&tag=&year=&person=&source=&place=&camera=&from=&to=&event=&liked=&order=&offset=&limit=` | list / search: best match first (newest first without `q`), or `order=newest` / `oldest`; `liked=1` keeps the videos the asking user liked; videos found by what's in their pictures follow, with `seenAt` (seconds); one found by what's said in it has `saidAt` (seconds); `picturesFailed` if the pictures couldn't be searched |
 | GET | `/api/videos/{id}` | one video + likes/views + related |
-| GET | `/api/videos/{id}/transcript` | its subtitles as `{subtitles, lines: [{start, end, text}]}`, the file and its lines, times in seconds (family only) |
+| GET | `/api/videos/{id}/transcript` | its subtitles as `{subtitles, version, lines: [{start, end, text}]}`, the file, a `version` of its contents and its lines, times in seconds (family only) |
+| PATCH | `/api/admin/videos/{id}/transcript` | fix lines of its subtitles: `{version, lines: [{line, text}]}`, `line` counting from 0 in that version and `text` its new words (`""` takes it out); answers `{video, transcript}` (admin) |
 | GET/POST/PATCH/DELETE | `/api/videos/{id}/comments[/{cid}]` | comments |
 | PUT | `/api/videos/{id}/like` · POST `/api/videos/{id}/view` | likes, views |
 | GET | `/api/progress` · PUT `/api/progress/{id}` | where you stopped watching |

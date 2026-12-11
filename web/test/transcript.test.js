@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { lineAt, searchLines } from '../src/lib/transcript.js';
+import { changedLines, lineAt, searchLines } from '../src/lib/transcript.js';
 
 const lines = [
   { start: 1, end: 3, text: 'Who brought the basket?' },
@@ -28,5 +28,20 @@ describe('searchLines', () => {
     assert.deepEqual(searchLines(lines, 'THE').map((l) => [l.index, l.range]), [[0, [12, 15]], [1, [5, 8]]]);
     assert.deepEqual(searchLines(lines, 'mas fresas').map((l) => [l.index, l.line.text.slice(...l.range)]), [[2, 'Más fresas']]);
     assert.deepEqual(searchLines(lines, 'kiwi'), []);
+  });
+});
+
+describe('changedLines', () => {
+  it('lists the lines whose words changed, tidied, by their place', () => {
+    const texts = ['Who brought the basket?', '  Pass the  strawberries,\nMaya ', '  Más fresas, por favor!'];
+    assert.deepEqual(changedLines(lines, texts), [{ line: 2, text: 'Más fresas, por favor!' }]);
+  });
+
+  it('takes out a line left empty', () => {
+    assert.deepEqual(changedLines(lines, [' ', lines[1].text, lines[2].text]), [{ line: 0, text: '' }]);
+  });
+
+  it('is empty while nothing changed', () => {
+    assert.deepEqual(changedLines(lines, lines.map((l) => l.text)), []);
   });
 });

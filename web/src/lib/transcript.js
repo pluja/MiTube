@@ -14,3 +14,17 @@ export function searchLines(lines, query) {
   if (!query.trim()) return all;
   return all.map((item) => ({ ...item, range: findIn(item.line.text, query) })).filter((item) => item.range);
 }
+
+/** The longest line someone may write, in letters, as the server takes it. */
+export const MAX_LINE = 500;
+
+const tidy = (text) => text.trim().replace(/\s+/g, ' ');
+
+/**
+ * The lines whose words someone changed, as fixes for the server: [{ line, text }],
+ * line being its place in lines and text its new words, '' to take it out.
+ * texts: the words of each line, as they're being fixed.
+ */
+export function changedLines(lines, texts) {
+  return lines.flatMap((line, index) => (tidy(texts[index]) === tidy(line.text) ? [] : [{ line: index, text: tidy(texts[index]) }]));
+}

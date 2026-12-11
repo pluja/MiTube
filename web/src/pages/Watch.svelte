@@ -29,6 +29,8 @@
   const listId = $derived(query().get('list'));
   let castOpen = $state(false);
   let transcriptOpen = $state(false);
+  let transcriptDraft = $state(null); // the lines an admin is fixing, kept when the layout changes
+  let transcriptPanel = $state();
   // The same query as the layout's below: in one column, the playlist comes
   // before the comments rather than after them.
   const twoColumns = new MediaQuery('min-width: 1017px');
@@ -45,6 +47,7 @@
     error = '';
     castOpen = false;
     transcriptOpen = false;
+    transcriptDraft = null;
     api.video(want)
       .then((r) => { if (want === id) data = r; })
       .catch((e) => {
@@ -73,13 +76,17 @@
     try {
       const { video: v } = await api.video(id);
       failing = false;
-      if (v.id !== data?.video.id) return;
-      data.video = v;
-      if (player.video?.id === v.id && (v.web || v.subtitles !== player.video.subtitles)) player.video = v;
+      takeVideo(v);
     } catch (e) {
       if (!failing) showToast(e.message);
       failing = true;
     }
+  }
+  // Another video may have opened meanwhile, before a late answer or a saved transcript fix.
+  function takeVideo(v) {
+    if (v.id !== data?.video.id) return;
+    data.video = v;
+    if (player.video?.id === v.id && (v.web || v.subtitles !== player.video.subtitles)) player.video = v;
   }
 
   // The player reports the new count once this visit is counted as a view.
@@ -135,14 +142,16 @@
           </p>
           {#if v.captions}
             <div class="transcript-toggle">
-              <Button size="sm" icon="captions" pressed={transcriptOpen} onclick={() => (transcriptOpen = !transcriptOpen)}>Transcript</Button>
+              <Button size="sm" icon="captions" pressed={transcriptOpen} onclick={() => (transcriptOpen ? transcriptPanel.close() : (transcriptOpen = true))}>Transcript</Button>
             </div>
           {/if}
           <Chapters video={v} />
           <Cast video={v} cast={data.cast} bind:open={castOpen} />
           {#if data.social.likes.length}<p class="liked-by">{likedBy(data.social.likes)}</p>{/if}
           {#if transcriptOpen && v.captions && !twoColumns.current}
-            <div class="panel"><Transcript video={v} onclose={() => (transcriptOpen = false)} /></div>
+            <div class="panel">
+              <Transcript bind:this={transcriptPanel} bind:draft={transcriptDraft} video={v} onclose={() => (transcriptOpen = false)} onsaved={takeVideo} />
+            </div>
           {/if}
           {#if listId && !twoColumns.current}<div class="queue"><PlaylistQueue {listId} currentId={id} /></div>{/if}
           <Comments videoId={v.id} count={data.social.comments} />
@@ -154,7 +163,9 @@
 
     <aside class="secondary" aria-label="Up next">
       {#if transcriptOpen && data?.video.captions && twoColumns.current}
-        <div class="panel"><Transcript video={data.video} onclose={() => (transcriptOpen = false)} /></div>
+        <div class="panel">
+          <Transcript bind:this={transcriptPanel} bind:draft={transcriptDraft} video={data.video} onclose={() => (transcriptOpen = false)} onsaved={takeVideo} />
+        </div>
       {/if}
       {#if listId && twoColumns.current}<PlaylistQueue {listId} currentId={id} />{/if}
       {#if data}

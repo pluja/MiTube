@@ -164,20 +164,29 @@ func (l *Library) EditMeta(id string, by Author, fn func(*Meta) error) (Video, e
 
 // EditMetas is UpdateMetas for videos' details, recorded as EditMeta does.
 func (l *Library) EditMetas(ids []string, by Author, fn func(id string, m *Meta) error) (updated map[string]Video, failed map[string]error) {
-	return l.updateMetas(ids, by.everyField, fn)
+	return l.updateMetas(ids, detailsBy(by.everyField), fn)
 }
 
 // EditMetaAs is EditMeta where who made a change depends on its field:
 // "title", "description", "tags"…
 func (l *Library) EditMetaAs(id string, by func(field string) Author, fn func(*Meta) error) (Video, error) {
-	updated, failed := l.updateMetas([]string{id}, by, func(_ string, m *Meta) error { return fn(m) })
+	updated, failed := l.updateMetas([]string{id}, detailsBy(by), func(_ string, m *Meta) error { return fn(m) })
 	return updated[id], failed[id]
 }
 
-// updateMetas adds what changes in the details to history.json as made by
-// who by says, unless by is nil. The history.json files are saved with the
-// meta.json files, after them.
-func (l *Library) updateMetas(ids []string, by func(field string) Author, fn func(id string, m *Meta) error) (updated map[string]Video, failed map[string]error) {
+// recorder is what of a change to a video's meta.json goes in its
+// history.json.
+type recorder func(was, now Meta) ([]Change, error)
+
+// detailsBy records what changes in the details, as made by who by says.
+func detailsBy(by func(field string) Author) recorder {
+	return func(was, now Meta) ([]Change, error) { return changesBetween(was, now, by) }
+}
+
+// updateMetas adds to history.json what record says of each change, unless
+// record is nil. The history.json files are saved with the meta.json
+// files, after them.
+func (l *Library) updateMetas(ids []string, record recorder, fn func(id string, m *Meta) error) (updated map[string]Video, failed map[string]error) {
 	l.metaMu.Lock()
 	defer l.metaMu.Unlock()
 	updated, failed = map[string]Video{}, map[string]error{}
@@ -217,8 +226,8 @@ func (l *Library) updateMetas(ids []string, by func(field string) Author, fn fun
 			after, err = atomicfile.JSON(&m)
 		}
 		var recorded []Change
-		if err == nil && by != nil {
-			recorded, err = changesBetween(was, m, by)
+		if err == nil && record != nil {
+			recorded, err = record(was, m)
 		}
 		switch {
 		case err != nil:
