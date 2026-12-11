@@ -22,6 +22,8 @@
 
   // The dialog is made for one group, and made again for the next.
   let name = $state(untrack(() => group.person || group.guess || ''));
+  let choice = $state(''); // the name as Enter would take it: the highlighted suggestion, if any
+  const who = $derived((choice || name).trim());
   let out = $state(new Set());
   let busy = $state(false);
   let error = $state(''); // said here: a toast would be behind the dialog
@@ -69,7 +71,6 @@
 
   function save(e) {
     e?.preventDefault();
-    const who = name.trim();
     if (!who || !chosen.length || busy) return;
     // Unticked faces were offered as this person: they aren't, so stop asking.
     const rejected = group.person && who.toLowerCase() === group.person.toLowerCase() ? left : [];
@@ -100,7 +101,7 @@
     <p class="last">{last.message}. <button type="button" onclick={undoLast}>Undo</button></p>
   {/if}
   <form class="name" onsubmit={save}>
-    <TextField label="Name" bind:value={name} suggestions={names} autofocus placeholder="Type a name"
+    <TextField label="Name" bind:value={name} bind:choice suggestions={names} autofocus placeholder="Type a name"
       hint={group.guess && !group.person ? `Most of these videos are tagged ${group.guess}.` : ''} />
   </form>
 
@@ -144,8 +145,8 @@
         title="Strangers, or things that aren't faces">{group.faces.length === 1 ? 'Hide' : `Hide ${chosen.length === group.faces.length ? 'all' : plural(chosen.length, 'face')}`}</Button>
     </div>
     {#if onskip}<Button variant="ghost" disabled={busy} onclick={onskip}>Skip</Button>{/if}
-    <Button variant="filled" disabled={busy || !name.trim() || !chosen.length} onclick={save}>
-      {busy ? 'Saving…' : name.trim() ? `This is ${name.trim()}` : 'Type a name'}
+    <Button variant="filled" disabled={busy || !who || !chosen.length} onclick={save}>
+      {busy ? 'Saving…' : who ? `This is ${who}` : 'Type a name'}
     </Button>
   {/snippet}
 </Dialog>

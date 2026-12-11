@@ -1,9 +1,10 @@
 <!--
   suggestions: offered as you type (see Combobox); other text is fine too.
+  choice: with suggestions, what Enter would take now (see Combobox).
 -->
 <script>
   import Combobox from './Combobox.svelte';
-  let { label, value = $bindable(''), error = '', hint = '', multiline = false, suggestions, ...rest } = $props();
+  let { label, value = $bindable(''), choice = $bindable(''), error = '', hint = '', multiline = false, suggestions, ...rest } = $props();
   const id = $props.id();
   const describedby = $derived(error || hint ? `${id}-msg` : undefined);
 </script>
@@ -13,7 +14,7 @@
   {#if multiline}
     <textarea {id} bind:value aria-invalid={error ? 'true' : undefined} aria-describedby={describedby} {...rest}></textarea>
   {:else if suggestions}
-    <Combobox {id} bind:value {suggestions} aria-invalid={error ? 'true' : undefined} aria-describedby={describedby} {...rest} />
+    <Combobox {id} bind:value bind:choice {suggestions} aria-invalid={error ? 'true' : undefined} aria-describedby={describedby} {...rest} />
   {:else}
     <input {id} bind:value aria-invalid={error ? 'true' : undefined} aria-describedby={describedby} {...rest} />
   {/if}

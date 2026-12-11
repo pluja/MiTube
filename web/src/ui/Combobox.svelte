@@ -5,6 +5,9 @@
   Enter keeps what's typed. A pick sets value, then calls onpick(it). Enter
   then goes on to onkeydown and the field's default (a form submits), so one
   key picks a name and saves it. A click only picks; Escape closes the list.
+  Leaving the field takes the highlighted suggestion too, as Enter would,
+  unless nothing was typed (↓ on an empty field only shows them all).
+  choice: what Enter or leaving would take now, for a button to name it.
   anchor: what the list lines up under (default: the input).
   prefix: shown before each suggestion, and ignored at the start of what's typed.
   rest: on the input, which takes its look from the field around it.
@@ -14,7 +17,7 @@
   import OptionList from './OptionList.svelte';
   import { suggest } from '../lib/fuzzy.js';
 
-  let { value = $bindable(''), suggestions = [], prefix = '', anchor, onpick, onkeydown, oninput, onblur, ...rest } = $props();
+  let { value = $bindable(''), choice = $bindable(''), suggestions = [], prefix = '', anchor, onpick, onkeydown, oninput, onblur, ...rest } = $props();
   const listId = $props.id();
   const LIMIT = 50;
   const PAGE = 10;
@@ -31,6 +34,8 @@
     ? { text: `${ADD}${prefix}${text}” as new`, range: [ADD.length, ADD.length + prefix.length + text.length], divider: true }
     : { text: prefix + text, range: range && [range[0] + prefix.length, range[1] + prefix.length] })));
   const shown = $derived(entries.length > 0);
+  const highlighted = $derived(shown ? entries[active]?.value : undefined);
+  $effect(() => { choice = highlighted ?? value; });
   const moves = { ArrowDown: 1, ArrowUp: -1, PageDown: PAGE, PageUp: -PAGE };
 
   function pick(index) {
@@ -76,7 +81,7 @@
   autocomplete="off" {...rest}
   oninput={(e) => { open = true; everything = false; active = 0; oninput?.(e); }}
   onkeydown={keydown}
-  onblur={(e) => { open = false; onblur?.(e); }} />
+  onblur={(e) => { if (highlighted !== undefined && query.trim()) value = highlighted; open = false; onblur?.(e); }} />
 {#if shown}
   <Popup anchor={anchor ?? input}>
     <OptionList id={listId} label="Suggestions" {items} {active} onpick={pick} />
