@@ -68,7 +68,7 @@
       {#each data.items as v, i (v.id)}
         <li>
           <span class="n">{i + 1}</span>
-          <div class="card"><VideoCard video={v} variant="compact" /></div>
+          <div class="card"><VideoCard video={v} variant="compact" href={watchUrl(v.id, id)} /></div>
           {#if p.canEdit}
             <div class="tools">
               <Button variant="ghost" size="sm" icon="chevron-up" label="Move up" disabled={i === 0} onclick={() => run(() => move(p, i, -1))} />
