@@ -51,6 +51,14 @@ export function byScreenTime(video, cast = []) {
     .sort((a, b) => b.seconds - a.seconds);
 }
 
+/** Whom name can be merged into, as options for a Select: everyone else, with the videos they're in or filmed. */
+export function mergeTargets(people, name) {
+  const lower = name.toLowerCase();
+  return people
+    .filter((p) => p.name.toLowerCase() !== lower)
+    .map((p) => ({ value: p.name, label: p.name, count: p.videos + p.filmed }));
+}
+
 /** "5 videos · 3 filmed": where someone appears, and what they shot. */
 export function credits(person) {
   const parts = [person.videos && plural(person.videos, 'video'), person.filmed && `${person.filmed} filmed`];

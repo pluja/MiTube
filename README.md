@@ -392,6 +392,14 @@ Set `MITUBE_TRANSCODE=off` to never make copies of either kind.
   optional birthday, which shows their age in each video ("Maya (5)"). Admins can link a profile to a
   family account: that person's photo then appears next to their comments, their profile lists their
   recent comments, and they can edit their own profile. Admins edit any profile.
+- **Renaming and merging:** names are typed on each video, so a typo ("Grandama") quietly becomes a
+  second person. On a person's page, admins can *Rename* them, which changes the name on every
+  video (as people in it and as who filmed it), on their faces and on their profile, photo
+  included; or *Merge* them *into* someone else: their videos and faces get the other name (once,
+  on a video that had both), and the other person's profile is kept, taking what it lacks (photo,
+  bio, birthday, linked account) from theirs. A merge can't be undone in one step, so it asks
+  first. Each video's history shows who renamed what. If a rename stops part way (a full disk, a
+  damaged `history.json`), it says what's left, and trying again finishes it.
 - **Filmed by:** the person behind the camera is the one who never appears. A video can list several
   authors (who shot it, who edited it); they are shown under the video, found by search, offered as a
   filter, and listed on the People page even if they are in no video. Their page shows both what
@@ -789,6 +797,7 @@ accepts a guest session, but only for that guest's one video.
 | GET | `/api/people[/{name}[/comments]]` | people with video counts; one profile; their comments |
 | PUT | `/api/people/{name}` · `/api/people/{name}/photo` | profile (bio, birthday) · photo. Admin or the linked person |
 | PUT | `/api/admin/people/{name}/account` | link a profile to a family account (admin) |
+| POST | `/api/admin/people/{name}/rename` | `{to, merge}`: rename someone everywhere (videos' people and who filmed them, in each video's history; faces; profile and photo), answering the person. Onto someone else's name it merges the two, refused with 409 unless `merge` is set. If it stops part way it answers 500 with what's left; asking again finishes it (admin) |
 | GET | `/api/playlists[/{id}]` | playlists you can see; one with its videos |
 | POST/PUT/DELETE | `/api/playlists[/{id}]` | create; update (title, description, visibility, order); delete. Owner, or admin for family playlists |
 | — | `/api/admin/users`, `/invites`, `/guest-links` | admin |

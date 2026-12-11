@@ -4,11 +4,15 @@
   import Chip from '../ui/Chip.svelte';
   import ChipSelect from '../ui/ChipSelect.svelte';
   import EmptyState from '../ui/EmptyState.svelte';
+  import Menu from '../ui/Menu.svelte';
+  import MenuItem from '../ui/MenuItem.svelte';
   import VideoGrid from '../parts/VideoGrid.svelte';
   import PersonDialog from '../parts/PersonDialog.svelte';
+  import PersonNameDialog from '../parts/PersonNameDialog.svelte';
   import { api } from '../lib/api.js';
   import { pageData } from '../lib/pageData.svelte.js';
   import { keep, recall } from '../lib/pageMemory.js';
+  import { isAdmin } from '../lib/session.svelte.js';
   import { setTitle, watchUrl, query, navigate, personUrl } from '../lib/router.svelte.js';
   import { ageAt, credits } from '../lib/people.js';
   import { fullDate, isoDate, relTime } from '../lib/format.js';
@@ -21,6 +25,8 @@
   const person = $derived(page.data?.person);
   const comments = $derived(page.data?.comments ?? []);
   let editing = $state(false);
+  let naming = $state(false);
+  let nameMode = $state('rename'); // rename | merge
   let chosen = $state(recall('chosen') ?? null); // person: videos they are in; author: videos they filmed
   keep('chosen', () => chosen);
 
@@ -31,6 +37,11 @@
   // In the address, so it stays when coming back from a video.
   const order = $derived(query().get('order') ?? '');
   const setOrder = (v) => navigate(personUrl(name) + (v ? `?order=${v}` : ''), { replace: true });
+
+  function changeName(mode) {
+    nameMode = mode;
+    naming = true;
+  }
 </script>
 
 <div class="person">
@@ -44,7 +55,16 @@
         {#if person?.accountName} · signs in as {person.accountName}{/if}
       </p>
       {#if person?.bio}<p class="bio">{person.bio}</p>{/if}
-      {#if person?.canEdit}<Button size="sm" icon="edit" onclick={() => (editing = true)}>Edit profile</Button>{/if}
+      <div class="actions">
+        {#if person?.canEdit}<Button size="sm" icon="edit" onclick={() => (editing = true)}>Edit profile</Button>{/if}
+        {#if person && isAdmin()}
+          <Menu align="left">
+            {#snippet trigger({ toggle })}<Button size="sm" variant="ghost" icon="more" label="Rename or merge" onclick={toggle} />{/snippet}
+            <MenuItem icon="edit" onclick={() => changeName('rename')}>Rename</MenuItem>
+            <MenuItem icon="merge" onclick={() => changeName('merge')}>Merge into…</MenuItem>
+          </Menu>
+        {/if}
+      </div>
     </div>
   </header>
 
@@ -77,6 +97,9 @@
 </div>
 
 {#if person}<PersonDialog bind:open={editing} {person} onsaved={(p) => (page.data.person = p)} />{/if}
+{#if person && isAdmin()}
+  <PersonNameDialog bind:open={naming} {name} mode={nameMode} ondone={(p) => navigate(personUrl(p.name), { replace: true })} />
+{/if}
 
 <style>
   .person { padding: var(--sp-5) var(--gutter) var(--sp-6); max-width: 1800px; margin: 0 auto; }
@@ -85,6 +108,7 @@
   h1 { font-size: var(--fs-2xl); }
   .meta { color: var(--text-2); }
   .bio { white-space: pre-wrap; max-width: 680px; }
+  .actions { display: flex; align-items: center; gap: var(--sp-2); }
   h2 { font-size: var(--fs-lg); margin-bottom: var(--sp-4); }
   .shown { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-4); }
   .shown h2 { margin: 0 var(--sp-2) 0 0; }

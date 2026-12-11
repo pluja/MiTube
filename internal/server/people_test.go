@@ -1,0 +1,146 @@
+package server
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"mitube/internal/atomicfile"
+	"mitube/internal/faces"
+	"mitube/internal/library"
+)
+
+// familyVideosIn adds videos that need no probing, each with its people,
+// who filmed it, and faces named as given.
+func familyVideosIn(t *testing.T, root string, videos map[string]struct{ people, authors, faces []string }) {
+	t.Helper()
+	for id, v := range videos {
+		dir := filepath.Join(root, id)
+		os.MkdirAll(dir, 0o755)
+		os.WriteFile(filepath.Join(dir, "video.mp4"), []byte("not really a video"), 0o644)
+		meta, _ := json.Marshal(map[string]any{"title": id, "date": id[:10], "video": "video.mp4", "duration": 10,
+			"videoCodec": "h264", "probed": 99, "people": v.people, "authors": v.authors})
+		os.WriteFile(filepath.Join(dir, library.MetaFile), meta, 0o644)
+		if len(v.faces) == 0 {
+			continue
+		}
+		f := faces.File{Version: 3, Model: "test", Scan: "s1", Added: v.faces}
+		for i, name := range v.faces {
+			f.Faces = append(f.Faces, faces.Face{At: float64(i), To: float64(i + 1), Seen: 4, Side: 100, Person: name})
+		}
+		if err := atomicfile.WriteJSON(filepath.Join(dir, library.FacesFile), f, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestRenameAndMergePeople(t *testing.T) {
+	type names = struct{ people, authors, faces []string }
+	var root string
+	srv, st := setupServerWith(t, library.Options{}, func(d *Deps) {
+		root = d.Library.Root
+		familyVideosIn(t, root, map[string]names{
+			"2026-02-01_garden": {people: []string{"Grandama", "Ana"}, authors: []string{"Uncle Tom"}, faces: []string{"Grandama"}},
+			"2026-02-02_picnic": {people: []string{"Grandma Rose", "Grandama"}},
+			"2026-02-03_beach":  {people: []string{"Ana"}, authors: []string{"grandama"}},
+		})
+	})
+	admin, fam := adminAndFamilyOn(t, srv, st)
+	rename := func(c *client, from, to string, merge bool) (int, map[string]any) {
+		t.Helper()
+		return c.do("POST", "/api/admin/people/"+url.PathEscape(from)+"/rename", map[string]any{"to": to, "merge": merge})
+	}
+	video := func(id string) map[string]any {
+		t.Helper()
+		_, r := fam.do("GET", "/api/videos/"+id, nil)
+		return r
+	}
+	field := func(id, key string) string { return fmt.Sprint(video(id)["video"].(map[string]any)[key]) }
+	admin.do("PUT", "/api/people/Grandama", map[string]any{"bio": "", "birthday": "1950-03-04"})
+	admin.do("PUT", "/api/people/"+url.PathEscape("Grandma Rose"), map[string]any{"bio": "Loves the garden"})
+
+	if code, _ := rename(fam, "Uncle Tom", "Uncle Thomas", false); code != 403 {
+		t.Errorf("a family member renames someone: %d", code)
+	}
+	if code, _ := rename(newClient(t, srv.URL), "Uncle Tom", "Uncle Thomas", false); code != 401 {
+		t.Errorf("renaming without signing in: %d", code)
+	}
+	for _, c := range []struct {
+		from, to string
+		code     int
+	}{
+		{"Uncle Tom", "  ", 400},
+		{"Uncle Tom", "Uncle Tom", 400},
+		{"Nobody", "Somebody", 404},
+		{"Grandama", "grandma rose", 409}, // that's merging, which must be asked for
+	} {
+		if code, r := rename(admin, c.from, c.to, false); code != c.code {
+			t.Errorf("%s to %q: %d %v, want %d", c.from, c.to, code, r, c.code)
+		}
+	}
+	if field("2026-02-01_garden", "people") != "[Grandama Ana]" {
+		t.Fatalf("a refused rename changed a video: %s", field("2026-02-01_garden", "people"))
+	}
+
+	// Renaming who filmed a video.
+	code, r := rename(admin, "Uncle Tom", "Uncle Thomas", false)
+	if code != 200 || r["name"] != "Uncle Thomas" || r["filmed"] != 1.0 {
+		t.Fatalf("rename: %d %v", code, r)
+	}
+	if got := field("2026-02-01_garden", "authors"); got != "[Uncle Thomas]" {
+		t.Errorf("filmed by, renamed: %s", got)
+	}
+	_, history := admin.do("GET", "/api/admin/videos/2026-02-01_garden/history", nil)
+	if last := history["changes"].([]any)[0].(map[string]any); last["field"] != "authors" || last["by"].(map[string]any)["name"] != "Alex" {
+		t.Errorf("the rename should be in the video's history as the admin's: %v", last)
+	}
+
+	// A merge that stops part way says so, and trying again finishes it.
+	picnic := filepath.Join(root, "2026-02-02_picnic")
+	os.WriteFile(filepath.Join(picnic, library.HistoryFile), []byte("{not json"), 0o644)
+	code, r = rename(admin, "Grandama", "grandma rose", true)
+	if msg := fmt.Sprint(r["error"]); code != 500 || !strings.Contains(msg, "1 of 3 videos") || !strings.Contains(msg, `"2026-02-02_picnic": This video's history.json`) {
+		t.Fatalf("a merge stopped part way: %d %v", code, r)
+	}
+	if got := field("2026-02-02_picnic", "people"); got != "[Grandma Rose Grandama]" {
+		t.Errorf("the video that couldn't be saved: %s", got)
+	}
+	os.Remove(filepath.Join(picnic, library.HistoryFile))
+	if code, r = rename(admin, "Grandama", "grandma rose", true); code != 200 || r["name"] != "Grandma Rose" {
+		t.Fatalf("trying again: %d %v", code, r)
+	}
+
+	want := map[string][2]string{
+		"2026-02-01_garden": {"[Grandma Rose Ana]", "[Uncle Thomas]"},
+		"2026-02-02_picnic": {"[Grandma Rose]", "<nil>"}, // once
+		"2026-02-03_beach":  {"[Ana]", "[Grandma Rose]"},
+	}
+	for id, w := range want {
+		if people, authors := field(id, "people"), field(id, "authors"); people != w[0] || authors != w[1] {
+			t.Errorf("%s: people %s, authors %s; want %s, %s", id, people, authors, w[0], w[1])
+		}
+	}
+	if cast := video("2026-02-01_garden")["cast"].([]any); len(cast) != 1 || cast[0].(map[string]any)["name"] != "Grandma Rose" {
+		t.Errorf("her face, merged: %v", cast)
+	}
+	_, rose := fam.do("GET", "/api/people/"+url.PathEscape("Grandma Rose"), nil)
+	if rose["bio"] != "Loves the garden" || rose["birthday"] != "1950-03-04" || rose["videos"] != 2.0 || rose["filmed"] != 1.0 {
+		t.Errorf("Grandma Rose keeps her profile and takes the birthday: %v", rose)
+	}
+	if code, _ := rename(admin, "Grandama", "Grandma Rose", true); code != 404 {
+		t.Errorf("Grandama is gone, yet: %d", code)
+	}
+	res, _ := fam.c.Get(srv.URL + "/api/people")
+	var everyone []map[string]any
+	json.NewDecoder(res.Body).Decode(&everyone)
+	res.Body.Close()
+	for _, p := range everyone {
+		if strings.EqualFold(fmt.Sprint(p["name"]), "Grandama") || p["name"] == "Uncle Tom" {
+			t.Errorf("an old name is still listed: %v", p)
+		}
+	}
+}

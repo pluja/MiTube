@@ -9,10 +9,12 @@
 package people
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -150,13 +152,20 @@ func (st *Store) SetPhoto(name string, r io.Reader, u *auth.User) (Person, error
 func (st *Store) photoPath(name string) string {
 	st.mu.Lock()
 	defer st.mu.Unlock()
+	return st.freePhotoPath(name)
+}
+
+// freePhotoPath is photoPath, where the photos of name and of also are
+// name's to take. Caller holds st.mu.
+func (st *Store) freePhotoPath(name string, also ...string) string {
+	owners := append([]string{name}, also...)
 	base := library.Slug(name)
 	for i := 1; ; i++ {
 		rel := "people/" + base + ".jpg"
 		if i > 1 {
 			rel = fmt.Sprintf("people/%s-%d.jpg", base, i)
 		}
-		if !slices.ContainsFunc(st.list, func(p Person) bool { return p.Photo == rel && !strings.EqualFold(p.Name, name) }) {
+		if !slices.ContainsFunc(st.list, func(p Person) bool { return p.Photo == rel && !library.ContainsFold(owners, p.Name) }) {
 			return rel
 		}
 	}
@@ -176,6 +185,99 @@ func (st *Store) Link(name, accountID, accountName string, u *auth.User) (Person
 		p.AccountID, p.AccountName = accountID, accountName
 		return nil
 	})
+}
+
+// Has says whether name has a profile.
+func (st *Store) Has(name string) bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.index(name) >= 0
+}
+
+// Rename gives from's profile to to. If to has one already, it's kept, and
+// what it lacks (photo, bio, birthday, linked account) is taken from
+// from's: two names for one person become one. A photo goes with its
+// profile and is named after to; one that to doesn't need is removed.
+// Without a profile for from there's nothing to do, so to's comes back as
+// it is: run again after it was done, it changes nothing.
+func (st *Store) Rename(from, to string, u *auth.User) (Person, error) {
+	if !u.IsAdmin() {
+		return Person{}, usererr.Forbidden("Only admins can rename people.")
+	}
+	from, err := library.CleanName(from)
+	if err != nil {
+		return Person{}, err
+	}
+	if to, err = library.CleanName(to); err != nil {
+		return Person{}, err
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	i, j := st.index(from), st.index(to)
+	if i < 0 && j < 0 {
+		return Person{Name: to}, nil
+	}
+	if i < 0 {
+		return st.list[j], nil
+	}
+	old := st.list[i]
+	merging := j >= 0 && j != i
+	kept := old
+	if merging {
+		kept = st.list[j]
+		kept.Bio = cmp.Or(kept.Bio, old.Bio)
+		kept.Birthday = cmp.Or(kept.Birthday, old.Birthday)
+		if kept.AccountID == "" {
+			kept.AccountID, kept.AccountName = old.AccountID, old.AccountName
+		}
+	}
+	kept.Name = to
+	kept.Updated = time.Now().UTC()
+
+	var moved, unneeded string // old's photo: moved to kept.Photo, or not needed by kept
+	switch {
+	case old.Photo == "":
+	case merging && kept.Photo != "":
+		unneeded = old.Photo
+	default:
+		kept.Photo = st.freePhotoPath(to, from)
+		if kept.Photo != old.Photo {
+			moved = old.Photo
+		}
+	}
+	if moved != "" {
+		err := atomicfile.Move(filepath.Join(st.root, moved), filepath.Join(st.root, kept.Photo))
+		switch {
+		case errors.Is(err, os.ErrNotExist): // gone from the disk already: there's no photo to keep
+			log.Printf("people: %s's photo %s is missing, so %s has none", from, moved, to)
+			kept.Photo, moved = "", ""
+		case err != nil:
+			return Person{}, err
+		}
+	}
+
+	next := slices.Clone(st.list)
+	if merging {
+		next[j] = kept
+		next = slices.Delete(next, i, i+1)
+	} else {
+		next[i] = kept
+	}
+	if err := atomicfile.WriteJSON(filepath.Join(st.root, File), next, 0o644); err != nil {
+		if moved != "" {
+			if back := atomicfile.Move(filepath.Join(st.root, kept.Photo), filepath.Join(st.root, moved)); back != nil {
+				log.Printf("people: %s's photo can't go back to %s, so it's lost to the profile: %v", from, moved, back)
+			}
+		}
+		return Person{}, err
+	}
+	st.list = next
+	if unneeded != "" && unneeded != kept.Photo {
+		if err := os.Remove(filepath.Join(st.root, unneeded)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Printf("people: %s's photo %s stays, though no one has it now: %v", from, unneeded, err)
+		}
+	}
+	return kept, nil
 }
 
 // The profile is created on first edit.

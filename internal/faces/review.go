@@ -337,6 +337,7 @@ func (s *Service) change(refs []Ref, decide func(*Face, State), to ...State) ([]
 		if len(d.changed) == 0 {
 			continue
 		}
+		iv.edits++
 		for _, e := range d.changed {
 			s.idx.remove(e)
 			decide(e.face, target[e.ref()])

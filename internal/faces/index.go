@@ -36,6 +36,9 @@ type indexed struct {
 	scanned    bool
 	unreadable bool // faces.json is there but can't be read: it's left as it is
 	entries    []*entry
+	// Counts the decisions taken on its faces in place, so work done
+	// without the lock can tell it decided about meanwhile.
+	edits int
 }
 
 type entry struct {

@@ -10,7 +10,7 @@ registerHooks({
     specifier.endsWith('/store.svelte.js') ? { url: storeStandIn, shortCircuit: true } : nextResolve(specifier, context),
 });
 const { store } = await import(storeStandIn);
-const { ageAt, byScreenTime, credits, nextBirthday, personOf, photoOf } = await import('../src/lib/people.js');
+const { ageAt, byScreenTime, credits, mergeTargets, nextBirthday, personOf, photoOf } = await import('../src/lib/people.js');
 
 describe('personOf', () => {
   const ana = { name: 'Ana', accountId: 'u1', photo: '/media/people/ana.jpg' };
@@ -124,5 +124,20 @@ describe('credits', () => {
     assert.equal(credits({ videos: 1 }), '1 video');
     assert.equal(credits({ filmed: 2 }), '2 filmed');
     assert.equal(credits({}), '0 videos');
+  });
+});
+
+describe('mergeTargets', () => {
+  it('offers everyone else, with all their videos', () => {
+    const people = [
+      { name: 'Grandma Rose', videos: 12, filmed: 3 },
+      { name: 'grandama', videos: 2, filmed: 0 },
+      { name: 'Uncle Tom', videos: 0, filmed: 4 },
+    ];
+    assert.deepEqual(mergeTargets(people, 'Grandama'), [
+      { value: 'Grandma Rose', label: 'Grandma Rose', count: 15 },
+      { value: 'Uncle Tom', label: 'Uncle Tom', count: 4 },
+    ]);
+    assert.deepEqual(mergeTargets([], 'Grandama'), []);
   });
 });

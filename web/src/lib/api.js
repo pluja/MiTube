@@ -63,6 +63,8 @@ export const api = {
   setProfile: (name, profile) => req('PUT', `/api/people/${enc(name)}`, profile),
   setPhoto: (name, file) => send('PUT', `/api/people/${enc(name)}/photo`, file),
   linkPerson: (name, accountId) => req('PUT', `/api/admin/people/${enc(name)}/account`, { accountId }),
+  /** Everywhere; onto someone else's name only with merge (else 409), which makes them one person. Answers the person. */
+  renamePerson: (name, to, { merge = false } = {}) => req('POST', `/api/admin/people/${enc(name)}/rename`, { to, merge }),
   playlist: (id) => req('GET', `/api/playlists/${enc(id)}`),
   createPlaylist: (edit) => req('POST', '/api/playlists', edit),
   /** Replaces title, description, visibility and the whole video order. */

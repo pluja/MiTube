@@ -2,7 +2,10 @@ package server
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
+	"log"
+	"maps"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -14,6 +17,7 @@ import (
 	"mitube/internal/library"
 	"mitube/internal/people"
 	"mitube/internal/social"
+	"mitube/internal/usererr"
 )
 
 type personView struct {
@@ -118,6 +122,104 @@ func (s *Server) linkPerson(w http.ResponseWriter, r *http.Request, u *auth.User
 	}
 	p, err := s.people.Link(r.PathValue("name"), body.AccountID, accountName, u)
 	s.writePerson(w, u, p, err)
+}
+
+// renamePerson changes a person's name everywhere: in their videos'
+// people and authors (as the admin's change, in each video's history), on
+// their faces, and on their profile. Onto someone else's name, it merges
+// the two, which the request must say. Each step does only what's left, so
+// after a failure part way, trying again finishes the job.
+func (s *Server) renamePerson(w http.ResponseWriter, r *http.Request, u *auth.User) {
+	var body struct {
+		To    string `json:"to"`
+		Merge bool   `json:"merge"`
+	}
+	if !readJSON(w, r, &body) {
+		return
+	}
+	from, err := library.CleanName(r.PathValue("name"))
+	if err != nil {
+		fail(w, http.StatusBadRequest, err)
+		return
+	}
+	to, err := library.CleanName(body.To)
+	if err != nil {
+		fail(w, http.StatusBadRequest, err)
+		return
+	}
+	if to == from {
+		writeErr(w, http.StatusBadRequest, "That's their name already.")
+		return
+	}
+	if !s.isSomeone(from) {
+		writeErr(w, http.StatusNotFound, fmt.Sprintf("No one is called %s.", from))
+		return
+	}
+	merging := !strings.EqualFold(from, to) && s.isSomeone(to)
+	if merging && !body.Merge {
+		writeErr(w, http.StatusConflict, fmt.Sprintf("%s is already someone. To make them one person, merge %s into %s.", to, from, to))
+		return
+	}
+	if merging {
+		to = s.spelling(to)
+	}
+
+	var unfinished []string
+	reason := "" // why the first video that failed did, if it's written for people
+	changed, failed := s.lib.RenamePerson(from, to, library.ByPerson(u.ID, u.Name))
+	if len(failed) > 0 {
+		unfinished = append(unfinished, fmt.Sprintf("%d of %d videos", len(failed), len(failed)+len(changed)))
+	}
+	for _, id := range slices.Sorted(maps.Keys(failed)) {
+		log.Printf("server: renaming %s to %s in %s: %v", from, to, id, failed[id])
+		var meant usererr.Error
+		if v, ok := s.lib.Find(id); ok && reason == "" && errors.As(failed[id], &meant) {
+			reason = fmt.Sprintf("%q: %s", v.Title, meant)
+		}
+	}
+	if err := s.faces.RenamePerson(from, to); err != nil {
+		log.Printf("server: renaming %s to %s on their faces: %v", from, to, err)
+		unfinished = append(unfinished, "their faces")
+	}
+	p, err := s.people.Rename(from, to, u)
+	if err != nil {
+		log.Printf("server: renaming %s's profile to %s: %v", from, to, err)
+		unfinished = append(unfinished, "their profile")
+	}
+	s.live.LibraryChanged()
+	if len(unfinished) > 0 {
+		doing := fmt.Sprintf("Renaming %s", from)
+		if merging {
+			doing = fmt.Sprintf("Merging %s into %s", from, to)
+		}
+		writeErr(w, http.StatusInternalServerError, fmt.Sprintf("%s stopped part way: %s still have the old name. %s",
+			doing, strings.Join(unfinished, ", "), cmp.Or(reason, "Try again to finish.")))
+		return
+	}
+	s.writePerson(w, u, p, nil)
+}
+
+// isSomeone: the name is on a video, a profile or a face.
+func (s *Server) isSomeone(name string) bool {
+	return len(s.lib.WithName(name)) > 0 || s.people.Has(name) || s.faces.Mentions(name)
+}
+
+// spelling is how name is written already, on a profile or a video, as
+// names are compared whatever their case.
+func (s *Server) spelling(name string) string {
+	if s.people.Has(name) {
+		return s.people.Get(name).Name
+	}
+	for _, id := range s.lib.WithName(name) {
+		if v, ok := s.lib.Find(id); ok {
+			for _, written := range slices.Concat(v.People, v.Authors) {
+				if strings.EqualFold(written, name) {
+					return written
+				}
+			}
+		}
+	}
+	return name
 }
 
 func (s *Server) writePerson(w http.ResponseWriter, u *auth.User, p people.Person, err error) {
