@@ -1,7 +1,7 @@
 <!--
   Picks one of options, like a <select>, with a list that looks the same in
   every browser. Over 8 options, the list gets a box to filter them that
-  forgives typos.
+  forgives typos; it shows the first 100 that match.
   options: [{ value, label?, count? }]; values of any type, compared with ===.
   name: what a screen reader calls it.
   trigger: a snippet given the attributes to spread on your own button;
@@ -19,6 +19,7 @@
   const FILTER_OVER = 8;
   const PAGE = 10;
   const TYPED_WITHIN = 500; // ms between keys typed as one word
+  const SHOWN_AT_MOST = 100; // more is slow to show, and typing finds the rest
 
   let wrap = $state();
   let button = $state();
@@ -32,7 +33,8 @@
 
   const labelOf = (o) => o.label ?? String(o.value);
   const filterable = $derived(options.length > FILTER_OVER);
-  const shown = $derived(rank(query, options, labelOf));
+  const matches = $derived(rank(query, options, labelOf));
+  const shown = $derived(matches.slice(0, SHOWN_AT_MOST));
   const items = $derived(shown.map((r) => ({ text: r.text, range: r.range, note: r.option.count, selected: r.option.value === value })));
   const current = $derived(options.find((o) => o.value === value));
   const activeId = $derived(open && active >= 0 ? `${listId}-${active}` : undefined);
@@ -196,6 +198,8 @@
       <OptionList id={listId} label={name} {items} {active} onpick={(i) => choose(i, quietly)} onhover={(i) => (active = i)} />
       {#if !shown.length}
         <p class="note">{query.trim() ? `Nothing matches “${query.trim()}”` : 'Nothing to choose from'}</p>
+      {:else if matches.length > shown.length}
+        <p class="note">{matches.length - shown.length} more: type to narrow them down</p>
       {/if}
     </Popup>
   {/if}
