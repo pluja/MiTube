@@ -2,6 +2,7 @@
   import TopBar from './parts/TopBar.svelte';
   import Sidebar from './parts/Sidebar.svelte';
   import Toast from './ui/Toast.svelte';
+  import ConfirmDialog from './ui/ConfirmDialog.svelte';
   import Home from './pages/Home.svelte';
   import Watch from './pages/Watch.svelte';
   import Results from './pages/Results.svelte';
@@ -123,6 +124,7 @@
 
 <div class="mini-dock" bind:this={dock}></div>
 <Toast />
+<ConfirmDialog />
 
 <style>
   .setup-hint { max-width: 480px; margin: 20vh auto; padding: 0 var(--sp-4); text-align: center; }

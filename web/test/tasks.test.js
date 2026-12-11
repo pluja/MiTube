@@ -111,12 +111,14 @@ describe('undo', () => {
   });
 
   it('asks in words that fit what the run did', () => {
-    assert.equal(undoQuestion(run({ title: 'Redo AI titles · applied directly', options: { mode: 'apply' } })),
-      'Undo "Redo AI titles · applied directly"?\n\nWhat it changed in 40 videos goes back to how it was before. Anything changed since is left as it is.');
-    assert.equal(undoQuestion(run({ title: 'Redo AI titles', options: {} })),
-      'Undo "Redo AI titles"?\n\nWhat it changed in 40 videos goes back to how it was before. Anything changed since is left as it is.');
-    assert.equal(undoQuestion(run({ title: 'Suggest titles · for review', options: { mode: 'review' } })),
-      'Undo "Suggest titles · for review"?\n\nWhat was accepted of its suggestions goes back to how it was before. Anything changed since is left as it is, and suggestions still waiting stay in the Inbox.');
+    const applied = 'What it changed in 40 videos goes back to how it was before. Anything changed since is left as it is.';
+    assert.deepEqual(undoQuestion(run({ title: 'Redo AI titles · applied directly', options: { mode: 'apply' } })),
+      { title: 'Undo "Redo AI titles · applied directly"?', message: applied });
+    assert.deepEqual(undoQuestion(run({ title: 'Redo AI titles', options: {} })), { title: 'Undo "Redo AI titles"?', message: applied });
+    assert.deepEqual(undoQuestion(run({ title: 'Suggest titles · for review', options: { mode: 'review' } })), {
+      title: 'Undo "Suggest titles · for review"?',
+      message: 'What was accepted of its suggestions goes back to how it was before. Anything changed since is left as it is, and suggestions still waiting stay in the Inbox.',
+    });
   });
 
   it('says what it put back and what it left', () => {

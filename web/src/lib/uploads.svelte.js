@@ -2,6 +2,7 @@
 // A failed chunk is retried; the server says where to resume.
 import { api } from './api.js';
 import { libraryChanged } from './store.svelte.js';
+import { showUndoWindow } from './toast.svelte.js';
 import { isoDate } from './format.js';
 
 const CHUNK = 8 * 1024 * 1024;
@@ -50,6 +51,7 @@ async function upload(u) {
     if (!u.id) {
       u.id = (await api.startUpload(u.name, u.size)).id;
       if (u.state === 'cancelled') return remove(u); // removed while it was starting: the server has a part to clean up
+      if (u.state !== 'uploading') return; // discarded, and Undo still offered
     }
     let retries = 0;
     while (u.sent < u.size) {
@@ -69,6 +71,7 @@ async function upload(u) {
         u.error = '';
       }
     }
+    if (u.state !== 'uploading') return; // discarded while its last part was on its way
     u.state = 'uploaded';
     if (u.publish) await finish(u);
   } catch (e) {
@@ -99,6 +102,26 @@ export function publish(u) {
 export function retry(u) {
   u.state = 'queued';
   pump();
+}
+
+/**
+ * Takes it off the list at once, but only stops sending it: it's dropped for
+ * good once the chance to undo has passed, and Undo carries on where it was.
+ */
+export function discard(u) {
+  const at = uploads.indexOf(u);
+  if (at < 0) return;
+  const was = u.state;
+  uploads.splice(at, 1);
+  u.state = 'discarded';
+  showUndoWindow(`${was === 'queued' || was === 'uploading' ? 'Cancelled' : 'Discarded'} "${u.name}"`, {
+    undo: () => {
+      u.state = was === 'uploading' ? 'queued' : was;
+      uploads.splice(Math.min(at, uploads.length), 0, u);
+      pump();
+    },
+    commit: () => remove(u),
+  });
 }
 
 export function remove(u) {

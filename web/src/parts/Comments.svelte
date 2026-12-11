@@ -11,6 +11,7 @@
   import { personOf } from '../lib/people.js';
   import { personUrl } from '../lib/router.svelte.js';
   import { showToast } from '../lib/toast.svelte.js';
+  import { confirmDialog } from '../lib/confirm.svelte.js';
 
   let { videoId } = $props();
 
@@ -45,7 +46,8 @@
   }
 
   async function remove(c) {
-    if (!confirm('Delete this comment?' + (c.parent ? '' : ' Replies to it will be deleted too.'))) return;
+    const question = { title: 'Delete this comment?', message: c.parent ? '' : 'Replies to it will be deleted too.', confirmLabel: 'Delete', danger: true };
+    if (!(await confirmDialog(question))) return;
     try {
       await api.deleteComment(videoId, c.id);
       comments = comments.filter((x) => x.id !== c.id && x.parent !== c.id);

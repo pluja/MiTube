@@ -12,6 +12,7 @@
   import { move, removeVideo, describe, visibilityLabel } from '../lib/playlists.js';
   import { relTime, plural } from '../lib/format.js';
   import { showError } from '../lib/toast.svelte.js';
+  import { confirmDialog } from '../lib/confirm.svelte.js';
 
   let { id } = $props();
   let data = $state(null);
@@ -32,7 +33,8 @@
   }
 
   async function remove() {
-    if (!confirm(`Delete the playlist "${p.title}"? The videos themselves stay.`)) return;
+    const question = { title: `Delete the playlist "${p.title}"?`, message: 'The videos themselves stay.', confirmLabel: 'Delete playlist', danger: true };
+    if (!(await confirmDialog(question))) return;
     await run(async () => {
       await api.deletePlaylist(id);
       store.playlists = store.playlists.filter((x) => x.id !== id);

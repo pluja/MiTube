@@ -14,6 +14,7 @@
   import { live } from '../lib/live.svelte.js';
   import { navigate, query } from '../lib/router.svelte.js';
   import { showToast, showError } from '../lib/toast.svelte.js';
+  import { confirmDialog } from '../lib/confirm.svelte.js';
   import { busyQueues, groupCatalog, outcome, startsAtOnce } from '../lib/tasks.js';
 
   let overview = $state(null); // { catalog, runs, queues, paused, history, settings }
@@ -97,7 +98,8 @@
   }
 
   async function controlRun(run, action) {
-    if (action === 'cancel' && !confirm(`Cancel "${run.title}"? What's done stays done.`)) return;
+    const question = { title: `Cancel "${run.title}"?`, message: "What's done stays done.", confirmLabel: 'Cancel the task', cancelLabel: 'Keep it', danger: true };
+    if (action === 'cancel' && !(await confirmDialog(question))) return;
     try {
       await api.controlRun(run.id, action);
     } catch (e) {
@@ -116,8 +118,10 @@
       showError(e.message);
     }
   }
-  function controlQueue(queue, action) {
-    if (action === 'cancel' && !confirm(`Take the ${queue.waiting} waiting out of "${queue.title}"? Tasks waiting there are cancelled.`)) return;
+  async function controlQueue(queue, action) {
+    const question = { title: `Take the ${queue.waiting} waiting out of "${queue.title}"?`, message: 'Tasks waiting there are cancelled.',
+      confirmLabel: 'Take them out', cancelLabel: 'Keep them', danger: true };
+    if (action === 'cancel' && !(await confirmDialog(question))) return;
     update(() => api.controlQueue(queue.name, action));
   }
   const pauseAll = () => update(api.pauseAllTasks);

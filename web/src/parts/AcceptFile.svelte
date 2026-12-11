@@ -8,6 +8,7 @@
   import { api } from '../lib/api.js';
   import { watchVideo } from '../lib/live.svelte.js';
   import { fingerprintState } from '../lib/tasks.js';
+  import { confirmDialog } from '../lib/confirm.svelte.js';
 
   let { video } = $props();
 
@@ -18,7 +19,10 @@
   const listening = $derived(!!shown && !shown.finished);
 
   async function accept() {
-    if (!confirm(`Accept the file of "${video.title}" as it is now?\n\nOnly do this if you replaced it on purpose. Its old fingerprint is forgotten, and a new one taken.`)) return;
+    const question = { title: `Accept the file of "${video.title}" as it is now?`,
+      message: 'Only do this if you replaced it on purpose. Its old fingerprint is forgotten, and a new one taken.',
+      confirmLabel: 'Accept the file', danger: true };
+    if (!(await confirmDialog(question))) return;
     accepting = true;
     error = '';
     try {

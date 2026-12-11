@@ -15,6 +15,7 @@
   import { relTime } from '../lib/format.js';
   import { outcome, skippedByVideo, undoable, undoQuestion, undoText } from '../lib/tasks.js';
   import { showError } from '../lib/toast.svelte.js';
+  import { confirmDialog } from '../lib/confirm.svelte.js';
 
   let { run, kind, onretry } = $props();
   const how = $derived(outcome(run));
@@ -26,7 +27,7 @@
   let undone = $state(null); // the undo's answer: { restored, skipped }
 
   async function undo() {
-    if (!confirm(undoQuestion(run))) return;
+    if (!(await confirmDialog({ ...undoQuestion(run), confirmLabel: 'Undo the run', cancelLabel: 'Keep it', danger: true }))) return;
     undoing = true;
     try {
       undone = await api.undoRun(run.id);

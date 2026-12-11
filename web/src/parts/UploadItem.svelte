@@ -3,7 +3,7 @@
   import Icon from '../ui/Icon.svelte';
   import ProgressBar from '../ui/ProgressBar.svelte';
   import DetailsForm from './DetailsForm.svelte';
-  import { publish, retry, remove } from '../lib/uploads.svelte.js';
+  import { publish, retry, discard } from '../lib/uploads.svelte.js';
   import { bytes } from '../lib/format.js';
   import { watchUrl, editUrl } from '../lib/router.svelte.js';
 
@@ -60,7 +60,7 @@
           <Button icon="refresh" onclick={() => retry(u)}>Retry</Button>
         {/if}
         {#if u.state !== 'done'}
-          <Button variant="ghost" onclick={() => remove(u)}>{u.state === 'uploaded' || u.state === 'failed' ? 'Discard' : 'Cancel'}</Button>
+          <Button variant="ghost" disabled={u.state === 'publishing'} onclick={() => discard(u)}>{u.state === 'uploaded' || u.state === 'failed' ? 'Discard' : 'Cancel'}</Button>
           <Button variant="brand" onclick={() => publish(u)} disabled={u.publish || u.state === 'failed'}>
             {u.publish ? (u.state === 'uploaded' || u.state === 'publishing' ? 'Publishing…' : 'Will publish when uploaded') : 'Publish'}
           </Button>

@@ -13,12 +13,15 @@
   import { watchUrl, playlistUrl } from '../lib/router.svelte.js';
   import { relTime, fullDate, plural } from '../lib/format.js';
   import { copyText } from '../lib/clipboard.js';
-  import { showToast, showError } from '../lib/toast.svelte.js';
+  import { showToast, showError, showUndoWindow } from '../lib/toast.svelte.js';
+  import { confirmDialog } from '../lib/confirm.svelte.js';
+  import { SvelteSet } from 'svelte/reactivity';
 
   let users = $state([]);
   let invites = $state([]);
   let links = $state([]);
   let showRevoked = $state(false);
+  const cancelling = new SvelteSet(); // invites cancelled while Undo is still offered
 
   let inviteOpen = $state(false);
   let inviteRole = $state('family');
@@ -41,11 +44,11 @@
     } catch (e) {
       showError(e.message);
     }
-    load();
+    await load();
   }
   $effect(() => { if (isAdmin()) load(); });
 
-  const pending = $derived(invites.filter((i) => !i.usedBy && new Date(i.expires) > new Date()));
+  const pending = $derived(invites.filter((i) => !i.usedBy && new Date(i.expires) > new Date() && !cancelling.has(i.id)));
   const visibleLinks = $derived(showRevoked ? links : links.filter((l) => l.active));
   const inactiveCount = $derived(links.filter((l) => !l.active).length);
 
@@ -77,14 +80,24 @@
     copied = (await copyText(created.url)) ? 'Link copied' : '';
   }
 
-  function removeUser(u) {
-    if (confirm(`Remove ${u.name}? They'll be signed out everywhere. Their comments stay.`)) change(() => api.removeUser(u.id));
+  async function removeUser(u) {
+    const question = { title: `Remove ${u.name}?`, message: "They'll be signed out everywhere. Their comments stay.", confirmLabel: 'Remove', danger: true };
+    if (await confirmDialog(question)) change(() => api.removeUser(u.id));
   }
 
-  const revokeInvite = (i) => change(() => api.revokeInvite(i.id));
+  // The invite keeps working until the chance to undo has passed.
+  function revokeInvite(i) {
+    cancelling.add(i.id);
+    showUndoWindow(i.resetFor ? `Cancelled the password reset for ${i.resetFor}` : 'Cancelled the invite', {
+      undo: () => cancelling.delete(i.id),
+      commit: () => change(() => api.revokeInvite(i.id)).then(() => cancelling.delete(i.id)),
+    });
+  }
 
-  function revokeLink(l) {
-    if (!confirm(`Switch off this link${l.label ? ` for ${l.label}` : ''}? Anyone using it loses access immediately.`)) return;
+  async function revokeLink(l) {
+    const question = { title: `Switch off this link${l.label ? ` for ${l.label}` : ''}?`, message: 'Anyone using it loses access immediately.',
+      confirmLabel: 'Switch off', danger: true };
+    if (!(await confirmDialog(question))) return;
     change(async () => {
       await api.revokeGuestLink(l.id);
       showToast('Link switched off');

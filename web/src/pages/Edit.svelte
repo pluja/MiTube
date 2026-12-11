@@ -15,6 +15,7 @@
   import { navigate, watchUrl, editUrl, faceKey, faceUrl } from '../lib/router.svelte.js';
   import { libraryChanged, store } from '../lib/store.svelte.js';
   import { showToast, showUndo, showError } from '../lib/toast.svelte.js';
+  import { confirmDialog } from '../lib/confirm.svelte.js';
   import { player, closePlayer } from '../lib/player.svelte.js';
   import { bytes, duration, languageName } from '../lib/format.js';
   import { working } from '../lib/jobs.js';
@@ -147,15 +148,32 @@
     }
   }
 
+  // A source video's file stays where it is, so hiding it can be undone.
+  async function hide() {
+    const { title, decision = '' } = video;
+    try {
+      await api.trashVideo(id);
+    } catch (e) {
+      showError(e.message);
+      return;
+    }
+    libraryChanged();
+    showUndo(`Hid "${title}"`, async () => {
+      await api.decide({ ids: [id], decision });
+      libraryChanged();
+      showToast(`Put back "${title}"`);
+    });
+    navigate('/', { replace: true });
+  }
+
   async function trash() {
-    const question = video.source
-      ? `Hide "${video.title}"?\n\nThe file stays in ${video.source}. You can put it back from the Inbox.`
-      : `Move "${video.title}" to the trash?\n\nThe folder is moved to library/.trash/. Nothing is deleted, and you can move it back by hand.`;
-    if (!confirm(question)) return;
+    const question = { title: `Move "${video.title}" to the trash?`, confirmLabel: 'Move to trash', danger: true,
+      message: 'The folder is moved to library/.trash/. Nothing is deleted, and you can move it back by hand.' };
+    if (!(await confirmDialog(question))) return;
     try {
       await api.trashVideo(id);
       libraryChanged();
-      showToast(video.source ? 'Hidden' : 'Moved to trash');
+      showToast('Moved to trash');
       navigate('/', { replace: true });
     } catch (e) {
       showError(e.message);
@@ -325,7 +343,7 @@
           <h2>Remove</h2>
           {#if video.source}
             <p class="hint">Hides it from MiTube. The file stays in {video.source}; put it back from the Inbox.</p>
-            <Button icon="delete" onclick={trash}>Hide</Button>
+            <Button icon="delete" onclick={hide}>Hide</Button>
           {:else}
             <p class="hint">Moves the folder to <code>library/.trash/</code>. MiTube never deletes your files.</p>
             <Button icon="delete" onclick={trash}>Move to trash</Button>

@@ -1,5 +1,6 @@
 <!--
-  variant: tonal (default) | filled | ghost | brand      size: sm | md | lg
+  variant: tonal (default) | filled | ghost | brand | danger (destroys something)
+  size: sm | md | lg
   pressed: toggle state; sets aria-pressed.
   Without children it becomes a round icon button; pass `label` for a11y.
 -->
@@ -48,6 +49,8 @@
   .filled:hover { opacity: 0.85; }
   .brand { background: var(--brand); color: #fff; }
   .brand:hover { opacity: 0.9; }
+  .danger { background: var(--danger); color: var(--on-danger); }
+  .danger:hover { opacity: 0.9; }
   .pressed :global(svg) { color: var(--brand); }
   .btn:disabled { opacity: 0.4; pointer-events: none; }
 </style>
