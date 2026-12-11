@@ -26,7 +26,14 @@ function failure(path, status, data) {
 }
 
 const enc = encodeURIComponent;
-const qs = (params) => new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== ''));
+// An array is sent as its key once for each of its values.
+function qs(params) {
+  const out = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    for (const one of [value].flat()) if (one != null && one !== '') out.append(key, one);
+  }
+  return out;
+}
 
 export const api = {
   me: () => req('GET', '/api/auth/me'),
@@ -45,7 +52,8 @@ export const api = {
   /** action: name | not | ignore; faces: [{ video, n, scan }]. Answers { before }: the states restoreFaces puts back. */
   decideFaces: (action, faces, name = '') => req('POST', '/api/admin/faces/decide', { action, faces, name }),
   restoreFaces: (states) => req('POST', '/api/admin/faces/decide', { action: 'restore', states }),
-  home: (date) => req('GET', `/api/home?date=${date}`),
+  /** shown: { picks, unwatched, events } ids of the random parts on screen, to keep them. */
+  home: (date, shown) => req('GET', `/api/home?${qs({ date, pick: shown?.picks, unwatched: shown?.unwatched, event: shown?.events })}`),
   events: () => req('GET', '/api/events'),
   event: (id) => req('GET', `/api/events/${enc(id)}`),
   playlists: () => req('GET', '/api/playlists'),

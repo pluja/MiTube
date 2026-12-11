@@ -1,15 +1,11 @@
 // The home page, as /api/home answers it.
 
 /**
- * fresh, but with the parts the server picks at random as shown: a quiet
- * refresh shows what's new without reshuffling what's being looked at.
+ * The ids of the parts the server picked at random, as shown: sent back
+ * with a refresh, they stay (less what's gone or since watched) instead of
+ * being reshuffled under the viewer.
  */
-export function keepShuffled(shown, fresh) {
-  const kept = (shownPart, freshPart) => (shownPart.length ? shownPart : freshPart);
-  return {
-    ...fresh,
-    picks: kept(shown.picks, fresh.picks),
-    unwatched: { ...fresh.unwatched, items: kept(shown.unwatched.items, fresh.unwatched.items) },
-    events: kept(shown.events, fresh.events),
-  };
+export function randomlyShown(home) {
+  const ids = (cards) => cards.map((card) => card.id);
+  return { picks: ids(home.picks), unwatched: ids(home.unwatched.items), events: ids(home.events) };
 }
