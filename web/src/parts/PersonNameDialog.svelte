@@ -2,6 +2,12 @@
   Renames someone everywhere or, with mode "merge", makes them one person
   with someone else. ondone(person) gets whom they are now.
 -->
+<script module>
+  // Renames that stopped part way, by the name renamed in lower case, while
+  // the app is open: reopened, the dialog still offers to finish them.
+  const unfinishedRenames = new Map();
+</script>
+
 <script>
   import { untrack } from 'svelte';
   import Dialog from '../ui/Dialog.svelte';
@@ -27,7 +33,9 @@
   $effect(() => {
     if (!open) return;
     untrack(() => {
-      newName = name; target = ''; taken = ''; unfinished = ''; error = '';
+      unfinished = unfinishedRenames.get(name.toLowerCase()) ?? '';
+      newName = unfinished || name; target = unfinished; taken = '';
+      error = unfinished ? `Last time, it stopped part way to ${unfinished}: try again to finish.` : '';
     });
   });
 
@@ -36,13 +44,17 @@
     error = '';
     try {
       const person = await api.renamePerson(name, to, { merge });
+      unfinishedRenames.delete(name.toLowerCase());
       libraryChanged();
       open = false;
       ondone?.(person);
     } catch (e) {
       error = e.message;
       if (e.status === 409) taken = to;
-      else if (e.status >= 500) unfinished = to;
+      else if (e.status >= 500) {
+        unfinished = to;
+        unfinishedRenames.set(name.toLowerCase(), to);
+      }
     }
     busy = false;
   }
