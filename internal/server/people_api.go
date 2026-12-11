@@ -156,12 +156,12 @@ func (s *Server) renamePerson(w http.ResponseWriter, r *http.Request, u *auth.Us
 		return
 	}
 	merging := !strings.EqualFold(from, to) && s.isSomeone(to)
+	if merging {
+		to = s.spelling(to)
+	}
 	if merging && !body.Merge {
 		writeErr(w, http.StatusConflict, fmt.Sprintf("%s is already someone. To make them one person, merge %s into %s.", to, from, to))
 		return
-	}
-	if merging {
-		to = s.spelling(to)
 	}
 
 	var unfinished []string

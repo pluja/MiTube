@@ -82,6 +82,9 @@ func TestRenameAndMergePeople(t *testing.T) {
 			t.Errorf("%s to %q: %d %v, want %d", c.from, c.to, code, r, c.code)
 		}
 	}
+	if _, r := rename(admin, "Grandama", "grandma rose", false); !strings.HasPrefix(fmt.Sprint(r["error"]), "Grandma Rose is already someone.") {
+		t.Errorf("the name taken, as it's written: %v", r["error"])
+	}
 	if field("2026-02-01_garden", "people") != "[Grandama Ana]" {
 		t.Fatalf("a refused rename changed a video: %s", field("2026-02-01_garden", "people"))
 	}
