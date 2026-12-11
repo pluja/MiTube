@@ -160,19 +160,22 @@ func fixLines(lines []Cue, fixes []LineFix) (fixed []Cue, changed int, err error
 
 // fixedName is a name the video's subtitles never had, for them fixed by
 // hand: "video.edit1.es.vtt", then "video.edit2.es.vtt". Players read its
-// language at the end, as in "video.es.vtt". Caller holds l.subtitlesMu,
-// so nobody takes the name meanwhile.
+// language at the end, as in "video.es.vtt", and it stays as the old name
+// put it ("video.russian.vtt" becomes "video.edit1.russian.vtt"). Caller
+// holds l.subtitlesMu, so nobody takes the name meanwhile.
 func (v *Video) fixedName() (string, error) {
 	stem := strings.TrimSuffix(filepath.Base(v.VideoFile()), filepath.Ext(v.VideoFile()))
-	n := 1
-	if number, ok := strings.CutPrefix(v.Subtitles, stem+".edit"); ok {
-		number, _, _ = strings.Cut(number, ".")
-		if last, err := strconv.Atoi(number); err == nil {
-			n = last + 1
+	n, lang := 1, v.SubtitlesLanguage()
+	if named, ok := strings.CutPrefix(strings.TrimSuffix(v.Subtitles, ".vtt"), stem+"."); ok {
+		lang = named
+		if mark, rest, found := strings.Cut(named, "."); found && strings.HasPrefix(mark, "edit") {
+			if last, err := strconv.Atoi(strings.TrimPrefix(mark, "edit")); err == nil {
+				n, lang = last+1, rest
+			}
 		}
 	}
 	for ; ; n++ {
-		name := fmt.Sprintf("%s.edit%d.%s.vtt", stem, n, v.SubtitlesLanguage())
+		name := fmt.Sprintf("%s.edit%d.%s.vtt", stem, n, lang)
 		_, err := os.Stat(filepath.Join(v.dir, name))
 		if errors.Is(err, os.ErrNotExist) {
 			return name, nil

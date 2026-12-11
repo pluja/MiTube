@@ -236,6 +236,23 @@ func TestImportKeepsSubtitlesFixedByHand(t *testing.T) {
 	}
 }
 
+// Fixed subtitles keep their language as the file named it, even one
+// players don't read, rather than become "und".
+func TestFixedSubtitlesKeepTheirLanguagesName(t *testing.T) {
+	lib := searchLibrary(t, map[string]Meta{"kite": {Title: "Kite", Date: "2010-04-03"}}, nil)
+	v, _ := lib.Find("kite")
+	os.WriteFile(filepath.Join(v.Dir(), "video.russian.vtt"), webVTT([]Cue{{Start: 0, End: 1, Text: "Vyshe!"}}), 0o644)
+	if _, err := lib.UpdateMeta("kite", func(m *Meta) error { m.Subtitles = "video.russian.vtt"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"video.edit1.russian.vtt", "video.edit2.russian.vtt"} {
+		fixes := []LineFix{{Line: 0, Text: "Vyshe, " + want}}
+		if v, err := lib.FixSubtitles("kite", transcriptOf(t, lib, "kite").Version, fixes, someone); err != nil || v.Subtitles != want {
+			t.Errorf("fixed: %q %v, want %q", v.Subtitles, err, want)
+		}
+	}
+}
+
 func TestSubtitlesLanguage(t *testing.T) {
 	for name, want := range map[string]string{
 		"video.es.vtt": "es", "video.edit3.ca.vtt": "ca", "clip.und.vtt": "und", "video.vtt": "und", "my.video.Spanish.vtt": "und", "": "und",
