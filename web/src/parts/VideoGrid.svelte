@@ -78,7 +78,16 @@
       picturesFailed = r.picturesFailed;
       error = '';
     } catch (e) {
-      if (gen === generation) refreshFailed(e);
+      if (gen !== generation) return;
+      if (e.status !== 404) {
+        refreshFailed(e);
+        return;
+      }
+      // What the filters name is gone (a deleted event): the page says so.
+      items = [];
+      fetched = 0;
+      error = e.message;
+      failedLoad = 'first';
     }
   });
 

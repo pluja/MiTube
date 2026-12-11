@@ -12,7 +12,8 @@ import { showToast } from './toast.svelte.js';
  *
  * Answers { data, error, retry }: data is null until the first answer;
  * error is set when that fails. A later failure is a toast, as the page
- * still shows what it had.
+ * still shows what it had, unless it's gone (404, deleted say): then data
+ * is null again and error set, so what was deleted doesn't stay on screen.
  */
 export function pageData(name, fetch, merge = (shown, fresh) => fresh) {
   const page = $state({ data: recall(name) ?? null, error: null, retry });
@@ -25,8 +26,12 @@ export function pageData(name, fetch, merge = (shown, fresh) => fresh) {
       page.data = page.data ? merge(page.data, fresh) : fresh;
       page.error = null;
     } catch (e) {
-      if (page.data) refreshFailed(e);
-      else page.error = e;
+      if (page.data && e.status !== 404) {
+        refreshFailed(e);
+      } else {
+        page.data = null;
+        page.error = e;
+      }
     }
   });
 
