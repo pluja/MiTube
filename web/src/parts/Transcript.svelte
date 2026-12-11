@@ -39,10 +39,15 @@
       const t = await api.transcript(video.id);
       if (mine === asked) [transcript, error] = [t, ''];
     } catch (e) {
-      if (mine === asked) error = e.message;
+      if (mine !== asked) return;
+      if (transcript) showError(e.message); // the one shown stays
+      else error = e.message;
     }
   }
-  $effect(() => { video.id; video.subtitles; untrack(load); });
+  // Loaded again for other subtitles only, not for each newer copy of the video the page gets
+  // (at each step of making a web copy, say).
+  const subtitles = $derived(`${video.id}/${video.subtitles}`);
+  $effect(() => { subtitles; untrack(load); });
 
   // While fixing, the lines are those the fixes started from, even if the subtitles change meanwhile.
   const lines = $derived(draft?.lines ?? transcript?.lines ?? []);

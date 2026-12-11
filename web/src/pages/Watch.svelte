@@ -59,10 +59,12 @@
       });
   });
 
-  // untracked: the player's own state must not re-trigger this effect.
+  // untracked: the player's own state must not re-trigger this effect, nor a newer copy of the
+  // same video, which takeVideo hands the player itself.
+  const shownId = $derived(data?.video.id);
   $effect(() => {
-    if (!slot || !data) return;
-    const video = data.video;
+    if (!slot || !shownId) return;
+    const video = untrack(() => data.video);
     untrack(() => attachPlayer(slot, video));
     return () => untrack(detachPlayer);
   });
