@@ -132,7 +132,11 @@
                 </div>
               </div>
             </div>
-            <VideoActions video={v} bind:social={data.social} />
+            <VideoActions video={v} bind:social={data.social}>
+              {#if v.captions}
+                <Button icon="transcript" pressed={transcriptOpen} onclick={() => (transcriptOpen ? transcriptPanel.close() : (transcriptOpen = true))}>Transcript</Button>
+              {/if}
+            </VideoActions>
           </div>
           <ExpandableText text={v.description || 'No description yet.'} onseek={seekTo}>
             <p class="desc-head">
@@ -145,11 +149,6 @@
             {#if v.camera}<a href={filterUrl('camera', v.camera)}>{v.camera}</a> · {/if}
             {v.width && v.height ? `${v.width}×${v.height} · ` : ''}{bytes(v.size)} · <code>{v.source ? v.path : `${v.path}/${v.video}`}</code>
           </p>
-          {#if v.captions}
-            <div class="transcript-toggle">
-              <Button size="sm" icon="captions" pressed={transcriptOpen} onclick={() => (transcriptOpen ? transcriptPanel.close() : (transcriptOpen = true))}>Transcript</Button>
-            </div>
-          {/if}
           <Chapters video={v} />
           <Cast video={v} cast={data.cast} bind:open={castOpen} />
           {#if data.social.likes.length}<p class="liked-by">{likedBy(data.social.likes)}</p>{/if}
@@ -217,7 +216,6 @@
   .file a:hover, .desc-head a:hover { text-decoration: underline; }
   .liked-by { margin-top: var(--sp-2); color: var(--text-2); font-size: var(--fs-xs); }
   .queue { margin-top: var(--sp-4); }
-  .transcript-toggle { margin-top: var(--sp-3); }
   .details .panel { margin-top: var(--sp-4); }
   .secondary .panel { margin-bottom: var(--sp-2); }
 

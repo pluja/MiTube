@@ -13,7 +13,7 @@
   import { showToast, showError } from '../lib/toast.svelte.js';
   import { offlineSupported, saved, saving, saveOffline, removeOffline } from '../lib/offline.svelte.js';
 
-  let { video, social = $bindable() } = $props();
+  let { video, social = $bindable(), children } = $props();
   let guestOpen = $state(false);
 
   async function toggleLike() {
@@ -58,6 +58,7 @@
     <Button icon="share" onclick={copyFamilyLink}>Share</Button>
   {/if}
   <SaveToPlaylist videoId={video.id} />
+  {@render children?.()}
 
   {#if showMore}
     <Menu>

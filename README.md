@@ -509,10 +509,11 @@ MITUBE_TRANSCRIPTION_LANGUAGES=es,ca,en                     # optional: the lang
   sound and no subtitles. Videos are done one at a time, in the background.
 - The result is `video.<language>.vtt` next to the video: standard WebVTT, picked up by VLC and
   other players too. The player offers it as captions, and **what's said becomes searchable**.
-- **Transcript:** *Transcript*, under a video with subtitles, lists what's said line by line with
-  its time, next to the video (under it on a narrow screen). A line plays the video from there; as
-  it plays, the line being said is marked and kept in view, unless you scrolled the list in the
-  last few seconds. Its search box keeps the lines that say something, whatever the accents.
+- **Transcript:** *Transcript*, next to *Like* on a video with subtitles, lists what's said line
+  by line with its time, next to the video (under it on a narrow screen). A line plays the video
+  from there; as it plays, the line being said is marked and kept in view, unless you scrolled the
+  list in the last few seconds. Its search box keeps the lines that say something, whatever the
+  accents.
 - **Fixing lines:** admins get *Edit* in the transcript to fix the words of any line; its times stay,
   and a line left empty is taken out. Saving writes the subtitles under a new name,
   `video.edit1.es.vtt` (then `edit2`…), as MiTube writes WebVTT (each line on one row, without
