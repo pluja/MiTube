@@ -12,7 +12,7 @@
   import { api, videoSrc, subtitlesLang } from '../lib/api.js';
   import { oneAtATime } from '../lib/fetching.js';
   import { isAdmin, session } from '../lib/session.svelte.js';
-  import { navigate, watchUrl, editUrl, faceKey, faceUrl } from '../lib/router.svelte.js';
+  import { askBeforeLeaving, navigate, watchUrl, editUrl, faceKey, faceUrl } from '../lib/router.svelte.js';
   import { libraryChanged, store } from '../lib/store.svelte.js';
   import { showToast, showUndo, showError } from '../lib/toast.svelte.js';
   import { confirmDialog } from '../lib/confirm.svelte.js';
@@ -77,6 +77,29 @@
   const nameFace = (f) => (naming = { key: faceKey(f), person: f.person || f.like || '', guess: '', videos: 1, faces: [f] });
 
   const dirty = $derived(video && details && JSON.stringify(details) !== JSON.stringify(editable(video)));
+
+  // Unsaved changes: leaving asks first, closing the tab too, and Ctrl/Cmd+S saves.
+  let leaveAnyway = false; // the video went: there's nothing left here to save
+  const confirmDiscard = () => confirmDialog({ title: 'Discard your changes?', message: "What you changed in this video isn't saved yet.",
+    confirmLabel: 'Discard', cancelLabel: 'Keep editing', danger: true });
+  $effect(() => askBeforeLeaving(() => leaveAnyway || !dirty || confirmDiscard()));
+  $effect(() => {
+    if (!dirty) return;
+    const warn = (e) => e.preventDefault();
+    addEventListener('beforeunload', warn);
+    return () => removeEventListener('beforeunload', warn);
+  });
+  function saveByKey(e) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 's') return;
+    e.preventDefault();
+    if (dirty && !saving) save();
+  }
+
+  function discard() {
+    const typed = details;
+    details = editable(video);
+    showUndo('Changes discarded', () => (details = typed));
+  }
 
   let historyVersion = $state(0);
   // What's being typed in the other fields stays.
@@ -163,6 +186,7 @@
       libraryChanged();
       showToast(`Put back "${title}"`);
     });
+    leaveAnyway = true;
     navigate('/', { replace: true });
   }
 
@@ -174,6 +198,7 @@
       await api.trashVideo(id);
       libraryChanged();
       showToast('Moved to trash');
+      leaveAnyway = true;
       navigate('/', { replace: true });
     } catch (e) {
       showError(e.message);
@@ -198,6 +223,8 @@
     : video.web ? { tone: 'good', text: 'Web copy ready' }
     : { tone: 'neutral', text: 'Plays as-is' });
 </script>
+
+<svelte:window onkeydown={saveByKey} />
 
 {#if !isAdmin()}
   <EmptyState icon="lock" title="Only admins can edit videos" />
@@ -335,8 +362,8 @@
           <div class="card card-body">
             <h2>Keep a copy</h2>
             <p class="hint">Copies the file into your library, with its details and comments, so it's archived with the
-              rest even if {video.source} goes away.</p>
-            <Button icon="library" onclick={importCopy}>Import into library</Button>
+              rest even if {video.source} goes away.{#if dirty} Save your changes first.{/if}</p>
+            <Button icon="library" disabled={dirty} onclick={importCopy}>Import into library</Button>
           </div>
         {/if}
         <div class="card card-body danger">
@@ -351,6 +378,14 @@
         </div>
       </aside>
     </div>
+
+    {#if dirty}
+      <div class="save-bar" role="region" aria-label="Unsaved changes">
+        <span>Unsaved changes</span>
+        <Button variant="ghost" onclick={discard}>Discard</Button>
+        <Button variant="filled" onclick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
+      </div>
+    {/if}
   </Page>
   {#if naming}
     <FaceReview group={naming} title={naming.faces[0].person ? 'Change name' : undefined} onclose={() => (naming = null)} ondone={(undo) => { naming = null; syncFaces(); showUndo(undo.message, undo.run); }} />
@@ -359,6 +394,13 @@
 
 <style>
   .ai { margin-bottom: var(--sp-5); }
+  /* Stays in sight at the bottom while there's something to save; the header's Save scrolls away. */
+  .save-bar {
+    position: sticky; bottom: calc(var(--sp-3) + env(safe-area-inset-bottom, 0px)); z-index: 50; align-self: center;
+    display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
+    border-radius: var(--r-pill); background: var(--bg); box-shadow: var(--shadow), 0 0 0 1px var(--border);
+  }
+  .save-bar span { margin-right: var(--sp-2); color: var(--text-2); font-size: var(--fs-sm); }
   .history { margin-top: var(--sp-5); }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
   .row.end { align-items: flex-end; }
