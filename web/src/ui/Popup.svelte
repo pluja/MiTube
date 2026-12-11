@@ -36,12 +36,13 @@
     sheet = !!onoutside && width < SHEET_UNDER;
     if (sheet) {
       const room = Math.round(view.height * SHEET_SHARE);
-      Object.assign(style, { left: '', top: '', width: '', maxHeight: `${room}px`, bottom: `${Math.max(height - view.top - view.height, 0)}px` });
+      Object.assign(style, { left: '', top: '', width: '', maxHeight: '', bottom: `${Math.max(height - view.top - view.height, 0)}px` });
       if (!sheetHeight) {
         style.height = '';
-        sheetHeight = panel.offsetHeight;
+        sheetHeight = panel.offsetHeight - parseFloat(getComputedStyle(panel).paddingBottom);
       }
-      style.height = `${Math.min(sheetHeight, room)}px`;
+      // The sheet's padding keeps its list clear of the phone's home bar: height is on top of it.
+      style.height = `calc(${Math.min(sheetHeight, room)}px + env(safe-area-inset-bottom))`;
       return;
     }
     const box = anchor.getBoundingClientRect();
