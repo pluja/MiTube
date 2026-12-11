@@ -753,7 +753,10 @@ Keep it small and boring. Before adding something, check whether a helper alread
     settings), `people` (`personOf`, `ageAt`, `nextBirthday`), `fetching` (`appendUnseen` for pages of
     a list that can reorder, `oneAtATime` for fetches news asks for; `watchVideo` uses it), `details`
     (`mergeDetails`: the edit form and the video changing under it), `uploads`, `player`, `playlists`,
-    `offline`. `parts/VideoGrid` is the one video grid (home, person pages).
+    `offline`, `pageData` (what a page fetches: again quietly when the library changes, keeping
+    what's on screen; an error to show with a "Try again" button), `pageMemory` (`keep`/`recall`: a
+    page as it was left, so Back and Forward show it at once, scrolled where it was).
+    `parts/VideoGrid` is the one video grid (home, person pages).
   - A page that fetches by an id is remounted when the id changes (`App.svelte`), so a late answer
     for the last one can't show on the new one. Effects that fetch ignore answers that arrive late.
   - New pages use `<Page>` for their frame and title. New components get a section on `/styleguide`.

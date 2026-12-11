@@ -12,14 +12,12 @@
   import PeopleShelf from '../parts/PeopleShelf.svelte';
   import { isoDate, plural, untilDay } from '../lib/format.js';
   import { api } from '../lib/api.js';
+  import { keepShuffled } from '../lib/home.js';
+  import { pageData } from '../lib/pageData.svelte.js';
   import { setTitle, filterUrl, personUrl } from '../lib/router.svelte.js';
   import { store } from '../lib/store.svelte.js';
 
-  let home = $state(null);
-  $effect(() => {
-    store.version;
-    api.home(isoDate()).then((r) => (home = r)).catch(() => {});
-  });
+  const home = pageData('home', () => api.home(isoDate()), keepShuffled);
 
   const chips = $derived([
     ...store.facets.years.map((y) => ({ key: 'year', value: y.value, label: y.value })),
@@ -30,7 +28,7 @@
   $effect(() => setTitle());
 </script>
 
-{#snippet age(video)}<Age name={home.birthday.name} date={video.date} />{/snippet}
+{#snippet age(video)}<Age name={home.data.birthday.name} date={video.date} />{/snippet}
 
 <div class="home">
   <ChipBar>
@@ -39,9 +37,9 @@
   </ChipBar>
 
   <VideoGrid>
-    {#if home}
-      {@const { birthday, unwatched, throughTheYears, onThisDay } = home}
-      <RandomMemory picks={home.picks} />
+    {#if home.data}
+      {@const { picks, birthday, unwatched, throughTheYears, onThisDay, events, added } = home.data}
+      <RandomMemory {picks} />
       <VideoRow title="{throughTheYears.name} through the years" items={throughTheYears.items} />
       <VideoRow title={onThisDay.exact ? 'On this day' : 'This week, years ago'} items={onThisDay.items} />
       <YearStrip years={store.facets.years} />
@@ -52,12 +50,12 @@
       {/if}
       <VideoRow title="Nobody has watched these yet" hint="{plural(unwatched.total, 'video')} nobody has opened. A good place to start digging."
         items={unwatched.items} />
-      {#if home.events.length}
+      {#if events.length}
         <Shelf title="Days worth reliving" hint="Birthdays, holidays and trips." more={{ href: '/events', label: 'All events' }}>
-          {#each home.events as e (e.id)}<EventCard event={e} />{/each}
+          {#each events as e (e.id)}<EventCard event={e} />{/each}
         </Shelf>
       {/if}
-      <VideoRow title="Just added" hint="New to the archive, whenever they were filmed." items={home.added} />
+      <VideoRow title="Just added" hint="New to the archive, whenever they were filmed." items={added} />
       <h2 class="all">Everything, newest first</h2>
     {/if}
     {#snippet empty()}

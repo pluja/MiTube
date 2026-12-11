@@ -1,3 +1,5 @@
+import { enterPage, leavePage } from './pageMemory.js';
+
 export const route = $state({ path: location.pathname, search: location.search });
 
 export function query() {
@@ -7,17 +9,22 @@ export function query() {
 export function navigate(url, { replace = false } = {}) {
   const u = new URL(url, location.href);
   if (u.pathname + u.search === location.pathname + location.search) return;
+  leavePage();
   history[replace ? 'replaceState' : 'pushState']({}, '', u);
-  sync();
+  sync(false);
   if (!replace) scrollTo(0, 0);
 }
 
-function sync() {
+function sync(byHistory) {
   route.path = location.pathname;
   route.search = location.search;
+  enterPage(byHistory);
 }
 
-addEventListener('popstate', sync);
+addEventListener('popstate', () => {
+  leavePage();
+  sync(true);
+});
 
 // Plain <a href="/..."> anywhere in the app becomes a client-side navigation.
 addEventListener('click', (e) => {

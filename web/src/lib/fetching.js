@@ -13,6 +13,24 @@ export function appendUnseen(items, page) {
 }
 
 /**
+ * The first `count` items of a list again, as one list to show instead of
+ * the one on screen: fetchPage(offset, limit) answers { items, total, … }
+ * and is asked for `most` at a time at most. Answers the last page's fields
+ * with the items, and how far into the list they reach as `fetched`.
+ */
+export async function fetchFirst(count, most, fetchPage) {
+  let items = [];
+  let fetched = 0;
+  let page;
+  do {
+    page = await fetchPage(fetched, Math.min(most, count - fetched));
+    items = appendUnseen(items, page.items);
+    fetched += page.items.length;
+  } while (fetched < count && page.items.length && fetched < page.total);
+  return { ...page, items, fetched };
+}
+
+/**
  * load, never two at once: a call while it runs makes it run once more
  * afterwards, however many calls there were. Answers then come in the
  * order asked, and a burst of news costs two fetches. The promise settles

@@ -5,9 +5,11 @@
   import Button from '../ui/Button.svelte';
   import { fullDate, people } from '../lib/format.js';
   import { watchUrl } from '../lib/router.svelte.js';
+  import { keep, recall } from '../lib/pageMemory.js';
 
   let { picks } = $props();
-  let shown = $state(0);
+  let shown = $state(recall('pick') ?? 0);
+  keep('pick', () => shown);
   const video = $derived(picks[shown % picks.length]);
 </script>
 

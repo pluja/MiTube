@@ -3,21 +3,17 @@
   import EmptyState from '../ui/EmptyState.svelte';
   import VideoGrid from '../parts/VideoGrid.svelte';
   import { api } from '../lib/api.js';
+  import { pageData } from '../lib/pageData.svelte.js';
   import { personUrl } from '../lib/router.svelte.js';
   import { plural } from '../lib/format.js';
-  import { store } from '../lib/store.svelte.js';
 
   let { id } = $props();
-  let event = $state(null);
-  let error = $state('');
-  $effect(() => {
-    store.version;
-    api.event(id).then((r) => (event = r)).catch((e) => (error = e.message));
-  });
+  const page = pageData('event', () => api.event(id));
+  const event = $derived(page.data);
 </script>
 
-{#if error}
-  <EmptyState icon="calendar" title="This event isn't here anymore">{error}</EmptyState>
+{#if page.error}
+  <EmptyState icon="calendar" title="This event isn't here anymore">{page.error.message}</EmptyState>
 {:else if event}
   <Page title={event.title} width="wide">
     {#snippet subtitle()}

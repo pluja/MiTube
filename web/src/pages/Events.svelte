@@ -4,20 +4,20 @@
   import EmptyState from '../ui/EmptyState.svelte';
   import EventCard from '../parts/EventCard.svelte';
   import { api } from '../lib/api.js';
-  import { store } from '../lib/store.svelte.js';
-  import { showToast } from '../lib/toast.svelte.js';
+  import { pageData } from '../lib/pageData.svelte.js';
+  import { keep, recall } from '../lib/pageMemory.js';
 
-  let events = $state(null);
-  let shown = $state(48);
-  $effect(() => {
-    store.version;
-    api.events().then((r) => (events = r)).catch((e) => showToast(e.message));
-  });
+  const page = pageData('events', api.events);
+  const events = $derived(page.data);
+  let shown = $state(recall('shown') ?? 48);
+  keep('shown', () => shown);
 </script>
 
 <Page title="Events" width="wide">
   {#snippet subtitle()}<p class="sub">Birthdays, yearly occasions like Christmas, and trips: three or more videos filmed a day apart at most.</p>{/snippet}
-  {#if events?.length === 0}
+  {#if page.error}
+    <EmptyState icon="warning" title="Couldn't load the events">{page.error.message} <Button onclick={page.retry}>Try again</Button></EmptyState>
+  {:else if events?.length === 0}
     <EmptyState icon="calendar" title="No events yet">Birthdays, occasions like Christmas, and a few videos filmed close together show up here.</EmptyState>
   {:else if events}
     <div class="grid">
