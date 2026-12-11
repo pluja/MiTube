@@ -45,6 +45,25 @@ describe('pageMemory', () => {
     assert.equal(recall('grid'), undefined);
   });
 
+  it('keeps a list page however many videos are watched from it', async () => {
+    await go('/liked');
+    keep('grid', () => 'the liked videos');
+    for (let i = 0; i < 20; i++) await go(`/watch/${i}`);
+    await go('/liked', { back: true });
+    assert.equal(recall('grid'), 'the liked videos');
+  });
+
+  it("doesn't draw an older visit when the last one kept nothing", async () => {
+    await go('/liked');
+    keep('grid', () => 'the liked videos');
+    await go('/watch/a');
+    await go('/liked');
+    keep('grid', () => undefined); // left while still loading
+    await go('/watch/b');
+    await go('/liked', { back: true });
+    assert.equal(recall('grid'), undefined);
+  });
+
   it("forgets every page for whoever signs in next, the one being left too", async () => {
     await go('/liked');
     keep('grid', () => 'the liked videos');

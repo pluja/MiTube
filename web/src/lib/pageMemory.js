@@ -6,7 +6,10 @@ import { recentMap } from './recent.js';
 // The browser would restore the scroll before the page is drawn.
 history.scrollRestoration = 'manual';
 
-const left = recentMap(8); // address → { scrollY, parts: { name: what it showed } }
+// What the last few list pages showed, which can be hundreds of videos;
+// where many more pages were scrolled to, which is only a number.
+const kept = recentMap(8); // address → { name: what it showed }
+const scrolled = recentMap(100); // address → scrollY
 const keepers = new Map(); // name → snapshot(), for the page on screen
 let address = here();
 let returning = false; // the page on screen was opened with Back or Forward
@@ -29,18 +32,22 @@ export function keep(name, snapshot) {
 
 /** What was kept under `name` when this page was left, if it's back with Back or Forward. */
 export function recall(name) {
-  return returning ? left.get(address)?.parts[name] : undefined;
+  return returning ? kept.get(address)?.[name] : undefined;
 }
 
 /** For the router, before the address changes. */
 export function leavePage() {
   stopRestoring();
+  scrolled.set(address, scrollY);
   const parts = {};
   for (const [name, snapshot] of keepers) {
     const value = snapshot();
     if (value != null) parts[name] = value;
   }
-  left.set(address, { scrollY, parts });
+  // A page that keeps nothing, as a video's, doesn't push list pages out;
+  // nor is an older visit's left to be drawn again.
+  if (Object.keys(parts).length) kept.set(address, parts);
+  else kept.delete(address);
 }
 
 /**
@@ -48,7 +55,8 @@ export function leavePage() {
  * left: it's someone else's who signs in next on this device.
  */
 export function forgetPages() {
-  left.clear();
+  kept.clear();
+  scrolled.clear();
   keepers.clear();
   returning = false;
 }
@@ -58,7 +66,7 @@ export function enterPage(byHistory) {
   address = here();
   returning = byHistory;
   if (!byHistory) return;
-  const y = left.get(address)?.scrollY ?? 0;
+  const y = scrolled.get(address) ?? 0;
   tick().then(() => restoreScroll(y));
 }
 
