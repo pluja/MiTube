@@ -1,5 +1,6 @@
 <script>
   import { untrack } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import Avatar from '../ui/Avatar.svelte';
   import VideoCard from '../ui/VideoCard.svelte';
   import ExpandableText from '../ui/ExpandableText.svelte';
@@ -25,9 +26,9 @@
   let slot = $state();
   const listId = $derived(query().get('list'));
   let castOpen = $state(false);
-  // In one column, the playlist comes before the comments rather than after them.
-  let width = $state(innerWidth);
-  const twoColumns = $derived(width >= 1017);
+  // The same query as the layout's below: in one column, the playlist comes
+  // before the comments rather than after them.
+  const twoColumns = new MediaQuery('min-width: 1017px');
 
   function showCast() {
     castOpen = true;
@@ -85,8 +86,6 @@
   $effect(() => { if (data) setTitle(data.video.title); });
 </script>
 
-<svelte:window bind:innerWidth={width} />
-
 {#if error}
   <EmptyState icon="search" title="This video isn't available">{error}</EmptyState>
 {:else}
@@ -132,7 +131,7 @@
           <Chapters video={v} />
           <Cast video={v} cast={data.cast} bind:open={castOpen} />
           {#if data.social.likes.length}<p class="liked-by">{likedBy(data.social.likes)}</p>{/if}
-          {#if listId && !twoColumns}<div class="queue"><PlaylistQueue {listId} currentId={id} /></div>{/if}
+          {#if listId && !twoColumns.current}<div class="queue"><PlaylistQueue {listId} currentId={id} /></div>{/if}
           <Comments videoId={v.id} count={data.social.comments} />
         </div>
       {:else}
@@ -141,7 +140,7 @@
     </div>
 
     <aside class="secondary" aria-label="Up next">
-      {#if listId && twoColumns}<PlaylistQueue {listId} currentId={id} />{/if}
+      {#if listId && twoColumns.current}<PlaylistQueue {listId} currentId={id} />{/if}
       {#if data}
         {#each data.related as r (r.id)}<VideoCard video={r} variant="compact" />{/each}
       {:else}
