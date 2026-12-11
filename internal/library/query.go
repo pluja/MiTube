@@ -101,6 +101,62 @@ func (q Query) matcher() func(v *Video) (match, bool) {
 	}
 }
 
+// saidAt is when a video that matches a search by its words says what its
+// own text doesn't have (a search word, or a time it names, see parse):
+// the start of the first line of its subtitles that says the most of
+// that. ok is false when its own text has it all.
+func (q Query) saidAt() func(v *Video) (at float64, ok bool) {
+	terms, phrases, when := parse(q.Q)
+	elided := words.Elided(q.Q)
+	return func(v *Video) (float64, bool) {
+		var said [][]int // for each word or time only said, the lines saying it
+		for _, t := range terms {
+			forms := []string{t}
+			if part, ok := elided[t]; ok {
+				forms = append(forms, part)
+			}
+			if v.search.written(forms...) {
+				continue
+			}
+			var lines []int
+			for _, form := range forms {
+				lines = append(lines, v.search[inSpeech].LinesWith(form)...)
+			}
+			said = append(said, lines)
+		}
+		if when != nil && !fits(v.Date, when) {
+			for _, p := range phrases {
+				if !v.search.writtenPhrase(p) {
+					said = append(said, v.search[inSpeech].LinesHaving(p))
+				}
+			}
+		}
+		line, ok := mostSaid(said)
+		if !ok {
+			return 0, false
+		}
+		return v.spokenAt[line], true
+	}
+}
+
+// mostSaid is the first line in the most of the lists, which may list a
+// line twice.
+func mostSaid(lists [][]int) (line int, ok bool) {
+	count := map[int]int{}
+	for _, lines := range lists {
+		for _, line := range slices.Compact(slices.Sorted(slices.Values(lines))) {
+			count[line]++
+		}
+	}
+	most := 0
+	for l, n := range count {
+		if n > most || n == most && l < line {
+			line, most = l, n
+		}
+	}
+	return line, most > 0
+}
+
 // match is how a video matches a search: by its words, with their score,
 // or else by its pictures.
 type match struct {
@@ -123,13 +179,15 @@ func PictureWords(search string) string {
 }
 
 // List: videos found by their pictures come after those found by their
-// words, in the same order among themselves.
+// words, in the same order among themselves. Each says when it shows what
+// was searched for (SeenAt) or, found by what's said in it, says it
+// (SaidAt).
 func (l *Library) List(q Query) (items []Video, total int) {
 	type hit struct {
 		video *Video
 		match
 	}
-	matches := q.matcher()
+	matches, said := q.matcher(), q.saidAt()
 	l.mu.RLock()
 	defer l.mu.RUnlock()
 	var byWords, byPictures []hit
@@ -166,6 +224,8 @@ func (l *Library) List(q Query) (items []Video, total int) {
 		items[i] = *h.video
 		if h.seen != nil {
 			items[i].SeenAt = &h.seen.At
+		} else if at, ok := said(h.video); ok {
+			items[i].SaidAt = &at
 		}
 	}
 	return items, total

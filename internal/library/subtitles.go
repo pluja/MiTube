@@ -140,10 +140,14 @@ func vttSeconds(stamp string) float64 {
 // loadTranscript: caller holds l.mu or owns v.
 func (v *Video) loadTranscript() {
 	cues, err := v.readCues()
-	text := said(cues)
 	if errors.Is(err, os.ErrNotExist) {
 		v.Subtitles = "" // deleted by hand
 	}
-	v.search[inSpeech] = words.NewText(text)
-	v.Captions = text != ""
+	lines := make([]string, len(cues))
+	v.spokenAt = make([]float64, len(cues))
+	for i, c := range cues {
+		lines[i], v.spokenAt[i] = c.Text, c.Start
+	}
+	v.search[inSpeech] = words.NewLines(lines)
+	v.Captions = len(cues) > 0 // readCues leaves out empty lines
 }

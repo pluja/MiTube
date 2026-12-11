@@ -178,6 +178,59 @@ func TestSearchAddsPictureMatchesAfterWords(t *testing.T) {
 	}
 }
 
+// A video found by what's said in it says when: the first line saying the
+// most of what its own text doesn't have.
+func TestSearchSaysWhenWordsAreSaid(t *testing.T) {
+	lib := searchLibrary(t, map[string]Meta{
+		"picnic": {Title: "Picnic by the river", Date: "2001-06-01", People: []string{"Maya"}},
+		"tree":   {Title: "The tree", Date: "2002-12-25"},
+	}, nil)
+	for id, cues := range map[string][]Cue{
+		"picnic": {
+			{Start: 1, End: 2, Text: "Who brought the basket?"},
+			{Start: 5.5, End: 7, Text: "Maya, pass the basket of strawberries"},
+			{Start: 9, End: 10, Text: "Strawberries!"},
+			{Start: 12, End: 13, Text: "It's not Christmas yet"},
+		},
+		"tree": {{Start: 3, End: 4, Text: "Merry Christmas, everyone"}},
+	} {
+		if _, err := lib.SetSubtitles(id, "en", cues); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for q, want := range map[string]string{
+		"picnic":              "picnic",         // in its title
+		"river basket":        "picnic@1",       // only one word said
+		"basket":              "picnic@1",       // the first of two lines
+		"basket strawberries": "picnic@5.5",     // the line with both
+		"strawb":              "picnic@5.5",     // the start of a word, as search finds them
+		"maya basket":         "picnic@1",       // Maya is in it: only the basket is said
+		"Maya's basket":       "picnic@1",       // and is found without its 's
+		"awberries":           "",               // inside a word
+		"christmas":           "tree picnic@12", // filmed then, or only saying so
+		"tree christmas":      "tree",
+	} {
+		items, _ := lib.List(Query{Q: q})
+		var got []string
+		for _, v := range items {
+			if v.SeenAt != nil {
+				t.Errorf("search %q: %s seen at %v", q, v.ID, *v.SeenAt)
+			}
+			if v.SaidAt != nil {
+				got = append(got, fmt.Sprintf("%s@%v", v.ID, *v.SaidAt))
+			} else {
+				got = append(got, v.ID)
+			}
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("search %q: %q, want %q", q, strings.Join(got, " "), want)
+		}
+	}
+	if v, _ := lib.Get("picnic"); v.SaidAt != nil {
+		t.Error("saidAt leaked into the library's own copy")
+	}
+}
+
 func TestPictureWordsLeaveTimesOut(t *testing.T) {
 	for search, want := range map[string]string{
 		"the sea 2015":     "the sea",

@@ -424,7 +424,9 @@ Set `MITUBE_TRANSCODE=off` to never make copies of either kind.
   *Mariona*, not *tomar*; *aniversari* finds *L'aniversari*, and *Maya's* finds *Maya*. Accents and
   capitals don't matter. The best matches come first: in the title, then the people, tags and place,
   then the description, who filmed it and the camera, then what's said; a whole word counts more
-  than its start.
+  than its start. A video found by what's said in it (some of the words aren't in its title, people,
+  tags, place or description) shows *Said at 23:10*, the first line of its subtitles that says the
+  most of them, and opens there.
 - **Filters** narrow any search, or the whole library: year, people, filmed by, place, camera, tag
   and source, best match (when searching), newest or oldest first. Each list only offers what would
   still find something, with counts. The sidebar's decades open the library at that time.
@@ -778,7 +780,7 @@ accepts a guest session, but only for that guest's one video.
 |---|---|---|
 | GET | `/api/auth/me` · POST `/api/auth/login` · `/logout` · `/setup` · `/join` | accounts |
 | POST | `/api/guest/open` | open a guest link (with PIN) |
-| GET | `/api/videos?q=&tag=&year=&person=&source=&place=&camera=&from=&to=&event=&liked=&order=&offset=&limit=` | list / search: best match first (newest first without `q`), or `order=newest` / `oldest`; `liked=1` keeps the videos the asking user liked; videos found by what's in their pictures follow, with `seenAt` (seconds); `picturesFailed` if the pictures couldn't be searched |
+| GET | `/api/videos?q=&tag=&year=&person=&source=&place=&camera=&from=&to=&event=&liked=&order=&offset=&limit=` | list / search: best match first (newest first without `q`), or `order=newest` / `oldest`; `liked=1` keeps the videos the asking user liked; videos found by what's in their pictures follow, with `seenAt` (seconds); one found by what's said in it has `saidAt` (seconds); `picturesFailed` if the pictures couldn't be searched |
 | GET | `/api/videos/{id}` | one video + likes/views + related |
 | GET/POST/PATCH/DELETE | `/api/videos/{id}/comments[/{cid}]` | comments |
 | PUT | `/api/videos/{id}/like` · POST `/api/videos/{id}/view` | likes, views |

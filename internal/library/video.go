@@ -56,9 +56,12 @@ type Video struct {
 	Transcode *jobs.Status `json:"transcode,omitempty"`
 	Captions  bool         `json:"captions,omitempty"` // the subtitles have words in them
 	SeenAt    *float64     `json:"seenAt,omitempty"`   // in search results: the second a video found by its pictures shows it
+	SaidAt    *float64     `json:"saidAt,omitempty"`   // in search results: the second a video found by what's said in it says it
 	search    searchText
 	dir       string // the video's folder; for source videos, its folder in data/sources
 	file      string // source videos: the video file, outside the library
+	// When each line of search[inSpeech] starts, in seconds.
+	spokenAt []float64
 }
 
 func (v *Video) Dir() string { return v.dir }
