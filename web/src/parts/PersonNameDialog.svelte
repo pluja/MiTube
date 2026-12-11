@@ -54,7 +54,7 @@
       if (e.status >= 500) {
         unfinished = to;
         unfinishedRenames.set(name.toLowerCase(), to);
-      } else if (e.status >= 400) { // finished by someone else, say, or a new name tried instead
+      } else if (e.status === 404) { // no one has the old name now: someone else finished it
         unfinished = '';
         unfinishedRenames.delete(name.toLowerCase());
       }
