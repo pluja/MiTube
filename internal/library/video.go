@@ -30,7 +30,9 @@ type Meta struct {
 	Web          string  `json:"web,omitempty"`       // browser-friendly copy, if one was made
 	Lite         string  `json:"lite,omitempty"`      // smaller copy for slow connections, if one was made
 	Subtitles    string  `json:"subtitles,omitempty"` // WebVTT file, e.g. "video.es.vtt"
-	Added        string  `json:"added,omitempty"`     // RFC 3339, when it entered the library
+	// Someone fixed lines of the subtitles by hand: redoing many videos' subtitles leaves these be.
+	SubtitlesEdited bool   `json:"subtitlesEdited,omitempty"`
+	Added           string `json:"added,omitempty"` // RFC 3339, when it entered the library
 	// Recorded by the camera, if it did.
 	Camera   string `json:"camera,omitempty"`   // "Apple iPhone 15 Pro"
 	Place    string `json:"place,omitempty"`    // town filmed in: "Chaniá, Greece"
@@ -56,9 +58,12 @@ type Video struct {
 	Transcode *jobs.Status `json:"transcode,omitempty"`
 	Captions  bool         `json:"captions,omitempty"` // the subtitles have words in them
 	SeenAt    *float64     `json:"seenAt,omitempty"`   // in search results: the second a video found by its pictures shows it
+	SaidAt    *float64     `json:"saidAt,omitempty"`   // in search results: the second a video found by what's said in it says it
 	search    searchText
 	dir       string // the video's folder; for source videos, its folder in data/sources
 	file      string // source videos: the video file, outside the library
+	// When each line of search[inSpeech] starts, in seconds.
+	spokenAt []float64
 }
 
 func (v *Video) Dir() string { return v.dir }

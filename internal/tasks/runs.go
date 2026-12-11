@@ -175,10 +175,10 @@ func (m *Manager) runDirect(r *Run, do func() error) {
 // the library no longer knows found nothing to do: it was removed.
 func (m *Manager) noticed(c jobs.Change) {
 	if c.State == "done" {
-		if v, ok := m.svc.Library.Find(c.ID); ok {
-			m.measure(c, v)
-		} else {
+		if v, ok := m.svc.Library.Find(c.ID); !ok {
 			c.State, c.Error = "failed", "This video is no longer in the library."
+		} else if !leftAsItWas(c.Result) {
+			m.measure(c, v)
 		}
 	}
 	if len(c.Runs) == 0 || c.State != "working" && c.State != "done" && c.State != "failed" {

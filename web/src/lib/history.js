@@ -1,4 +1,4 @@
-import { fullDate } from './format.js';
+import { fullDate, plural } from './format.js';
 
 const labels = {
   title: 'Title', description: 'Description', date: 'Filmed on', tags: 'Tags',
@@ -32,6 +32,7 @@ function listChange(before, after) {
 /** What a change did, in a line: "Title: “Snow” → “Snow day”", "People: added Maya". */
 export function changeText(change) {
   const { field, old, new: now } = change;
+  if (field === 'subtitles') return `Subtitles: ${plural(change.lines, 'line')} fixed by hand`;
   const label = labels[field] ?? field;
   if (!old) return `${label}: ${shown(field, now)} (when added)`;
   const listed = Array.isArray(now[field]) && listChange(old[field] ?? [], now[field]);

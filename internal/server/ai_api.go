@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"mitube/internal/auth"
+	"mitube/internal/subtitles"
 )
 
 func init() { mime.AddExtensionType(".vtt", "text/vtt; charset=utf-8") }
@@ -43,11 +44,11 @@ func (s *Server) subtitleStatus(w http.ResponseWriter, r *http.Request, _ *auth.
 
 func (s *Server) requestSubtitles(w http.ResponseWriter, r *http.Request, _ *auth.User) {
 	id := r.PathValue("id")
-	var body struct{ Language string } // optional: empty lets the service tell
+	var body subtitles.Ask // optional
 	if r.ContentLength != 0 && !readJSON(w, r, &body) {
 		return
 	}
-	if err := s.subtitles.Request(id, body.Language); err != nil {
+	if err := s.subtitles.Request(id, body); err != nil {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}

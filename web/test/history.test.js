@@ -21,6 +21,12 @@ describe('changeText', () => {
     assert.equal(changeText({ field: 'downloadable', old: { downloadable: false }, new: { downloadable: true } }), 'Family can download: no → yes');
   });
 
+  it('counts the lines of subtitles someone fixed', () => {
+    const fix = { field: 'subtitles', old: { subtitles: 'video.en.vtt' }, new: { subtitles: 'video.edit1.en.vtt' } };
+    assert.equal(changeText({ ...fix, lines: 3 }), 'Subtitles: 3 lines fixed by hand');
+    assert.equal(changeText({ ...fix, lines: 1 }), 'Subtitles: 1 line fixed by hand');
+  });
+
   it('says when a text was empty', () => {
     assert.equal(changeText({ field: 'description', old: { description: '' }, new: { description: 'Frost.' } }), 'Description: empty → “Frost.”');
   });

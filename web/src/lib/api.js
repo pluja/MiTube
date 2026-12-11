@@ -79,6 +79,8 @@ export const api = {
   deleteComment: (id, cid) => req('DELETE', `/api/videos/${enc(id)}/comments/${enc(cid)}`),
   like: (id, liked) => req('PUT', `/api/videos/${enc(id)}/like`, { liked }),
   view: (id) => req('POST', `/api/videos/${enc(id)}/view`),
+  /** { subtitles: the file, version: of its contents, lines: [{ start, end, text }] }, times in seconds. */
+  transcript: (id) => req('GET', `/api/videos/${enc(id)}/transcript`),
 
   openGuest: (token, pin) => req('POST', '/api/guest/open', { token, pin }),
 
@@ -111,8 +113,14 @@ export const api = {
   /** Forgets the original's fingerprint and queues a new one; answers as checksum does. */
   acceptFile: (id) => req('POST', `/api/admin/videos/${enc(id)}/checksum/accept`),
   subtitleStatus: (id) => req('GET', `/api/admin/videos/${enc(id)}/subtitles`),
-  /** language: the one spoken in it, when the service got it wrong; empty lets it tell. */
-  requestSubtitles: (id, language) => req('POST', `/api/admin/videos/${enc(id)}/subtitles`, language ? { language } : undefined),
+  /** lines: [{ line, text }], the lines changed in the transcript of that version; answers { video, transcript }. */
+  fixTranscript: (id, version, lines) => req('PATCH', `/api/admin/videos/${enc(id)}/transcript`, { version, lines }),
+  /**
+   * language: the one spoken in it, when the service got it wrong; empty lets it tell.
+   * replace: the file of subtitles fixed by hand someone agreed to replace; fixed again since, they stay.
+   */
+  requestSubtitles: (id, language, { replace = '' } = {}) =>
+    req('POST', `/api/admin/videos/${enc(id)}/subtitles`, { language, replace }),
   suggestion: (id) => req('GET', `/api/admin/videos/${enc(id)}/suggest`),
   requestSuggestion: (id) => req('POST', `/api/admin/videos/${enc(id)}/suggest`),
   /**
@@ -176,4 +184,6 @@ export function videoSrc(id, { web, quality } = {}) {
 export const originalSrc = (id) => `/media/${enc(id)}/original`;
 /** The file name changes when subtitles are redone, so it busts caches. */
 export const subtitlesSrc = (v) => `/media/${enc(v.id)}/subtitles?f=${enc(v.subtitles)}`;
+/** For guests, who aren't told the file's name; the server has the browser check it each time anyway. */
+export const guestSubtitlesSrc = (id) => `/media/${enc(id)}/subtitles`;
 export const subtitlesLang = (v) => v.subtitles?.match(/\.([a-z]{2,3})\.vtt$/)?.[1] ?? '';

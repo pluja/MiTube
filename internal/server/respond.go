@@ -69,7 +69,12 @@ func page(r *http.Request, def, most int) (offset, limit int) {
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	return readJSONUpTo(w, r, v, 64<<10)
+}
+
+// readJSONUpTo is readJSON for a body of up to most bytes.
+func readJSONUpTo(w http.ResponseWriter, r *http.Request, v any, most int64) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, most)
 	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
 		writeErr(w, http.StatusBadRequest, "Invalid request.")
 		return false

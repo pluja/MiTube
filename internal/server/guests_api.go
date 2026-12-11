@@ -20,6 +20,17 @@ type guestVideo struct {
 	Duration    float64 `json:"duration,omitempty"`
 	Thumb       string  `json:"thumb,omitempty"`
 	Web         string  `json:"web,omitempty"` // set when a browser-friendly copy exists
+	// Of its subtitles, when they have words; their file's name isn't told,
+	// as it may say more than the title.
+	SubtitlesLanguage string `json:"subtitlesLanguage,omitempty"`
+}
+
+func guestVideoOf(v library.Video) guestVideo {
+	g := guestVideo{v.ID, v.Title, v.Description, v.Date, v.Duration, v.Thumb, v.Web, ""}
+	if v.Captions {
+		g.SubtitlesLanguage = v.SubtitlesLanguage()
+	}
+	return g
 }
 
 func (s *Server) guestOpen(w http.ResponseWriter, r *http.Request) {
@@ -81,7 +92,7 @@ func (s *Server) guestContent(l auth.GuestLinkInfo) (playlistTitle string, video
 	}
 	for _, id := range ids {
 		if v, found := s.lib.Get(id); found {
-			videos = append(videos, guestVideo{v.ID, v.Title, v.Description, v.Date, v.Duration, v.Thumb, v.Web})
+			videos = append(videos, guestVideoOf(v))
 		}
 	}
 	return playlistTitle, videos, len(videos) > 0

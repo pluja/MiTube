@@ -353,8 +353,12 @@ func (l *Library) Import(id string) (Video, error) {
 		if move(v.Lite) {
 			m.Lite = v.Lite
 		}
-		if move(v.Subtitles) {
-			m.Subtitles = v.Subtitles
+		// The subtitles as they are now, which no fix changes while they move:
+		// one saved meanwhile would stay behind with the source.
+		l.subtitlesMu.Lock()
+		defer l.subtitlesMu.Unlock()
+		if now, _ := l.Find(v.ID); move(now.Subtitles) {
+			m.Subtitles, m.SubtitlesEdited = now.Subtitles, now.SubtitlesEdited
 		}
 		move(FacesFile)
 		move(FacesImage)
@@ -366,7 +370,10 @@ func (l *Library) Import(id string) (Video, error) {
 		os.Remove(tmp)
 		return Video{}, err
 	}
-	if _, err := l.UpdateMeta(v.ID, func(m *Meta) error { m.Decision, m.Web, m.Lite, m.Subtitles = Imported, "", "", ""; return nil }); err != nil {
+	if _, err := l.UpdateMeta(v.ID, func(m *Meta) error {
+		m.Decision, m.Web, m.Lite, m.Subtitles, m.SubtitlesEdited = Imported, "", "", "", false
+		return nil
+	}); err != nil {
 		log.Printf("library: %s is imported, but couldn't be marked so: %v", v.ID, err)
 	}
 	return got, nil

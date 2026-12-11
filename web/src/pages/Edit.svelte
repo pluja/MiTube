@@ -159,7 +159,11 @@
     ...(session.features.subtitlesLanguages ?? []).map((code) => ({ value: code, label: languageName(code) })),
   ]);
   async function makeSubtitles() {
-    try { subs = (await api.requestSubtitles(id, spoken)).status; } catch (e) { showError(e.message); }
+    const replace = video.subtitlesEdited ? video.subtitles : '';
+    if (replace && !(await confirmDialog({ title: 'Redo subtitles fixed by hand?',
+      message: 'Someone fixed lines of these subtitles by hand. New subtitles replace them, fixes and all.',
+      confirmLabel: 'Redo them', cancelLabel: 'Keep them', danger: true }))) return;
+    try { subs = (await api.requestSubtitles(id, spoken, { replace })).status; } catch (e) { showError(e.message); }
   }
 
   async function retryWeb() {
@@ -347,6 +351,7 @@
               {#if subs?.state === 'failed'}<p class="hint err">{subs.error}</p>{/if}
               {#if video.subtitles}
                 <p class="hint">{video.captions ? `${languageName(subtitlesLang(video))}, from what's said in the video.` : 'No speech was found.'}
+                  {#if video.subtitlesEdited}Lines were fixed by hand, so <i>Redo subtitles</i> on the Tasks page leaves them be.{/if}
                   Saved as <code>{video.subtitles}</code> next to the video.</p>
               {:else}
                 <p class="hint">Writes down what's said, in its language. The sound is sent to <b>{session.features.subtitlesHost}</b>.</p>

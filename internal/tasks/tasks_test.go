@@ -783,6 +783,74 @@ func TestRedoingSubtitles(t *testing.T) {
 	}
 }
 
+// Redoing subtitles leaves those someone fixed by hand, and says how many
+// it leaves. One fixed after the run took it stays too, and its sound
+// isn't sent.
+func TestRedoingSubtitlesLeavesThoseFixedByHand(t *testing.T) {
+	root, file := t.TempDir(), filepath.Join(t.TempDir(), "tasks.json")
+	before := time.Date(2026, time.November, 20, 12, 0, 0, 0, time.UTC)
+	const later = "2001-01-01_later"
+	subtitled(t, withSound(t, root, later), "\n00:00:00.000 --> 00:00:01.000\nHapy birthday!\n", before)
+	for name, written := range map[string]time.Time{"2001-02-01_fixed": before, "2001-03-01_fixed_newer": time.Now()} {
+		dir := withSound(t, root, name)
+		writeJSON(t, filepath.Join(dir, library.MetaFile), map[string]any{"title": name, "date": name[:10], "video": "video.mp4",
+			"duration": 10, "videoCodec": "h264", "audioCodec": "aac", "probed": 99, "subtitles": "video.en.vtt", "subtitlesEdited": true})
+		subtitled(t, dir, "\n00:00:00.000 --> 00:00:01.000\nHappy birthday!\n", written)
+	}
+	lib := openLibrary(t, root)
+	service, endpoint := fakeWhisper(t)
+	m := startWith(t, file, services(t, lib, endpoint, ai.Endpoint{}))
+
+	all := Request{Kind: "subtitles.redo", Scope: Scope{Type: "all"}, Options: Options{Which: "all"}}
+	for _, c := range []struct {
+		req           Request
+		want, skipped int
+	}{
+		{Request{Kind: "subtitles.redo", Scope: Scope{Type: "all"}}, 1, 1}, // the newer one isn't among the older ones anyway
+		{all, 1, 2},
+	} {
+		if e, err := m.Estimate(c.req); err != nil || e.Videos != c.want || e.Skipped != c.skipped {
+			t.Errorf("%+v: %+v %v, want %d videos and %d skipped", c.req.Options, e, err, c.want, c.skipped)
+		}
+	}
+	for _, k := range m.Catalog() {
+		if k.ID == "subtitles.redo" && (k.Skipping != "whose subtitles were fixed by hand" || !strings.Contains(k.Description, "fixed by hand")) {
+			t.Errorf("redo subtitles says: %q, %q", k.Description, k.Skipping)
+		}
+	}
+
+	lib.Jobs().Pause()
+	run, err := m.Begin(all, alex)
+	if err != nil || run.Total != 1 {
+		t.Fatalf("run: %+v %v", run, err)
+	}
+	v, _ := lib.Get(later)
+	transcript, err := v.Transcript()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lib.FixSubtitles(later, transcript.Version, []library.LineFix{{Line: 0, Text: "Happy birthday!"}}, library.ByPerson("u_1", "Alex")); err != nil {
+		t.Fatal(err)
+	}
+	lib.Jobs().Resume()
+	note := Note{ID: later, Title: later, Note: "Its subtitles were fixed by hand meanwhile, so they were left as they are."}
+	if got := finished(t, m, run.ID); got.Done != 1 || got.FailedCount != 0 || got.NoteCount != 1 || got.Notes[0] != note {
+		t.Errorf("run: %+v", got)
+	}
+	if v, _ := lib.Get(later); v.Subtitles != "video.edit1.en.vtt" || v.SubtitleText() != "Happy birthday!" {
+		t.Errorf("subtitles now: %q, %q", v.Subtitles, v.SubtitleText())
+	}
+	if asked := service.asked(); len(asked) != 0 {
+		t.Errorf("the sound was sent: %q", asked)
+	}
+	// Leaving them took no time that says how long making subtitles takes.
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if rate := m.state.Measured[subtitles.QueueName]; rate != nil && rate.Videos > 0 {
+		t.Errorf("timed: %+v", *rate)
+	}
+}
+
 func TestNewFoldersAreNoticed(t *testing.T) {
 	root := t.TempDir()
 	fakeVideos(t, root, "2001-01-01_a")

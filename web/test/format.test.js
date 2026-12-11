@@ -1,7 +1,7 @@
 import { after, before, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ago, bytes, chapters, clock, datePattern, dateSpan, daysUntil, duration, fullDate, hue, isoDate,
+  ago, bytes, chapters, clock, datePattern, dateSpan, daysUntil, duration, foundAt, fullDate, hue, isoDate,
   languageName, likedBy, people, plural, relTime, roughly, timeParts, untilDay, views,
 } from '../src/lib/format.js';
 
@@ -251,6 +251,15 @@ describe('chapters', () => {
   it('is empty without a description', () => {
     assert.deepEqual(chapters(), []);
     assert.deepEqual(chapters(''), []);
+  });
+});
+
+describe('foundAt', () => {
+  it('says when a search result shows or says what was searched for', () => {
+    assert.deepEqual(foundAt({ seenAt: 83 }), { at: 83, text: 'Seen at 1:23' });
+    assert.deepEqual(foundAt({ saidAt: 1390.5 }), { at: 1390.5, text: 'Said at 23:11' });
+    assert.deepEqual(foundAt({ seenAt: 0 }), { at: 0, text: 'Seen at 0:00' });
+    assert.equal(foundAt({}), null);
   });
 });
 

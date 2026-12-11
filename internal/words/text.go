@@ -12,6 +12,7 @@ import (
 type Text struct {
 	folded string
 	joints []int // byte offsets in folded where an apostrophe was
+	lines  []int // byte offsets in folded where each line starts, for a text made by NewLines
 }
 
 func NewText(s string) Text {
@@ -28,6 +29,19 @@ func NewText(s string) Text {
 		folded.WriteString(part)
 	}
 	return Text{folded: folded.String(), joints: joints}
+}
+
+// NewLines is NewText of lines one after another, which also knows where
+// each line starts, to tell on which one a word is (see LinesWith).
+func NewLines(lines []string) Text {
+	t := NewText(strings.Join(lines, " "))
+	t.lines = make([]int, len(lines))
+	start := 0
+	for i, line := range lines {
+		t.lines[i] = start
+		start += len(Fold(line)) + len(" ") // the text is folded rune by rune, apostrophes left out
+	}
+	return t
 }
 
 // Elided maps the words of s an apostrophe joins, folded, to their one
@@ -93,6 +107,42 @@ func (t Text) Match(word string) Match {
 		}
 	}
 	return found
+}
+
+// LinesWith lists the lines on which word, folded, starts a word of the
+// text (see Match), in order. The text is made by NewLines.
+func (t Text) LinesWith(word string) []int {
+	return t.linesWhere(word, t.splits)
+}
+
+// LinesHaving lists the lines on which phrase, folded, starts as whole
+// words (see Has), in order. The text is made by NewLines.
+func (t Text) LinesHaving(phrase string) []int {
+	return t.linesWhere(phrase, func(at int) bool { return wholeAt(t.folded, phrase, at) })
+}
+
+// linesWhere lists the lines on which needle is found where found says it
+// counts, each once.
+func (t Text) linesWhere(needle string, found func(at int) bool) []int {
+	var lines []int
+	for from := 0; needle != "" && len(t.lines) > 0; {
+		i := strings.Index(t.folded[from:], needle)
+		if i < 0 {
+			break
+		}
+		i += from
+		if !found(i) {
+			from = i + 1
+			continue
+		}
+		line, _ := slices.BinarySearch(t.lines, i+1) // the first line starting after it
+		lines = append(lines, line-1)
+		if line == len(t.lines) {
+			break
+		}
+		from = t.lines[line]
+	}
+	return lines
 }
 
 // Has is words.Has on the text as Fold leaves it, where an apostrophe

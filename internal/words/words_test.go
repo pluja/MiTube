@@ -1,6 +1,7 @@
 package words
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -98,5 +99,41 @@ func TestElided(t *testing.T) {
 		if strings.Join(got, " ") != want {
 			t.Errorf("Elided(%q) = %v, want %q", search, got, want)
 		}
+	}
+}
+
+func TestLinesTellWhereWordsAre(t *testing.T) {
+	lines := []string{"Who's there", "L'àvia, with the cake", "", "Happy birthday", "happy BIRTHDAY, Maya!"}
+	text := NewLines(lines)
+	for i, line := range lines {
+		if start, folded := text.lines[i], Fold(line); text.folded[start:start+len(folded)] != folded {
+			t.Errorf("line %d starts at %d of %q", i, start, text.folded)
+		}
+	}
+	for _, c := range []struct{ word, want string }{
+		{"happy", "[3 4]"},
+		{"birth", "[3 4]"},
+		{"irthday", "[]"},
+		{"avia", "[1]"},
+		{"lavia", "[1]"},
+		{"whos", "[0]"},
+		{"maya", "[4]"},
+	} {
+		if got := fmt.Sprint(text.LinesWith(c.word)); got != c.want {
+			t.Errorf("LinesWith(%q) = %s, want %s", c.word, got, c.want)
+		}
+	}
+	for _, c := range []struct{ phrase, want string }{
+		{"happy birthday", "[3 4]"},
+		{"there lavia", "[0]"}, // a phrase runs on into the next line
+		{"cake happy", "[]"},   // the empty line is between them
+		{"birth", "[]"},
+	} {
+		if got := fmt.Sprint(text.LinesHaving(c.phrase)); got != c.want {
+			t.Errorf("LinesHaving(%q) = %s, want %s", c.phrase, got, c.want)
+		}
+	}
+	if got := NewText("happy birthday").LinesWith("happy"); got != nil {
+		t.Errorf("a text made without lines has none: %v", got)
 	}
 }

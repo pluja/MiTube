@@ -35,6 +35,16 @@ function folded(text) {
 export const fold = (text) => folded(text).text;
 const normalized = (text) => fold(text).trim().replace(/\s+/g, ' ');
 
+/** Where query first is in text, forgiving case and accents: [start, end) of text, or null. */
+export function findIn(text, query) {
+  const wanted = normalized(query);
+  const folding = folded(text);
+  const start = wanted ? folding.text.indexOf(wanted) : -1;
+  if (start < 0) return null;
+  const end = start + wanted.length;
+  return folding.from ? [folding.from[start], folding.from[end]] : [start, end];
+}
+
 // More letters typed allow more typos; digits allow none, so 2024 isn't a typo of 2023.
 function allowedEdits(query) {
   const letters = query.match(/\p{L}/gu)?.length ?? 0;

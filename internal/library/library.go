@@ -95,6 +95,10 @@ type Library struct {
 	foldersMu sync.Mutex
 	folders   map[string]folder // as FoldersChanged last saw them
 
+	// One change to a video's subtitles file at a time, from reading it to
+	// naming it in meta.json.
+	subtitlesMu sync.Mutex
+
 	uploading  sync.Map // upload IDs with a chunk in flight
 	uploadSums sync.Map // upload ID → *runningSum
 	importing  sync.Map // source video IDs being copied into the library

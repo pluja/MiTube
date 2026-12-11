@@ -140,6 +140,7 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("DELETE /api/videos/{id}/comments/{cid}", s.user(s.deleteComment))
 	m.HandleFunc("PUT /api/videos/{id}/like", s.user(s.setLike))
 	m.HandleFunc("POST /api/videos/{id}/view", s.user(s.addView))
+	m.HandleFunc("GET /api/videos/{id}/transcript", s.user(s.transcript))
 
 	m.HandleFunc("GET /api/admin/users", s.admin(s.listUsers))
 	m.HandleFunc("DELETE /api/admin/users/{id}", s.admin(s.removeUser))
@@ -165,6 +166,7 @@ func New(d Deps, opt Options) *Server {
 	m.HandleFunc("POST /api/admin/videos/{id}/import", s.admin(s.importVideo))
 	m.HandleFunc("GET /api/admin/videos/{id}/subtitles", s.admin(s.subtitleStatus))
 	m.HandleFunc("POST /api/admin/videos/{id}/subtitles", s.admin(s.requestSubtitles))
+	m.HandleFunc("PATCH /api/admin/videos/{id}/transcript", s.admin(s.fixTranscript))
 	m.HandleFunc("GET /api/admin/videos/{id}/suggest", s.admin(s.suggestStatus))
 	m.HandleFunc("POST /api/admin/videos/{id}/suggest", s.admin(s.requestSuggestion))
 	m.HandleFunc("GET /api/admin/faces", s.admin(s.facesOverview))

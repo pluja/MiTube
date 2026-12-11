@@ -4,7 +4,7 @@
   picturesFailed: set when a search couldn't look inside the pictures.
   loaded: set once the first page for these filters is in, as `total` is only then.
   queue: what a video opened plays on through, as watchUrl takes it ({ event }).
-  A video found by what's in its pictures opens at the moment it's seen.
+  A video found by what's in its pictures, or by what's said in it, opens at the moment it's seen or said.
 -->
 <script>
   import { untrack } from 'svelte';
@@ -13,7 +13,7 @@
   import Button from '../ui/Button.svelte';
   import { api } from '../lib/api.js';
   import { appendUnseen, fetchFirst, oneAtATime } from '../lib/fetching.js';
-  import { clock } from '../lib/format.js';
+  import { foundAt } from '../lib/format.js';
   import { refreshFailed } from '../lib/pageData.svelte.js';
   import { keep, recall } from '../lib/pageMemory.js';
   import { watchAtUrl, watchUrl } from '../lib/router.svelte.js';
@@ -145,7 +145,7 @@
   });
 </script>
 
-{#snippet seen(v)}Seen at {clock(v.seenAt)}{/snippet}
+{#snippet found(v)}{foundAt(v).text}{/snippet}
 
 {#if error && !items.length}
   {#if session.offline || !navigator.onLine}
@@ -162,8 +162,8 @@
   {@render children?.()}
   <div class={variant}>
     {#each items as v (v.id)}
-      {@const byPicture = v.seenAt != null}
-      <VideoCard video={v} {variant} href={byPicture ? watchAtUrl(v.id, v.seenAt) : watchUrl(v.id, queue)} badge={byPicture ? seen : undefined} />
+      {@const moment = foundAt(v)}
+      <VideoCard video={v} {variant} href={moment ? watchAtUrl(v.id, moment.at) : watchUrl(v.id, queue)} badge={moment ? found : undefined} />
     {/each}
     {#if loading || store.facets.loading}{#each { length: items.length ? 4 : 12 } as _}<VideoCard {variant} />{/each}{/if}
   </div>

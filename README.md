@@ -216,6 +216,8 @@ file, so newer versions can re-read it once to fill in what they learned. When n
 video was filmed (a digitized film, say), `date` is the file's age and `"dateGuessed": true` says so:
 it's not used for titles, and a date from the camera or from you replaces it.
 `"downloadable": true` lets family members download the video (see below).
+`"subtitlesEdited": true` says someone fixed lines of the subtitles by hand (see [Subtitles](#subtitles)),
+so *Redo subtitles* on the Tasks page leaves them as they are.
 `titleModel` and `descriptionModel` name the AI model that wrote the title or the description (see
 [Suggested titles and descriptions](#suggested-titles-and-descriptions)); each goes once someone
 changes that text, which is then theirs. A description from before `descriptionModel` counts as
@@ -263,7 +265,9 @@ its `model`, the task `runs` it did it in and, for a suggestion someone accepted
 AI wrote it, their `account` and `name`) or MiTube (`"mitube"`): what it changes by itself in a
 video it had read before, such as a date from the camera when a newer MiTube reads the file again, or
 the people whose faces were named. What MiTube fills in for a new video isn't listed; the details an
-upload was given are, without `old`. The 200 newest changes are kept.
+upload was given are, without `old`. Lines of the subtitles fixed by hand are listed too, as a change
+of `"field": "subtitles"` from one file to the other, with how many `lines` were fixed; it can't be
+restored. The 200 newest changes are kept.
 
 ### The data folder
 
@@ -435,7 +439,9 @@ Set `MITUBE_TRANSCODE=off` to never make copies of either kind.
   *Mariona*, not *tomar*; *aniversari* finds *L'aniversari*, and *Maya's* finds *Maya*. Accents and
   capitals don't matter. The best matches come first: in the title, then the people, tags and place,
   then the description, who filmed it and the camera, then what's said; a whole word counts more
-  than its start.
+  than its start. A video found by what's said in it (some of the words aren't in its title, people,
+  tags, place or description) shows *Said at 23:10*, the first line of its subtitles that says the
+  most of them, and opens there.
 - **Filters** narrow any search, or the whole library: year, people, filmed by, place, camera, tag
   and source, best match (when searching), newest or oldest first. Each list only offers what would
   still find something, with counts. The sidebar's decades open the library at that time.
@@ -503,6 +509,15 @@ MITUBE_TRANSCRIPTION_LANGUAGES=es,ca,en                     # optional: the lang
   sound and no subtitles. Videos are done one at a time, in the background.
 - The result is `video.<language>.vtt` next to the video: standard WebVTT, picked up by VLC and
   other players too. The player offers it as captions, and **what's said becomes searchable**.
+- **Transcript:** *Transcript*, under a video with subtitles, lists what's said line by line with
+  its time, next to the video (under it on a narrow screen). A line plays the video from there; as
+  it plays, the line being said is marked and kept in view, unless you scrolled the list in the
+  last few seconds. Its search box keeps the lines that say something, whatever the accents.
+- **Fixing lines:** admins get *Edit* in the transcript to fix the words of any line; its times stay,
+  and a line left empty is taken out. Saving writes the subtitles under a new name,
+  `video.edit1.es.vtt` (then `edit2`…), as MiTube writes WebVTT (each line on one row, without
+  styling or positions), marks them `"subtitlesEdited": true` in `meta.json`, removes the old file
+  and lists the fix in the video's history.
 - Only the sound is sent, as a small speech-quality copy (about 7 MB an hour). The edit page names the
   service it goes to.
 - Whisper invents words over music and noise ("Thanks for watching", often in Japanese or Russian).
@@ -518,7 +533,9 @@ MITUBE_TRANSCRIPTION_LANGUAGES=es,ca,en                     # optional: the lang
   made before 9 Dec 2026, when MiTube began dropping each line Whisper isn't sure of (going by the
   `.vtt` file's date). The estimate says how many hours of sound it sends. The old subtitles stay
   until the new ones are made. If nothing clear is left, the subtitles become empty, as the old
-  lines were noise too, and the task's notes list those videos.
+  lines were noise too, and the task's notes list those videos. Subtitles someone fixed by hand
+  stay as they are, even when they're fixed after the task started, and the estimate says how many
+  it skips. To redo one of those, use its edit page, which asks first.
 - Services that work: [speaches](https://speaches.ai) (faster-whisper; `large-v3-turbo` is fast and
   good with Spanish and Catalan), whisper.cpp's `whisper-server` started with
   `--inference-path /v1/audio/transcriptions --convert`, LocalAI, OpenAI itself with `whisper-1`, or
@@ -677,7 +694,8 @@ MITUBE_SEARCH_MODEL=XLM-Roberta-Large-ViT-H-14__frozen_laion5b_s13b_b90k
   - An optional PIN (4–8 digits, stored as a PBKDF2 hash) locks for 15 minutes after 5 wrong tries.
     Guessing is also rate-limited per IP address.
   - A guest sees only that video's (or those videos') title, date and description. No people, tags,
-    comments, file paths, other videos or library API.
+    comments, file paths, other videos or library API. Subtitles that say something come along,
+    off until the guest turns them on; the transcript stays with the family.
   - A playlist link follows the playlist: adding a video shares it, and removing a video (or deleting
     the playlist) takes it away immediately. Admins can only share playlists they can see.
   - Downloading is off by default (the button is hidden). A determined guest can still save a video
@@ -788,9 +806,11 @@ accepts a guest session, but only for that guest's one video.
 | Method | Path | |
 |---|---|---|
 | GET | `/api/auth/me` · POST `/api/auth/login` · `/logout` · `/setup` · `/join` | accounts |
-| POST | `/api/guest/open` | open a guest link (with PIN) |
-| GET | `/api/videos?q=&tag=&year=&person=&source=&place=&camera=&from=&to=&event=&liked=&order=&offset=&limit=` | list / search: best match first (newest first without `q`), or `order=newest` / `oldest`; `liked=1` keeps the videos the asking user liked; videos found by what's in their pictures follow, with `seenAt` (seconds); `picturesFailed` if the pictures couldn't be searched |
+| POST | `/api/guest/open` | open a guest link (with PIN); each video has `subtitlesLanguage` when its subtitles say something, for `/media/{id}/subtitles` |
+| GET | `/api/videos?q=&tag=&year=&person=&source=&place=&camera=&from=&to=&event=&liked=&order=&offset=&limit=` | list / search: best match first (newest first without `q`), or `order=newest` / `oldest`; `liked=1` keeps the videos the asking user liked; videos found by what's in their pictures follow, with `seenAt` (seconds); one found by what's said in it has `saidAt` (seconds); `picturesFailed` if the pictures couldn't be searched |
 | GET | `/api/videos/{id}` | one video + likes/views + related |
+| GET | `/api/videos/{id}/transcript` | its subtitles as `{subtitles, version, lines: [{start, end, text}]}`, the file, a `version` of its contents and its lines, times in seconds (family only) |
+| PATCH | `/api/admin/videos/{id}/transcript` | fix lines of its subtitles: `{version, lines: [{line, text}]}`, `line` counting from 0 in that version and `text` its new words (`""` takes it out); answers `{video, transcript}` (admin) |
 | GET/POST/PATCH/DELETE | `/api/videos/{id}/comments[/{cid}]` | comments |
 | PUT | `/api/videos/{id}/like` · POST `/api/videos/{id}/view` | likes, views |
 | GET | `/api/progress` · PUT `/api/progress/{id}` | where you stopped watching |
@@ -816,7 +836,7 @@ accepts a guest session, but only for that guest's one video.
 | GET | `/api/admin/videos/{id}/checksum` · POST `/api/admin/videos/{id}/checksum/accept` | the original's fingerprint, `{checksum, status}` (`null` until there is one; the reading's job status); accept the file as it is now: forget its fingerprint and take a new one, unless the file is missing (admin) |
 | GET | `/api/admin/inbox/duplicates?offset=&limit=` | files there more than once, biggest first: `{groups: [{sha256, videos: [{id, title, path, size, source, decision, waiting, thumb}]}], total}`; hidden source videos don't count (admin) |
 | GET | `/media/{id}/video` · `/original` · `/thumb` · `/subtitles` | stream (web copy if any), original download, thumbnail, WebVTT subtitles |
-| GET/POST | `/api/admin/videos/{id}/subtitles` | subtitles: status / make them for one video (admin); for many, a task |
+| GET/POST | `/api/admin/videos/{id}/subtitles` | subtitles: status / make them for one video, `{language, replace}`, both optional; subtitles fixed by hand are replaced only when `replace` names their file, as they were when someone agreed to that (admin); for many, a task |
 | GET/POST | `/api/admin/videos/{id}/suggest` | AI title: the suggestion / ask for one (admin); for many, a task |
 | GET | `/api/admin/inbox/suggestions?offset=&limit=` | task runs' suggestions waiting for review, oldest first: `{suggestions: [{id, video, title, description, tags, model, at, changed}], total}`; `video` as it is now, an empty `title` or `description` isn't the AI's to change, `changed` what changed in the video since (admin) |
 | POST | `/api/admin/inbox/suggestions/{id}/accept` | put it in its video, optionally with `{title, description, tags}` the reviewer wrote instead (an empty text keeps the video's); refused where the AI's text would replace a change made since; answers the video (admin) |
@@ -828,7 +848,7 @@ accepts a guest session, but only for that guest's one video.
 | GET | `/media/faces/{id}/{n}?scan=` | one face's picture, while `scan` is its video's latest (family only) |
 | GET | `/api/live` | server-sent events (family only): `library`, `video` `{id}`; for admins also `tasks` (runs and queues, at most once a second) and `inbox` (its counts, AI suggestions waiting for review included) |
 | GET/POST | `/api/admin/tasks` | the Tasks page: kinds of task, runs, queues, history, settings / start a run `{kind, scope: {type, value}, onlyMissing, options}` (admin). A run lists its first 50 failures and notes, `[{id, title, note}]`, with `failedCount` and `noteCount` |
-| POST | `/api/admin/tasks/estimate` | how many videos a run would cover and about how long it takes; `skipped`: how many it can't do yet (a check, those without a fingerprint) (admin) |
+| POST | `/api/admin/tasks/estimate` | how many videos a run would cover and about how long it takes; `skipped`: how many it can't do yet (a check, those without a fingerprint) or leaves be, as the kind's `skipping` says when it does (admin) |
 | POST | `/api/admin/tasks/runs/{id}/pause` · `/resume` · `/cancel` · `/retry` | control one run (admin) |
 | POST | `/api/admin/tasks/runs/{id}/undo` | put back what a finished run changed, but not fields changed since: `{restored, skipped: [{id, title, reason}]}`, `restored` counting videos (admin) |
 | POST | `/api/admin/tasks/queues/{name}/pause` · `/resume` · `/cancel` · `/retry` | control one queue; `/api/admin/tasks/pause` · `/resume` pause or resume them all (admin) |

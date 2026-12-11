@@ -23,6 +23,7 @@ type Kind struct {
 	Description string   `json:"description"`
 	Available   bool     `json:"available"`
 	Unavailable string   `json:"unavailable,omitempty"` // why not
+	Skipping    string   `json:"skipping,omitempty"`    // which videos it skips: "whose subtitles were fixed by hand"
 	Scopes      []string `json:"scopes"`                // all | year | person | source; none: it isn't about videos
 	OnlyMissing string   `json:"onlyMissing"`           // choice | always | never
 	// The choice in words, where "only missing" would say it wrong.
@@ -58,7 +59,8 @@ type kind struct {
 	byAudio  bool         // the service it uses charges by the length of the sound
 	// needs picks the videos it's for.
 	needs func(onlyMissing bool) func(library.Video) bool
-	// skips: of the others, those it can't do yet, which its estimate counts.
+	// skips: of the others the options pick, those it can't do yet or leaves
+	// be, which its estimate counts.
 	skips   func(library.Video) bool
 	add     func(id, run string, o Options) error
 	options func(Options) (Options, error) // checks them; nil: it takes none
@@ -143,11 +145,12 @@ func (m *Manager) catalog() []*kind {
 			add:   func(id, run string, o Options) error { return subs.RequestForRun(id, o.Language, run) },
 			needs: among(subs.Missing), options: languageOf(subs)},
 		{Kind: noSubtitles(Kind{ID: "subtitles.redo", Group: "Subtitles", Title: "Redo subtitles",
-			Description: "Make again the subtitles of videos that have them, cleaned as MiTube cleans them now. The old ones stay until the new ones are made.",
-			Scopes:      everyScope, OnlyMissing: missingNever, Options: []Option{whichSubtitlesOption(), languageOption(subs)}, SendsTo: subs.Host()}),
+			Description: "Make again the subtitles of videos that have them, cleaned as MiTube cleans them now. The old ones stay until the new ones are made. Subtitles someone fixed by hand stay as they are: redo those on the video's edit page.",
+			Scopes:      everyScope, OnlyMissing: missingNever, Options: []Option{whichSubtitlesOption(), languageOption(subs)}, SendsTo: subs.Host(),
+			Skipping: "whose subtitles were fixed by hand"}),
 			queue: subtitles.QueueName, byLength: true, byAudio: true,
 			add:   func(id, run string, o Options) error { return subs.RequestForRun(id, o.Language, run) },
-			needs: always(subtitles.Redoable), narrow: whichSubtitles, options: redoOptions(subs), note: emptiedSubtitlesNote},
+			needs: always(redoable), skips: fixedByHand, narrow: whichSubtitles, options: redoOptions(subs), note: redoneSubtitlesNote},
 		{Kind: noTitles(Kind{ID: "titles.untitled", Group: "Titles", Title: "Suggest titles and descriptions",
 			Description: "Have the AI write a title for videos whose title MiTube made up from a file name or date, and a description for those with none. What someone wrote stays as it is, and so does a suggestion waiting in the Inbox.",
 			Scopes:      everyScope, OnlyMissing: missingAlways, Options: []Option{titleModeOption()}, SendsTo: titles.Host()}),
@@ -368,7 +371,7 @@ func (m *Manager) choose(req Request) (selection, error) {
 		case needs(v) && narrowed(v):
 			sel.ids = append(sel.ids, v.ID)
 			sel.length += v.Duration
-		case k.skips != nil && k.skips(v):
+		case k.skips != nil && k.skips(v) && narrowed(v):
 			sel.skipped++
 		}
 	}
@@ -405,7 +408,7 @@ type Estimate struct {
 	Seconds      int    `json:"seconds"`                // guessed from past work; 0 until some was timed
 	AudioSeconds int    `json:"audioSeconds,omitempty"` // for services that charge by it
 	SendsTo      string `json:"sendsTo,omitempty"`
-	Skipped      int    `json:"skipped,omitempty"` // videos it can't do yet, as its description says why
+	Skipped      int    `json:"skipped,omitempty"` // videos it can't do yet or leaves be, as its description says why
 }
 
 func (m *Manager) Estimate(req Request) (Estimate, error) {

@@ -52,6 +52,23 @@ func (s *searchText) score(word string) int {
 	return best
 }
 
+// written: some form of a word, folded, starts a word of the video's own
+// text, what's said in it aside.
+func (s *searchText) written(forms ...string) bool {
+	for _, text := range s[:inSpeech] {
+		if slices.ContainsFunc(forms, func(word string) bool { return text.Match(word) != words.Missing }) {
+			return true
+		}
+	}
+	return false
+}
+
+// writtenPhrase: phrase is whole words of the video's own text, what's
+// said in it aside.
+func (s *searchText) writtenPhrase(phrase string) bool {
+	return slices.ContainsFunc(s[:inSpeech], func(text words.Text) bool { return text.Has(phrase) })
+}
+
 // hasAll: every phrase is whole words of one tier or another.
 func (s *searchText) hasAll(phrases []string) bool {
 	for _, p := range phrases {

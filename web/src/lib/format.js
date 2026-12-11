@@ -154,6 +154,16 @@ export function chapters(description = '') {
   return list.length >= 2 && list[0].t === 0 ? list : [];
 }
 
+/**
+ * The moment a search result shows what was searched for (by its pictures) or
+ * says it (in its subtitles): { at, text: "Seen at 1:23" }, or null for neither.
+ */
+export function foundAt(video) {
+  if (video.seenAt != null) return { at: video.seenAt, text: `Seen at ${clock(video.seenAt)}` };
+  if (video.saidAt != null) return { at: video.saidAt, text: `Said at ${clock(video.saidAt)}` };
+  return null;
+}
+
 export function likedBy(names) {
   if (!names.length) return 'Be the first to like this';
   if (names.length <= 3) return 'Liked by ' + names.join(', ');

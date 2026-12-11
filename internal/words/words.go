@@ -51,13 +51,18 @@ func Has(text, phrase string) bool {
 			return false
 		}
 		i += from
-		prev, _ := utf8.DecodeLastRuneInString(text[:i])
-		next, _ := utf8.DecodeRuneInString(text[i+len(phrase):])
-		if (i == 0 || !isWord(prev)) && (i+len(phrase) == len(text) || !isWord(next)) {
+		if wholeAt(text, phrase, i) {
 			return true
 		}
 		from = i + 1
 	}
+}
+
+// wholeAt: phrase, found at byte i of text, isn't part of a longer word.
+func wholeAt(text, phrase string, i int) bool {
+	prev, _ := utf8.DecodeLastRuneInString(text[:i])
+	next, _ := utf8.DecodeRuneInString(text[i+len(phrase):])
+	return (i == 0 || !isWord(prev)) && (i+len(phrase) == len(text) || !isWord(next))
 }
 
 // Split cuts folded text into its words: "maya, leo" into "maya" and "leo".

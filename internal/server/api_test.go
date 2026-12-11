@@ -1015,17 +1015,28 @@ func TestSubtitles(t *testing.T) {
 	if code, _ := admin.do("POST", "/api/admin/videos/"+id+"/subtitles", map[string]string{"language": "ru"}); code != 400 {
 		t.Errorf("a language not offered: %d", code)
 	}
-	if code, _ := admin.do("POST", "/api/admin/videos/"+id+"/subtitles", map[string]string{"language": "ca"}); code != 200 {
+	// Lines fixed by hand stay, unless the admin agrees to replace them as they are.
+	_, tr := admin.do("GET", "/api/videos/"+id+"/transcript", nil)
+	fix := map[string]any{"version": tr["version"], "lines": []map[string]any{{"line": 0, "text": "¡Feliz cumpleaños, querida Maya!"}}}
+	if code, r := admin.do("PATCH", "/api/admin/videos/"+id+"/transcript", fix); code != 200 || r["video"].(map[string]any)["subtitlesEdited"] != true {
+		t.Fatalf("fix: %d %v", code, r)
+	}
+	for _, body := range []map[string]string{{"language": "ca"}, {"language": "ca", "replace": "video.es.vtt"}} {
+		if code, r := admin.do("POST", "/api/admin/videos/"+id+"/subtitles", body); code != 400 || r["error"] == nil {
+			t.Errorf("redo over the fixes, with %v: %d %v", body, code, r)
+		}
+	}
+	if code, _ := admin.do("POST", "/api/admin/videos/"+id+"/subtitles", map[string]string{"language": "ca", "replace": "video.edit1.es.vtt"}); code != 200 {
 		t.Fatalf("redo in Catalan: %d", code)
 	}
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 		_, r := fam.do("GET", "/api/videos/"+id, nil)
-		if v = r["video"].(map[string]any); v["subtitles"] != "video.es.vtt" || time.Now().After(deadline) {
+		if v = r["video"].(map[string]any); v["subtitles"] != "video.edit1.es.vtt" || time.Now().After(deadline) {
 			break
 		}
 	}
 	// The fake service isn't sure of its Catalan: no lines rather than wrong ones.
-	if v["subtitles"] != "video.ca.vtt" || v["captions"] == true || strings.Join(got.languages, ",") != ",ca,es,ca" {
+	if v["subtitles"] != "video.ca.vtt" || v["captions"] == true || v["subtitlesEdited"] != nil || strings.Join(got.languages, ",") != ",ca,es,ca" {
 		t.Errorf("after redoing in Catalan: %v, asked for %q", v, got.languages)
 	}
 }

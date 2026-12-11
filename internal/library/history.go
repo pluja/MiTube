@@ -57,6 +57,7 @@ type Change struct {
 	Field string    `json:"field"`
 	Old   Value     `json:"old,omitempty"`
 	New   Value     `json:"new"`
+	Lines int       `json:"lines,omitempty"` // of the subtitles, the lines fixed by hand
 }
 
 // Value is a field's keys in meta.json, and what they hold.
@@ -86,6 +87,11 @@ var fields = []field{
 	{[]string{"authors"}, json.RawMessage(`[]`), "The people who filmed it"},
 	{[]string{"downloadable"}, json.RawMessage(`false`), "The download setting"},
 }
+
+// subtitlesField is the subtitles' file, which history.json lists when
+// someone fixes lines of them. It isn't among fields, as it can't be put
+// back: the old file is gone.
+var subtitlesField = field{[]string{"subtitles", "subtitlesEdited"}, json.RawMessage(`""`), "The subtitles"}
 
 func (f field) name() string { return f.keys[0] }
 
@@ -136,6 +142,22 @@ func changesBetween(before, after Meta, by func(field string) Author) ([]Change,
 		}
 	}
 	return out, nil
+}
+
+// subtitlesFixed records someone fixing lines of the subtitles.
+func subtitlesFixed(by Author, lines int) recorder {
+	return func(was, now Meta) ([]Change, error) {
+		before, err := metaKeys(was)
+		if err != nil {
+			return nil, err
+		}
+		after, err := metaKeys(now)
+		if err != nil {
+			return nil, err
+		}
+		return []Change{{ID: randid.New("h_"), At: time.Now().UTC().Truncate(time.Second), By: by, Field: subtitlesField.name(),
+			Old: subtitlesField.value(before), New: subtitlesField.value(after), Lines: lines}}, nil
+	}
 }
 
 // historyLength keeps a video's history small: the oldest changes go past it.

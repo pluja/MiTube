@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { fold, rank, suggest } from '../src/lib/fuzzy.js';
+import { findIn, fold, rank, suggest } from '../src/lib/fuzzy.js';
 
 const found = (query, options, toText) => rank(query, options, toText).map((r) => r.option);
 const rangeOf = (query, text) => rank(query, [text])[0]?.range;
@@ -19,6 +19,26 @@ describe('fold', () => {
 
   it('folds accents typed as separate marks', () => {
     assert.equal(fold('José'), 'jose');
+  });
+});
+
+describe('findIn', () => {
+  it('finds words anywhere, forgiving case and accents', () => {
+    assert.deepEqual(findIn('Feliz cumpleaños, Maya', 'CUMPLEANOS'), [6, 16]);
+    assert.deepEqual(findIn('Feliz cumpleaños', 'años'), [12, 16]);
+    assert.deepEqual(findIn('Off we go', 'we  go '), [4, 9]);
+  });
+
+  it('gives the range in the text as written, when folding changes its length', () => {
+    const text = 'Die Straße entlang';
+    const [start, end] = findIn(text, 'strasse entlang');
+    assert.equal(text.slice(start, end), 'Straße entlang');
+  });
+
+  it('finds nothing for nothing, or what isn’t there', () => {
+    assert.equal(findIn('Hello', ''), null);
+    assert.equal(findIn('Hello', '  '), null);
+    assert.equal(findIn('Hello', 'bye'), null);
   });
 });
 
