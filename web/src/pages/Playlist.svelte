@@ -1,17 +1,22 @@
 <script>
+  import { untrack } from 'svelte';
   import Button from '../ui/Button.svelte';
   import EmptyState from '../ui/EmptyState.svelte';
   import VideoCard from '../ui/VideoCard.svelte';
   import Badge from '../ui/Badge.svelte';
+  import Menu from '../ui/Menu.svelte';
+  import MenuItem from '../ui/MenuItem.svelte';
   import PlaylistDialog from '../parts/PlaylistDialog.svelte';
   import GuestLinkDialog from '../parts/GuestLinkDialog.svelte';
   import { api } from '../lib/api.js';
   import { isAdmin } from '../lib/session.svelte.js';
   import { navigate, setTitle, watchUrl } from '../lib/router.svelte.js';
   import { store } from '../lib/store.svelte.js';
-  import { move, removeVideo, describe, visibilityLabel } from '../lib/playlists.js';
+  import { saveVideos, describe, visibilityLabel } from '../lib/playlists.js';
+  import { insertAt, moveTo } from '../lib/order.js';
+  import { oneAtATime } from '../lib/fetching.js';
   import { relTime, plural } from '../lib/format.js';
-  import { showError } from '../lib/toast.svelte.js';
+  import { showError, showUndo } from '../lib/toast.svelte.js';
   import { confirmDialog } from '../lib/confirm.svelte.js';
 
   let { id } = $props();
@@ -20,10 +25,38 @@
   let editing = $state(false);
   let sharing = $state(false);
 
-  $effect(() => {
-    store.version; // refresh after edits
-    api.playlist(id).then((r) => (data = r)).catch((e) => (error = e.message));
-  });
+  // Changes to the videos show at once, and are saved one at a time, each
+  // with the order as it is by then, so quick clicks build on each other.
+  // Until the last is saved, a fetch has an older order: it isn't shown.
+  let unsaved = 0;
+  const load = () => api.playlist(id).then((r) => { if (!unsaved) data = r; }, (e) => (error = e.message));
+  $effect(() => { store.version; untrack(load); }); // refresh after edits
+
+  const saveInTurn = oneAtATime(() => saveVideos(data.playlist));
+  async function changeVideos(items) {
+    data.items = items;
+    data.playlist.videos = items.map((v) => v.id);
+    data.playlist.count = items.length;
+    unsaved++;
+    let failed = false;
+    try {
+      await saveInTurn();
+    } catch (e) {
+      failed = true;
+      showError(e.message);
+    }
+    unsaved--;
+    if (failed && !unsaved) load(); // the order the server kept
+  }
+
+  const moveVideo = (from, to) => changeVideos(moveTo(data.items, from, to));
+
+  function removeVideo(v, at) {
+    changeVideos(data.items.filter((x) => x.id !== v.id));
+    showUndo(`Removed "${v.title}"`, () => {
+      if (!data.items.some((x) => x.id === v.id)) return changeVideos(insertAt(data.items, v, at));
+    });
+  }
   $effect(() => { if (data) setTitle(data.playlist.title); });
 
   const p = $derived(data?.playlist);
@@ -74,9 +107,16 @@
           <div class="card"><VideoCard video={v} variant="compact" /></div>
           {#if p.canEdit}
             <div class="tools">
-              <Button variant="ghost" size="sm" icon="chevron-up" label="Move up" disabled={i === 0} onclick={() => run(() => move(p, i, -1))} />
-              <Button variant="ghost" size="sm" icon="chevron-down" label="Move down" disabled={i === data.items.length - 1} onclick={() => run(() => move(p, i, 1))} />
-              <Button variant="ghost" size="sm" icon="close" label="Remove from playlist" onclick={() => run(() => removeVideo(p, v.id))} />
+              <Button variant="ghost" size="sm" icon="chevron-up" label="Move up" disabled={i === 0} onclick={() => moveVideo(i, i - 1)} />
+              <Button variant="ghost" size="sm" icon="chevron-down" label="Move down" disabled={i === data.items.length - 1} onclick={() => moveVideo(i, i + 1)} />
+              {#if data.items.length > 1}
+                <Menu>
+                  {#snippet trigger({ toggle })}<Button variant="ghost" size="sm" icon="more" label="Move to top or bottom" onclick={toggle} />{/snippet}
+                  {#if i > 0}<MenuItem icon="chevron-up" onclick={() => moveVideo(i, 0)}>Move to top</MenuItem>{/if}
+                  {#if i < data.items.length - 1}<MenuItem icon="chevron-down" onclick={() => moveVideo(i, data.items.length - 1)}>Move to bottom</MenuItem>{/if}
+                </Menu>
+              {/if}
+              <Button variant="ghost" size="sm" icon="close" label="Remove from playlist" onclick={() => removeVideo(v, i)} />
             </div>
           {/if}
         </li>
