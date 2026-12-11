@@ -754,6 +754,11 @@ Keep it small and boring. Before adding something, check whether a helper alread
     a list that can reorder, `oneAtATime` for fetches news asks for; `watchVideo` uses it), `details`
     (`mergeDetails`: the edit form and the video changing under it), `uploads`, `player`, `playlists`,
     `offline`. `parts/VideoGrid` is the one video grid (home, person pages).
+  - Feedback goes through `toast`: `showToast`, `showUndo` for what can be put back, `showError` (it
+    stays until dismissed), and `showUndoWindow` for what the server can't take back, done once Undo
+    has passed. What can't be undone asks first with `confirm`'s `confirmDialog`, never `confirm()`.
+    Errors that belong to an open dialog show in it: a toast would wait behind it. A page with
+    unsaved work calls the router's `askBeforeLeaving`.
   - A page that fetches by an id is remounted when the id changes (`App.svelte`), so a late answer
     for the last one can't show on the new one. Effects that fetch ignore answers that arrive late.
   - New pages use `<Page>` for their frame and title. New components get a section on `/styleguide`.
