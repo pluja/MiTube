@@ -51,9 +51,12 @@
     } catch (e) {
       error = e.message;
       if (e.status === 409) taken = to;
-      else if (e.status >= 500) {
+      if (e.status >= 500) {
         unfinished = to;
         unfinishedRenames.set(name.toLowerCase(), to);
+      } else if (e.status >= 400) { // finished by someone else, say, or a new name tried instead
+        unfinished = '';
+        unfinishedRenames.delete(name.toLowerCase());
       }
     }
     busy = false;
