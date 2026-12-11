@@ -13,9 +13,8 @@ async function save(p, changes) {
 
 export const addVideo = (p, id) => save(p, { videos: [...p.videos, id] });
 export const removeVideo = (p, id) => save(p, { videos: p.videos.filter((v) => v !== id) });
-export const describe = (p, fields) => save(p, fields);
-/** The playlist as it is now, its videos in their order. */
-export const saveVideos = (p) => save(p, {});
+/** The playlist as it is now: name, description, who sees it, videos in order. */
+export const savePlaylist = (p) => save(p, {});
 
 export async function create(fields, videos = []) {
   const r = await api.createPlaylist({ ...fields, videos });

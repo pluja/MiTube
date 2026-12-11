@@ -12,38 +12,42 @@
   import { isAdmin } from '../lib/session.svelte.js';
   import { navigate, setTitle, watchUrl } from '../lib/router.svelte.js';
   import { store } from '../lib/store.svelte.js';
-  import { saveVideos, describe, visibilityLabel } from '../lib/playlists.js';
+  import { savePlaylist, visibilityLabel } from '../lib/playlists.js';
   import { insertAt, moveTo } from '../lib/order.js';
-  import { oneAtATime } from '../lib/fetching.js';
+  import { backgroundSaves, oneAtATime } from '../lib/fetching.js';
   import { relTime, plural } from '../lib/format.js';
   import { showError, showUndo } from '../lib/toast.svelte.js';
   import { confirmDialog } from '../lib/confirm.svelte.js';
 
   let { id } = $props();
-  // Changes to the videos show at once, and are saved one at a time, each
-  // with the order as it is by then, so quick clicks build on each other.
-  // Until the last is saved, a fetch has an older order: it isn't shown.
-  let unsaved = 0;
-  const page = pageData('playlist', () => api.playlist(id), (shown, fresh) => (unsaved ? shown : fresh)); // fetched again after edits too
+  // Changes show at once, and are saved one at a time, each with the
+  // playlist as it is by then, so quick clicks build on each other.
+  const saves = backgroundSaves();
+  const page = pageData('playlist', saves.fetching(() => api.playlist(id)), saves.merge); // fetched again after edits too
   const data = $derived(page.data);
   let editing = $state(false);
   let sharing = $state(false);
 
-  const saveInTurn = oneAtATime(() => saveVideos(data.playlist));
+  const saveInTurn = oneAtATime(() => savePlaylist(data.playlist));
+  async function saveChange() {
+    try {
+      await saves.save(saveInTurn);
+    } catch (e) {
+      if (!saves.isSaving()) page.retry(); // shows what the server kept
+      throw e;
+    }
+  }
+
   async function changeVideos(items) {
     data.items = items;
     data.playlist.videos = items.map((v) => v.id);
     data.playlist.count = items.length;
-    unsaved++;
-    let failed = false;
-    try {
-      await saveInTurn();
-    } catch (e) {
-      failed = true;
-      showError(e.message);
-    }
-    unsaved--;
-    if (failed && !unsaved) page.retry(); // the order the server kept
+    await saveChange().catch((e) => showError(e.message));
+  }
+
+  function describe(fields) {
+    Object.assign(data.playlist, fields);
+    return saveChange(); // the dialog says if it failed
   }
 
   const moveVideo = (from, to) => changeVideos(moveTo(data.items, from, to));
@@ -127,7 +131,7 @@
   </div>
 
   <PlaylistDialog bind:open={editing} title="Edit playlist" submitLabel="Save" initial={p}
-    canChangeVisibility={p.mine} onsubmit={(fields) => describe(p, fields)} />
+    canChangeVisibility={p.mine} onsubmit={describe} />
   {#if isAdmin()}<GuestLinkDialog bind:open={sharing} target={{ playlistId: p.id, title: p.title }} />{/if}
 {:else}
   <div class="playlist" aria-hidden="true">

@@ -751,7 +751,8 @@ Keep it small and boring. Before adding something, check whether a helper alread
     one event stream, let go while the tab is hidden: `watchVideo`, and tasks and Inbox counts for
     admins; nothing polls), `format` (dates, `plural`, `timeParts`, `chapters`), `storage` (per-device
     settings), `people` (`personOf`, `ageAt`, `nextBirthday`), `fetching` (`appendUnseen` for pages of
-    a list that can reorder, `oneAtATime` for fetches news asks for; `watchVideo` uses it), `details`
+    a list that can reorder, `oneAtATime` for fetches news asks for; `watchVideo` uses it;
+    `backgroundSaves` for changes shown before they're saved, so a late fetch can't undo them), `details`
     (`mergeDetails`: the edit form and the video changing under it), `uploads`, `player`, `playlists`,
     `offline`, `pageData` (what a page fetches: again quietly when the library changes, keeping
     what's on screen; an error to show with a "Try again" button), `pageMemory` (`keep`/`recall`: a
