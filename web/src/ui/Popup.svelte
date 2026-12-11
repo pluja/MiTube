@@ -7,56 +7,50 @@
   Without it, clicks go through and the panel stays by its anchor.
 -->
 <script>
+  import { dropdown, sheet as alongTheBottom, usesSheet } from '../lib/placement.js';
   let { anchor, onoutside, children } = $props();
   let layer = $state();
   let panel = $state();
   let sheet = $state(false);
-  let sheetHeight = 0; // kept as first measured, so filtering doesn't make the sheet jump
-
-  const GAP = 4;
-  const EDGE = 8; // kept free at the viewport's sides
-  const MAX_WIDTH = 400;
-  const MAX_HEIGHT = 360;
-  const SHEET_UNDER = 600; // viewport width
-  const SHEET_SHARE = 0.75; // of the visible height
-
-  const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
+  let content; // the panel's natural { width, height }, measured again when its list changes
+  let placed = null; // where it went last, so it can stay there
 
   // The visual viewport, not the layout one: on phones the keyboard covers the bottom of the latter.
-  function visible() {
+  function visibleArea() {
     const view = window.visualViewport;
     return view ? { top: view.offsetTop, height: view.height } : { top: 0, height: layer.clientHeight };
   }
 
-  function place() {
-    const width = layer.clientWidth;
-    const height = layer.clientHeight;
-    const view = visible();
+  // Only the width is let go to measure: letting the height go would scroll the list back.
+  function measure() {
     const style = panel.style;
-    sheet = !!onoutside && width < SHEET_UNDER;
-    if (sheet) {
-      const room = Math.round(view.height * SHEET_SHARE);
-      Object.assign(style, { left: '', top: '', width: '', maxHeight: '', bottom: `${Math.max(height - view.top - view.height, 0)}px` });
-      if (!sheetHeight) {
-        style.height = '';
-        sheetHeight = panel.offsetHeight - parseFloat(getComputedStyle(panel).paddingBottom);
-      }
+    const { width, left } = style;
+    Object.assign(style, { width: '', left: '0px' });
+    const naturalWidth = panel.offsetWidth;
+    Object.assign(style, { width, left });
+    const { paddingTop, paddingBottom } = getComputedStyle(panel);
+    const scrolledOut = [...panel.children].reduce((sum, child) => sum + child.scrollHeight - child.clientHeight, 0);
+    content = { width: naturalWidth, height: panel.offsetHeight - parseFloat(paddingTop) - parseFloat(paddingBottom) + scrolledOut };
+  }
+
+  function position() {
+    const viewport = { width: layer.clientWidth, height: layer.clientHeight };
+    const visible = visibleArea();
+    const asSheet = !!onoutside && usesSheet(viewport);
+    const before = placed?.asSheet === asSheet ? placed : null;
+    sheet = asSheet;
+    const style = panel.style;
+    if (asSheet) {
+      placed = { ...alongTheBottom({ viewport, visible, content, before }), asSheet };
       // The sheet's padding keeps its list clear of the phone's home bar: height is on top of it.
-      style.height = `calc(${Math.min(sheetHeight, room)}px + env(safe-area-inset-bottom))`;
+      Object.assign(style, { left: '', top: '', width: '', maxHeight: '', bottom: `${placed.bottom}px`,
+        height: `calc(${placed.height}px + env(safe-area-inset-bottom))` });
       return;
     }
-    const box = anchor.getBoundingClientRect();
-    Object.assign(style, { left: '0px', top: '0px', bottom: '', width: '', height: '', maxHeight: `${MAX_HEIGHT}px` });
-    const panelWidth = Math.min(Math.max(box.width, Math.min(panel.offsetWidth, MAX_WIDTH)), width - 2 * EDGE);
-    style.width = `${panelWidth}px`;
-    style.left = `${clamp(box.left, EDGE, width - EDGE - panelWidth)}px`;
-    const below = view.top + view.height - box.bottom - GAP - EDGE;
-    const above = box.top - view.top - GAP - EDGE;
-    const downwards = panel.offsetHeight <= below || below >= above;
-    style.maxHeight = `${Math.max(Math.min(MAX_HEIGHT, downwards ? below : above), 0)}px`;
-    // Anchored by the edge next to the anchor, so the panel can shrink as its list is filtered.
-    if (downwards) style.top = `${box.bottom + GAP}px`;
-    else Object.assign(style, { top: '', bottom: `${height - box.top + GAP}px` });
+    placed = { ...dropdown({ anchor: anchor.getBoundingClientRect(), viewport, visible, content, before }), asSheet };
+    const px = (n) => (n === undefined ? '' : `${n}px`);
+    Object.assign(style, { height: '', left: px(placed.left), width: px(placed.width), maxHeight: px(placed.maxHeight),
+      top: px(placed.top), bottom: px(placed.bottom) });
   }
 
   $effect(() => {
@@ -65,24 +59,40 @@
   });
 
   $effect(() => {
-    place();
+    measure();
+    position();
     let frame = 0;
-    const later = (e) => {
-      if (e.target instanceof Node && panel.contains(e.target)) return;
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(place);
+    let resized = false;
+    const update = () => {
+      frame = 0;
+      if (resized) measure();
+      resized = false;
+      position();
     };
+    const later = () => (frame ||= requestAnimationFrame(update));
+    const onresize = () => {
+      resized = true;
+      later();
+    };
+    const onscroll = (e) => !(e.target instanceof Node && panel.contains(e.target)) && later();
+    // Typing changes the list, which can outgrow the room it was given.
+    const changes = new MutationObserver(() => {
+      measure();
+      position();
+    });
+    changes.observe(panel, { childList: true, subtree: true, characterData: true });
     const view = window.visualViewport;
-    addEventListener('resize', later);
-    addEventListener('scroll', later, true);
-    view?.addEventListener('resize', later);
-    view?.addEventListener('scroll', later);
+    addEventListener('resize', onresize);
+    addEventListener('scroll', onscroll, true);
+    view?.addEventListener('resize', onresize);
+    view?.addEventListener('scroll', onscroll);
     return () => {
       cancelAnimationFrame(frame);
-      removeEventListener('resize', later);
-      removeEventListener('scroll', later, true);
-      view?.removeEventListener('resize', later);
-      view?.removeEventListener('scroll', later);
+      changes.disconnect();
+      removeEventListener('resize', onresize);
+      removeEventListener('scroll', onscroll, true);
+      view?.removeEventListener('resize', onresize);
+      view?.removeEventListener('scroll', onscroll);
     };
   });
 </script>
