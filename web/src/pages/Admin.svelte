@@ -13,9 +13,8 @@
   import { watchUrl, playlistUrl } from '../lib/router.svelte.js';
   import { relTime, fullDate, plural } from '../lib/format.js';
   import { copyText } from '../lib/clipboard.js';
-  import { showToast, showError, showUndoWindow } from '../lib/toast.svelte.js';
+  import { showToast, showError } from '../lib/toast.svelte.js';
   import { confirmDialog } from '../lib/confirm.svelte.js';
-  import { SvelteSet } from 'svelte/reactivity';
 
   let users = $state([]);
   let invites = $state([]);
@@ -23,7 +22,6 @@
   let loaded = $state(false);
   let loadError = $state(''); // the first load's: once there's a page, a toast says it
   let showRevoked = $state(false);
-  const cancelling = new SvelteSet(); // invites cancelled while Undo is still offered
 
   let inviteOpen = $state(false);
   let inviteRole = $state('family');
@@ -52,7 +50,7 @@
   }
   $effect(() => { if (isAdmin()) load(); });
 
-  const pending = $derived(invites.filter((i) => !i.usedBy && new Date(i.expires) > new Date() && !cancelling.has(i.id)));
+  const pending = $derived(invites.filter((i) => !i.usedBy && new Date(i.expires) > new Date()));
   const visibleLinks = $derived(showRevoked ? links : links.filter((l) => l.active));
   const inactiveCount = $derived(links.filter((l) => !l.active).length);
 
@@ -89,12 +87,18 @@
     if (await confirmDialog(question)) change(() => api.removeUser(u.id));
   }
 
-  // The invite keeps working until the chance to undo has passed.
-  function revokeInvite(i) {
-    cancelling.add(i.id);
-    showUndoWindow(i.resetFor ? `Cancelled the password reset for ${i.resetFor}` : 'Cancelled the invite', {
-      undo: () => cancelling.delete(i.id),
-      commit: () => change(() => api.revokeInvite(i.id)).then(() => cancelling.delete(i.id)),
+  // Asked first rather than offering Undo: a link waiting out an Undo would
+  // still work, and a closed tab would leave it working.
+  async function revokeInvite(i) {
+    const question = {
+      title: i.resetFor ? `Cancel the password reset for ${i.resetFor}?` : 'Cancel this invite?',
+      message: 'The link stops working at once. You can make a new one any time.',
+      confirmLabel: i.resetFor ? 'Cancel reset' : 'Cancel invite', cancelLabel: 'Keep it', danger: true,
+    };
+    if (!(await confirmDialog(question))) return;
+    change(async () => {
+      await api.revokeInvite(i.id);
+      showToast(i.resetFor ? `Cancelled the password reset for ${i.resetFor}` : 'Cancelled the invite');
     });
   }
 
