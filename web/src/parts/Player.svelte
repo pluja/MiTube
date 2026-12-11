@@ -194,7 +194,7 @@
   // their arrows move between items, and the video is behind them.
   function onKey(e) {
     if (!v || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.target.closest('input, textarea, select, [contenteditable], [role=menu], dialog[open]')) return;
+    if (e.target.closest('input, textarea, select, [contenteditable], [role=menu], [role=combobox], dialog[open]')) return;
     if (!mini) wake();
     const full = !mini;
     const digit = /^\d$/.test(e.key) && full ? () => seekTo((total * Number(e.key)) / 10) : null;
