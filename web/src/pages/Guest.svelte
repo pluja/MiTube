@@ -8,8 +8,8 @@
   import ExpandableText from '../ui/ExpandableText.svelte';
   import Icon from '../ui/Icon.svelte';
   import Thumbnail from '../ui/Thumbnail.svelte';
-  import { api, videoSrc, originalSrc } from '../lib/api.js';
-  import { fullDate, relTime } from '../lib/format.js';
+  import { api, videoSrc, originalSrc, guestSubtitlesSrc } from '../lib/api.js';
+  import { fullDate, relTime, languageName } from '../lib/format.js';
   import { setTitle } from '../lib/router.svelte.js';
 
   let { token } = $props();
@@ -89,7 +89,11 @@
     <div class="frame">
       <!-- svelte-ignore a11y_media_has_caption -->
       <video src={videoSrc(v.id, { web: v.web })} poster={v.thumb || undefined} controls playsinline autoplay preload="metadata"
-        controlslist={data.link.allowDownload ? undefined : 'nodownload'} onended={ended}></video>
+        controlslist={data.link.allowDownload ? undefined : 'nodownload'} onended={ended}>
+        {#if v.subtitlesLanguage}
+          <track kind="subtitles" src={guestSubtitlesSrc(v.id)} srclang={v.subtitlesLanguage} label={languageName(v.subtitlesLanguage)} />
+        {/if}
+      </video>
     </div>
     <div class="details">
     <h1>{v.title}</h1>

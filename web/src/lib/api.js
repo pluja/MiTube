@@ -182,4 +182,6 @@ export function videoSrc(id, { web, quality } = {}) {
 export const originalSrc = (id) => `/media/${enc(id)}/original`;
 /** The file name changes when subtitles are redone, so it busts caches. */
 export const subtitlesSrc = (v) => `/media/${enc(v.id)}/subtitles?f=${enc(v.subtitles)}`;
+/** For guests, who aren't told the file's name; the server has the browser check it each time anyway. */
+export const guestSubtitlesSrc = (id) => `/media/${enc(id)}/subtitles`;
 export const subtitlesLang = (v) => v.subtitles?.match(/\.([a-z]{2,3})\.vtt$/)?.[1] ?? '';

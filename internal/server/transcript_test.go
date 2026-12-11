@@ -43,6 +43,49 @@ func TestTranscriptIsForTheFamily(t *testing.T) {
 	}
 }
 
+// A guest's player gets the subtitles of the videos shared with them, by
+// their language, and can load them; nobody else's.
+func TestGuestsGetSubtitles(t *testing.T) {
+	srv, st := setupServerWith(t, library.Options{}, withSubtitles("2026-01-01_shared", twoLines),
+		withSubtitles("2026-01-02_private", "WEBVTT\n\nNOTE No speech found.\n"))
+	admin, _ := adminAndFamilyOn(t, srv, st)
+	_, p := admin.do("POST", "/api/playlists", map[string]any{"title": "For Grandma", "visibility": "family",
+		"videos": []string{"2026-01-01_shared", "2026-01-02_private"}})
+	_, link := admin.do("POST", "/api/admin/guest-links", map[string]any{"playlistId": p["id"], "days": 1})
+	guest := newClient(t, srv.URL)
+	code, open := guest.do("POST", "/api/guest/open", map[string]string{"token": link["token"].(string)})
+	if code != 200 {
+		t.Fatalf("open: %d %v", code, open)
+	}
+	languages := map[string]any{}
+	for _, item := range open["videos"].([]any) {
+		v := item.(map[string]any)
+		languages[v["id"].(string)] = v["subtitlesLanguage"]
+		if _, told := v["subtitles"]; told {
+			t.Errorf("a guest is told the subtitles' file: %v", v)
+		}
+	}
+	if len(languages) != 2 || languages["2026-01-01_shared"] != "en" || languages["2026-01-02_private"] != nil {
+		t.Errorf("subtitles for a guest: %v", languages)
+	}
+	res, err := guest.c.Get(srv.URL + "/media/2026-01-01_shared/subtitles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	vtt, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != 200 || string(vtt) != twoLines {
+		t.Errorf("a guest's subtitles: %d\n%s", res.StatusCode, vtt)
+	}
+
+	shownOne := guestOn(t, srv, admin)
+	for id, want := range map[string]int{"2026-01-01_shared": 200, "2026-01-02_private": 404} {
+		if code, _ := shownOne.do("GET", "/media/"+id+"/subtitles", nil); code != want {
+			t.Errorf("subtitles of %s for a guest shown one video: %d, want %d", id, code, want)
+		}
+	}
+}
+
 // fix is the body that puts text in line n of the transcript tr.
 func fix(tr map[string]any, n int, text string) map[string]any {
 	return map[string]any{"version": tr["version"], "lines": []map[string]any{{"line": n, "text": text}}}

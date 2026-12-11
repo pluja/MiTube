@@ -683,7 +683,8 @@ MITUBE_SEARCH_MODEL=XLM-Roberta-Large-ViT-H-14__frozen_laion5b_s13b_b90k
   - An optional PIN (4–8 digits, stored as a PBKDF2 hash) locks for 15 minutes after 5 wrong tries.
     Guessing is also rate-limited per IP address.
   - A guest sees only that video's (or those videos') title, date and description. No people, tags,
-    comments, file paths, other videos or library API.
+    comments, file paths, other videos or library API. Subtitles that say something come along,
+    off until the guest turns them on; the transcript stays with the family.
   - A playlist link follows the playlist: adding a video shares it, and removing a video (or deleting
     the playlist) takes it away immediately. Admins can only share playlists they can see.
   - Downloading is off by default (the button is hidden). A determined guest can still save a video
@@ -794,7 +795,7 @@ accepts a guest session, but only for that guest's one video.
 | Method | Path | |
 |---|---|---|
 | GET | `/api/auth/me` · POST `/api/auth/login` · `/logout` · `/setup` · `/join` | accounts |
-| POST | `/api/guest/open` | open a guest link (with PIN) |
+| POST | `/api/guest/open` | open a guest link (with PIN); each video has `subtitlesLanguage` when its subtitles say something, for `/media/{id}/subtitles` |
 | GET | `/api/videos?q=&tag=&year=&person=&source=&place=&camera=&from=&to=&event=&liked=&order=&offset=&limit=` | list / search: best match first (newest first without `q`), or `order=newest` / `oldest`; `liked=1` keeps the videos the asking user liked; videos found by what's in their pictures follow, with `seenAt` (seconds); one found by what's said in it has `saidAt` (seconds); `picturesFailed` if the pictures couldn't be searched |
 | GET | `/api/videos/{id}` | one video + likes/views + related |
 | GET | `/api/videos/{id}/transcript` | its subtitles as `{subtitles, version, lines: [{start, end, text}]}`, the file, a `version` of its contents and its lines, times in seconds (family only) |
