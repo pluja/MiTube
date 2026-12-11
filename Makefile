@@ -22,7 +22,7 @@ test:               ## Go tests (incl. guest-link security tests)
 # backend changes (the UI reloads by itself).
 dev:                ## Go API on :8080 + Vite hot reload on :5173
 	@test -f web/dist/index.html || $(MAKE) web
-	@trap 'kill 0' INT TERM EXIT; go run . -library $(LIBRARY) -data $(DATA) -sources $(SOURCES) & (cd web && npm run dev)
+	@trap 'trap - INT TERM EXIT; kill 0' INT TERM EXIT; go run . -library $(LIBRARY) -data $(DATA) -sources $(SOURCES) & (cd web && npm run dev)
 
 sample:             ## Generate a fake library of test clips
 	scripts/make-sample-library.sh $(LIBRARY)
